@@ -3,6 +3,7 @@ package com.example.shop.module.order;
 import com.example.shop.dto.ClaimableGuestOrdersResponse;
 import com.example.shop.dto.CustomerOrderSummaryResponse;
 import com.example.shop.dto.GuestOrderClaimResponse;
+import com.example.shop.dto.OrderReceiptResponse;
 import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.dto.ReturnPreviewResponse;
 import com.example.shop.entity.Order;
@@ -106,6 +107,10 @@ public interface OrderModule extends CheckoutModule {
 
     default List<Map<String, Object>> getCustomerTimeline(Long orderId) {
         return List.of();
+    }
+
+    default OrderReceiptResponse getOrderReceipt(Long orderId) {
+        return null;
     }
 
     boolean submitReturnShipment(Long id, Long userId, String returnTrackingNumber);

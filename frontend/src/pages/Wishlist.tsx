@@ -25,8 +25,10 @@ import {
   buildWishlistPanelProps,
   buildWishlistRecoveryText,
   getLowStockCount,
+  getWishlistCurrentPrice,
   groupWishlistItems,
   isPurchasable,
+  isWishlistOnSale,
   pickFeaturedWishlistItem,
   resolveWishlistNextActionDescriptor,
   resolveWishlistRecoveryActionDescriptor,
@@ -114,14 +116,15 @@ const Wishlist: React.FC = () => {
       if (statusFilter === 'ready') return isPurchasable(item) && !item.requiresSelection;
       if (statusFilter === 'options') return isPurchasable(item) && Boolean(item.requiresSelection);
       if (statusFilter === 'lowStock') return isPurchasable(item) && getLowStockCount(item) !== undefined;
+      if (statusFilter === 'onSale') return isWishlistOnSale(item);
       return !isPurchasable(item);
     });
     if (sortBy === 'saved') return filtered;
     const sorted = filtered.slice();
     if (sortBy === 'priceAsc') {
-      sorted.sort((left, right) => (Number(left.productPrice) || 0) - (Number(right.productPrice) || 0));
+      sorted.sort((left, right) => getWishlistCurrentPrice(left) - getWishlistCurrentPrice(right));
     } else if (sortBy === 'priceDesc') {
-      sorted.sort((left, right) => (Number(right.productPrice) || 0) - (Number(left.productPrice) || 0));
+      sorted.sort((left, right) => getWishlistCurrentPrice(right) - getWishlistCurrentPrice(left));
     } else if (sortBy === 'lowStock') {
       const rankStock = (item: WishlistItem) => {
         if (!isPurchasable(item)) return Number.POSITIVE_INFINITY;
@@ -478,6 +481,32 @@ const Wishlist: React.FC = () => {
     const abortController = createApiAbortController();
     wishlistBulkCartAbortRef.current = abortController;
     try {
+      if (typeof wishlistApi.moveToCart === 'function') {
+        const targetProductIds = directAddItems.map((item) => item.productId);
+        const response = await wishlistApi.moveToCart(targetProductIds, { signal: abortController.signal });
+        if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq || abortController.signal.aborted) return;
+        const addedCount = Number(response.data?.addedCount || 0);
+        const skippedItems = Array.isArray(response.data?.skippedItems) ? response.data.skippedItems : [];
+        const skippedIds = new Set(skippedItems.map((entry) => entry.productId));
+        const movedIds = new Set(targetProductIds.filter((productId) => !skippedIds.has(productId)));
+        if (addedCount > 0 && movedIds.size > 0) {
+          setItems((current) => current.filter((item) => !movedIds.has(item.productId)));
+          dispatchWishlistUpdated();
+          dispatchDomEvent('shop:cart-updated');
+          dispatchDomEvent('shop:open-cart');
+          announceAccessibleMessage(
+            skippedItems.length > 0
+              ? t('pages.wishlist.addedAllWithSkipped', { added: addedCount, skipped: skippedItems.length })
+              : t('pages.wishlist.addedAllToCart', { count: addedCount }),
+            skippedItems.length > 0 ? 'info' : 'success',
+          );
+        } else if (skippedItems.length > 0) {
+          announceAccessibleMessage(t('pages.wishlist.noDirectAdd'), 'info');
+        } else {
+          announceAccessibleMessage(t('messages.addFailed'), 'error');
+        }
+        return;
+      }
       const results = await allSettledWithConcurrency(
         directAddItems,
         (item) => cartApi.addItem(0, item.productId, 1, undefined, { signal: abortController.signal }),
@@ -493,6 +522,10 @@ const Wishlist: React.FC = () => {
         dispatchDomEvent('shop:open-cart');
       } else {
         announceAccessibleMessage(t('messages.addFailed'), 'error');
+      }
+    } catch (error: unknown) {
+      if (mountedRef.current && wishlistFetchSeqRef.current === mutationSeq && !abortController.signal.aborted) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
       }
     } finally {
       addingAllToCartRef.current = false;

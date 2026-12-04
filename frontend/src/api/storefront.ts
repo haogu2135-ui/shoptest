@@ -71,6 +71,7 @@ import type {
   UserAddress,
   UserCoupon,
   WishlistItem,
+  WishlistMoveToCartResponse,
 } from '../types';
 import {
   ADDRESS_CACHE_MS,
@@ -1724,6 +1725,15 @@ export const wishlistApi = {
         : api.get<{ count: number }>('/wishlist/me/count')).then(withCountData),
     toggle: (_userId: number, productId: number, options?: ApiRequestOptions) =>
         api.post<{ wishlisted: boolean }>('/wishlist/me/toggle', null, withRequestOptions({ params: { productId: toPathId(productId) } }, options)),
+    moveToCart: (productIds?: number[], options?: ApiRequestOptions) => {
+        const normalizedIds = Array.isArray(productIds) && productIds.length > 0
+            ? normalizePositiveIntList(productIds, 100)
+            : undefined;
+        const body = normalizedIds && normalizedIds.length > 0 ? { productIds: normalizedIds } : undefined;
+        return options
+            ? api.post<WishlistMoveToCartResponse>('/wishlist/me/move-to-cart', body, withRequestOptions({}, options))
+            : api.post<WishlistMoveToCartResponse>('/wishlist/me/move-to-cart', body);
+    },
     remove: (_userId: number, productId: number, options?: ApiRequestOptions) => api.delete('/wishlist/me', withRequestOptions({ params: { productId: toPathId(productId) } }, options)),
 };
 

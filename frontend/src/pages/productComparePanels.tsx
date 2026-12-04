@@ -210,30 +210,46 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
       key: 'price',
       label: renderAttributeLabel(t('pages.compare.price'), priceDifferent),
       isDifferent: priceDifferent,
-      render: (product: Product) => (
-        <div className="product-compare__stackTight">
-          <span className="product-compare-page__text product-compare-page__text--strong commerce-money commerce-money--accent">{formatMoney(getPrice(product))}</span>
-          {product.originalPrice && product.originalPrice > getPrice(product) ? (
-            <span className="product-compare-page__text product-compare-page__text--delete product-compare-page__text--secondary commerce-money">{formatMoney(product.originalPrice)}</span>
-          ) : null}
-        </div>
-      ),
+      render: (product: Product) => {
+        const isBestValue = priceDifferent && compareDecision.bestValue?.id === product.id;
+        return (
+          <div className="product-compare__stackTight">
+            <span className="product-compare-page__text product-compare-page__text--strong commerce-money commerce-money--accent">{formatMoney(getPrice(product))}</span>
+            {product.originalPrice && product.originalPrice > getPrice(product) ? (
+              <span className="product-compare-page__text product-compare-page__text--delete product-compare-page__text--secondary commerce-money">{formatMoney(product.originalPrice)}</span>
+            ) : null}
+            {isBestValue ? (
+              <ShopTag color="green" className="product-compare__winnerTag product-compare__winnerTag--bestValue">
+                {t('pages.compare.bestValue')}
+              </ShopTag>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       key: 'rating',
       label: renderAttributeLabel(t('pages.compare.rating'), ratingDifferent),
       isDifferent: ratingDifferent,
-      render: (product: Product) => (
-        <div className="product-compare__stackTight">
-          <ShopRate
-            disabled
-            allowHalf
-            value={Number(product.averageRating || 0)}
-            ariaLabel={`${Number(product.averageRating || 0).toFixed(1)}`}
-          />
-          <span className="product-compare-page__text product-compare-page__text--secondary">{t('pages.productList.positiveRate', { rate: (product.positiveRate || 0).toFixed(1), count: product.reviewCount || 0 })}</span>
-        </div>
-      ),
+      render: (product: Product) => {
+        const isTopRated = ratingDifferent && compareDecision.topRated?.id === product.id;
+        return (
+          <div className="product-compare__stackTight">
+            <ShopRate
+              disabled
+              allowHalf
+              value={Number(product.averageRating || 0)}
+              ariaLabel={`${Number(product.averageRating || 0).toFixed(1)}`}
+            />
+            <span className="product-compare-page__text product-compare-page__text--secondary">{t('pages.productList.positiveRate', { rate: (product.positiveRate || 0).toFixed(1), count: product.reviewCount || 0 })}</span>
+            {isTopRated ? (
+              <ShopTag color="gold" className="product-compare__winnerTag product-compare__winnerTag--topRated">
+                {t('pages.compare.topRated')}
+              </ShopTag>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       key: 'brand',
@@ -630,14 +646,22 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                       </th>
                       {products.map((product) => {
                         const productName = compareProductName(product);
+                        const isRecommended = products.length > 1 && compareDecision.recommended?.id === product.id;
                         return (
                           <th
                             key={product.id}
                             scope="col"
-                            className="product-compare__tableCell"
+                            className={`product-compare__tableCell${isRecommended ? ' product-compare__tableCell--recommended' : ''}`}
                             data-label={productName}
                           >
-                            {productName}
+                            <div className="product-compare__headerCol">
+                              <span className="product-compare__headerColTitle">{productName}</span>
+                              {isRecommended ? (
+                                <ShopTag color="volcano" className="product-compare__winnerTag product-compare__winnerTag--recommended">
+                                  {t('pages.compare.recommendationEyebrow')}
+                                </ShopTag>
+                              ) : null}
+                            </div>
                           </th>
                         );
                       })}
@@ -658,15 +682,20 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                             {row.label}
                           </span>
                         </th>
-                        {products.map((product) => (
-                          <td
-                            key={product.id}
-                            className="product-compare__tableCell"
-                            data-label={compareProductName(product)}
-                          >
-                            {row.render(product)}
-                          </td>
-                        ))}
+                        {products.map((product) => {
+                          const isWinnerCell =
+                            (row.key === 'price' && priceDifferent && compareDecision.bestValue?.id === product.id)
+                            || (row.key === 'rating' && ratingDifferent && compareDecision.topRated?.id === product.id);
+                          return (
+                            <td
+                              key={product.id}
+                              className={`product-compare__tableCell${isWinnerCell ? ' product-compare__tableCell--winner' : ''}`}
+                              data-label={compareProductName(product)}
+                            >
+                              {row.render(product)}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>

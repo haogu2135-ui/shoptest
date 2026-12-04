@@ -1576,10 +1576,25 @@ export interface WishlistItem {
     productName: string;
     imageUrl: string;
     productPrice: number;
+    originalPrice?: number | null;
+    effectivePrice?: number | null;
+    discount?: number | null;
+    inStock?: boolean;
     stock?: number;
     productStatus?: string;
     requiresSelection?: boolean;
     createdAt?: string;
+}
+
+export interface WishlistMoveToCartSkippedItem {
+    productId: number;
+    productName: string;
+    reason: 'REQUIRES_SELECTION' | 'OUT_OF_STOCK' | 'UNAVAILABLE' | string;
+}
+
+export interface WishlistMoveToCartResponse {
+    addedCount: number;
+    skippedItems: WishlistMoveToCartSkippedItem[];
 }
 
 export interface OrderMilestoneEvent {

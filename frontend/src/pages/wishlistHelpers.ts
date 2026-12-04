@@ -7,8 +7,41 @@ export const resolveWishlistImage = resolveProductImage;
 
 export type WishlistTranslate = (key: string, params?: Record<string, string | number>) => string;
 
-export const isPurchasable = (item: WishlistItem) =>
-  (item.productStatus || 'ACTIVE') === 'ACTIVE' && (item.stock === undefined || item.stock > 0);
+export const isPurchasable = (item: WishlistItem) => {
+  if (item.inStock === false) return false;
+  return (item.productStatus || 'ACTIVE') === 'ACTIVE' && (item.stock === undefined || item.stock > 0);
+};
+
+export const getWishlistCurrentPrice = (item: WishlistItem) =>
+  Number(item.effectivePrice ?? item.productPrice ?? 0);
+
+export const getWishlistOriginalPrice = (item: WishlistItem) => {
+  const original = Number(item.originalPrice);
+  const current = getWishlistCurrentPrice(item);
+  return Number.isFinite(original) && original > current ? original : undefined;
+};
+
+export const getWishlistDiscountPercent = (item: WishlistItem) => {
+  const explicitDiscount = Number(item.discount);
+  if (Number.isFinite(explicitDiscount) && explicitDiscount > 0) {
+    return Math.round(explicitDiscount);
+  }
+  const original = getWishlistOriginalPrice(item);
+  const current = getWishlistCurrentPrice(item);
+  if (original !== undefined && original > 0 && current < original) {
+    return Math.max(1, Math.round(((original - current) / original) * 100));
+  }
+  return 0;
+};
+
+export const getWishlistSavings = (item: WishlistItem) => {
+  const original = getWishlistOriginalPrice(item);
+  const current = getWishlistCurrentPrice(item);
+  return original !== undefined ? Math.max(0, Number((original - current).toFixed(2))) : 0;
+};
+
+export const isWishlistOnSale = (item: WishlistItem) =>
+  isPurchasable(item) && (getWishlistOriginalPrice(item) !== undefined || getWishlistDiscountPercent(item) > 0);
 
 export const getLowStockCount = (item: WishlistItem) =>
   item.stock !== undefined && item.stock > 0 && item.stock <= 5 ? item.stock : undefined;
@@ -17,16 +50,20 @@ export type WishlistGroups = {
   directAddItems: WishlistItem[];
   optionItems: WishlistItem[];
   lowStockItems: WishlistItem[];
+  onSaleItems: WishlistItem[];
   unavailableItems: WishlistItem[];
   readyValue: number;
+  totalSavings: number;
 };
 
 export const groupWishlistItems = (items: WishlistItem[]): WishlistGroups => {
   const directAddItems: WishlistItem[] = [];
   const optionItems: WishlistItem[] = [];
   const lowStockItems: WishlistItem[] = [];
+  const onSaleItems: WishlistItem[] = [];
   const unavailableItems: WishlistItem[] = [];
   let readyValue = 0;
+  let totalSavings = 0;
 
   items.forEach((item) => {
     const purchasable = isPurchasable(item);
@@ -35,22 +72,35 @@ export const groupWishlistItems = (items: WishlistItem[]): WishlistGroups => {
       return;
     }
     if (getLowStockCount(item) !== undefined) lowStockItems.push(item);
+    if (isWishlistOnSale(item)) {
+      onSaleItems.push(item);
+      totalSavings += getWishlistSavings(item);
+    }
     if (item.requiresSelection) {
       optionItems.push(item);
     } else {
       directAddItems.push(item);
-      readyValue += Number(item.productPrice || 0);
+      readyValue += getWishlistCurrentPrice(item);
     }
   });
 
-  return { directAddItems, optionItems, lowStockItems, unavailableItems, readyValue };
+  return {
+    directAddItems,
+    optionItems,
+    lowStockItems,
+    onSaleItems,
+    unavailableItems,
+    readyValue,
+    totalSavings: Number(totalSavings.toFixed(2)),
+  };
 };
 
 export const scoreWishlistItem = (item: WishlistItem) => {
   const lowStockBoost = getLowStockCount(item) !== undefined ? 48 : 0;
+  const saleBoost = isWishlistOnSale(item) ? 18 : 0;
   const readyBoost = item.requiresSelection ? 12 : 36;
-  const priceBoost = Math.min(Number(item.productPrice) || 0, 120) / 4;
-  return lowStockBoost + readyBoost + priceBoost;
+  const priceBoost = Math.min(getWishlistCurrentPrice(item), 120) / 4;
+  return lowStockBoost + saleBoost + readyBoost + priceBoost;
 };
 
 export const pickFeaturedWishlistItem = (items: WishlistItem[]) => {
@@ -70,15 +120,19 @@ export const pickFeaturedWishlistItem = (items: WishlistItem[]) => {
 export type WishlistStats = {
   optionCount: number;
   lowStockCount: number;
+  onSaleCount: number;
   unavailableCount: number;
   readyValue: number;
+  totalSavings: number;
 };
 
 export const toWishlistStats = (groups: WishlistGroups): WishlistStats => ({
   optionCount: groups.optionItems.length,
   lowStockCount: groups.lowStockItems.length,
+  onSaleCount: groups.onSaleItems.length,
   unavailableCount: groups.unavailableItems.length,
   readyValue: groups.readyValue,
+  totalSavings: groups.totalSavings,
 });
 
 export type WishlistRecoveryIntent = 'add-all' | 'resolve-options' | 'browse';

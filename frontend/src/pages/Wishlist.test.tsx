@@ -26,6 +26,7 @@ jest.mock('../api', () => ({
   productApi: { getById: jest.fn() },
   wishlistApi: {
     getByUser: jest.fn(),
+    moveToCart: jest.fn(),
     remove: jest.fn(),
   },
 }));
@@ -275,7 +276,7 @@ describe('Wishlist add-all guard', () => {
   });
 
   it('does not add all wishlist items twice during the same pending request', async () => {
-    const addRequest = createDeferred<{ data: unknown }>();
+    const addRequest = createDeferred<{ data: { addedCount: number; skippedItems: [] } }>();
     (wishlistApi.getByUser as jest.Mock).mockResolvedValue({
       data: [{
         id: 1,
@@ -289,7 +290,7 @@ describe('Wishlist add-all guard', () => {
         requiresSelection: false,
       }],
     });
-    (cartApi.addItem as jest.Mock).mockReturnValue(addRequest.promise);
+    (wishlistApi.moveToCart as jest.Mock).mockReturnValue(addRequest.promise);
 
     renderWishlist();
 
@@ -297,7 +298,7 @@ describe('Wishlist add-all guard', () => {
     fireEvent.click(addAllButton);
     fireEvent.click(addAllButton);
 
-    await waitFor(() => expect(cartApi.addItem).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(wishlistApi.moveToCart).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(addAllButton).toBeDisabled());
   });
 
@@ -553,5 +554,65 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
     ));
     expect(dispatchDomEvent).toHaveBeenCalledWith('shop:cart-updated');
     expect(dispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
+  });
+
+  it('shows savings badges, On sale filter pill, and atomic batch move-to-cart partial skip summary', async () => {
+    const items = [
+      {
+        id: 1,
+        productId: 401,
+        productName: 'Discounted Salmon Kibble',
+        productPrice: 50,
+        originalPrice: 50,
+        effectivePrice: 40,
+        discount: 20,
+        inStock: true,
+        stock: 8,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+      {
+        id: 2,
+        productId: 402,
+        productName: 'Regular Collar',
+        productPrice: 25,
+        originalPrice: 25,
+        effectivePrice: 25,
+        discount: 0,
+        inStock: true,
+        stock: 10,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+    ];
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: items });
+    (wishlistApi.moveToCart as jest.Mock).mockResolvedValue({
+      data: {
+        addedCount: 1,
+        skippedItems: [{ productId: 402, productName: 'Regular Collar', reason: 'OUT_OF_STOCK' }],
+      },
+    });
+
+    renderWishlist();
+    await screen.findByText('Discounted Salmon Kibble');
+
+    expect(screen.getByText('pages.wishlist.discountBadge:{"percent":20}')).toBeInTheDocument();
+    expect(screen.getByText('$50.00')).toHaveClass('wishlist-page__originalPrice');
+
+    const onSalePill = screen.getByRole('button', { name: 'pages.wishlist.filterOnSale:{"count":1}' });
+    fireEvent.click(onSalePill);
+    expect(screen.getByText('Discounted Salmon Kibble')).toBeInTheDocument();
+    expect(screen.queryByText('Regular Collar')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.addAllToCart: 2' }));
+    await waitFor(() => expect(wishlistApi.moveToCart).toHaveBeenCalledWith(
+      [401, 402],
+      expect.objectContaining({ signal: expect.anything() }),
+    ));
+    await waitFor(() => expect(screen.queryByText('Discounted Salmon Kibble')).not.toBeInTheDocument());
+    expect(announceAccessibleMessage).toHaveBeenCalledWith(
+      'pages.wishlist.addedAllWithSkipped:{"added":1,"skipped":1}',
+      'info',
+    );
   });
 });

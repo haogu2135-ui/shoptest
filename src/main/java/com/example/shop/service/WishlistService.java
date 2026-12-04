@@ -1,7 +1,9 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.WishlistMoveToCartResponse;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.entity.Product;
+import com.example.shop.module.cart.CartModule;
 import com.example.shop.module.wishlist.WishlistModule;
 import com.example.shop.repository.WishlistMapper;
 import com.example.shop.repository.ProductRepository;
@@ -12,11 +14,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,6 +36,8 @@ public class WishlistService implements WishlistModule {
     private final WishlistMapper wishlistMapper;
     private final ProductRepository productRepository;
     private final RuntimeConfigService runtimeConfig;
+    @Autowired(required = false)
+    private CartModule cartService;
 
     @Autowired
     public WishlistService(WishlistMapper wishlistMapper,
@@ -109,6 +118,75 @@ public class WishlistService implements WishlistModule {
         return wishlistMapper.countByUserId(userId);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public WishlistMoveToCartResponse moveToCart(Long userId, List<Long> requestedProductIds) {
+        requirePositiveId(userId, "User");
+        if (cartService == null) {
+            throw new IllegalStateException("Cart service is unavailable");
+        }
+        Set<Long> targetFilter = null;
+        if (requestedProductIds != null && !requestedProductIds.isEmpty()) {
+            targetFilter = new LinkedHashSet<>();
+            for (Long productId : requestedProductIds) {
+                if (productId != null && productId > 0) {
+                    targetFilter.add(productId);
+                    if (targetFilter.size() >= 100) {
+                        break;
+                    }
+                }
+            }
+        }
+        List<Wishlist> items = getWishlist(userId);
+        if (items == null || items.isEmpty()) {
+            return WishlistMoveToCartResponse.empty();
+        }
+        int addedCount = 0;
+        List<WishlistMoveToCartResponse.SkippedItem> skippedItems = new ArrayList<>();
+        for (Wishlist item : items) {
+            if (item == null || item.getProductId() == null) {
+                continue;
+            }
+            if (targetFilter != null && !targetFilter.contains(item.getProductId())) {
+                continue;
+            }
+            String productName = item.getProductName() == null ? "" : item.getProductName();
+            String status = item.getProductStatus();
+            if (status != null && !"ACTIVE".equalsIgnoreCase(status)) {
+                skippedItems.add(new WishlistMoveToCartResponse.SkippedItem(item.getProductId(), productName, "UNAVAILABLE"));
+                continue;
+            }
+            if (Boolean.TRUE.equals(item.getRequiresSelection())) {
+                skippedItems.add(new WishlistMoveToCartResponse.SkippedItem(item.getProductId(), productName, "REQUIRES_SELECTION"));
+                continue;
+            }
+            if (!Boolean.TRUE.equals(item.getInStock())) {
+                skippedItems.add(new WishlistMoveToCartResponse.SkippedItem(item.getProductId(), productName, "OUT_OF_STOCK"));
+                continue;
+            }
+            try {
+                cartService.addToCart(userId, item.getProductId(), 1, null);
+                wishlistMapper.deleteByUserAndProduct(userId, item.getProductId());
+                addedCount++;
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                skippedItems.add(new WishlistMoveToCartResponse.SkippedItem(
+                        item.getProductId(), productName, classifyMoveFailureReason(ex.getMessage())));
+            }
+        }
+        return new WishlistMoveToCartResponse(addedCount, skippedItems);
+    }
+
+    private String classifyMoveFailureReason(String message) {
+        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        if (lower.contains("stock") || lower.contains("inventory")) {
+            return "OUT_OF_STOCK";
+        }
+        if (lower.contains("option") || lower.contains("variant") || lower.contains("select")) {
+            return "REQUIRES_SELECTION";
+        }
+        return "UNAVAILABLE";
+    }
+
     private void requireWishlistEligibleProduct(Long productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new IllegalArgumentException("Product not found"));
@@ -166,13 +244,37 @@ public class WishlistService implements WishlistModule {
     private void attachSelectionRequirement(Wishlist item, Product product) {
         if (product == null) {
             item.setRequiresSelection(false);
+            item.setInStock(false);
             return;
         }
+        BigDecimal effectivePrice = product.getEffectivePrice() != null ? product.getEffectivePrice() : product.getPrice();
         item.setProductName(product.getName());
         item.setImageUrl(resolveProductImageUrl(product));
-        item.setProductPrice(product.getEffectivePrice() != null ? product.getEffectivePrice() : product.getPrice());
-        item.setStock(product.getStock());
+        item.setProductPrice(effectivePrice);
+        item.setEffectivePrice(effectivePrice);
+        BigDecimal originalPrice = product.getOriginalPrice();
+        if (originalPrice != null && effectivePrice != null && originalPrice.compareTo(effectivePrice) > 0) {
+            item.setOriginalPrice(originalPrice);
+        } else {
+            item.setOriginalPrice(null);
+        }
+        Integer effectiveDiscount = product.getEffectiveDiscountPercent();
+        if ((effectiveDiscount == null || effectiveDiscount <= 0) && product.getDiscount() != null && product.getDiscount() > 0) {
+            effectiveDiscount = product.getDiscount();
+        } else if ((effectiveDiscount == null || effectiveDiscount <= 0)
+                && item.getOriginalPrice() != null
+                && effectivePrice != null
+                && item.getOriginalPrice().compareTo(BigDecimal.ZERO) > 0) {
+            effectiveDiscount = item.getOriginalPrice().subtract(effectivePrice)
+                    .multiply(BigDecimal.valueOf(100))
+                    .divide(item.getOriginalPrice(), 0, RoundingMode.HALF_UP)
+                    .intValue();
+        }
+        item.setDiscount(effectiveDiscount != null && effectiveDiscount > 0 ? effectiveDiscount : null);
+        Integer sellableStock = ProductVariantService.resolveTotalSellableStock(product);
+        item.setStock(sellableStock);
         item.setProductStatus(product.getStatus());
+        item.setInStock(sellableStock != null && sellableStock > 0 && ProductStatusUtils.isPublicProduct(product));
         Map<String, String> specs = product.getSpecificationsMap();
         boolean hasOptions = false;
         if (specs != null) {

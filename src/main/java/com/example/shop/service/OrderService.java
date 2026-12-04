@@ -3666,6 +3666,47 @@ public class OrderService implements OrderModule {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public com.example.shop.dto.OrderReceiptResponse getOrderReceipt(Long orderId) {
+        if (orderId == null || orderId <= 0) {
+            return null;
+        }
+        Order order = orderRepository.findById(orderId);
+        if (order == null) {
+            return null;
+        }
+        List<OrderItem> items = orderItemRepository == null ? List.of() : orderItemRepository.findByOrderId(orderId);
+        List<OrderItemCustomerResponse> customerItems = items == null
+                ? List.of()
+                : items.stream().map(OrderItemCustomerResponse::from).collect(Collectors.toList());
+        Payment latestPayment = resolveReceiptPayment(orderId);
+        return com.example.shop.dto.OrderReceiptResponse.from(order, latestPayment, customerItems, null);
+    }
+
+    private Payment resolveReceiptPayment(Long orderId) {
+        if (paymentRepository == null || orderId == null) {
+            return null;
+        }
+        List<Payment> payments = paymentRepository.findByOrderId(orderId);
+        if (payments == null || payments.isEmpty()) {
+            return null;
+        }
+        Payment fallback = null;
+        for (Payment payment : payments) {
+            if (payment == null) {
+                continue;
+            }
+            if ("PAID".equalsIgnoreCase(payment.getStatus()) || "REFUNDED".equalsIgnoreCase(payment.getStatus())) {
+                return payment;
+            }
+            if (fallback == null || (payment.getId() != null && (fallback.getId() == null || payment.getId() > fallback.getId()))) {
+                fallback = payment;
+            }
+        }
+        return fallback;
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean updateOrderPaymentMethod(Long id, String paymentMethod) {
         if (id == null || id <= 0) {

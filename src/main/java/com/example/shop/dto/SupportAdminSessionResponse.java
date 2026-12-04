@@ -17,6 +17,7 @@ public class SupportAdminSessionResponse {
     private String assignedAdminName;
     private Integer unreadByUser;
     private Integer unreadByAdmin;
+    private String orderNo;
 
     public static SupportAdminSessionResponse from(SupportSession session) {
         if (session == null) {
@@ -35,6 +36,7 @@ public class SupportAdminSessionResponse {
         response.setAssignedAdminName(session.getAssignedAdminName());
         response.setUnreadByUser(session.getUnreadByUser());
         response.setUnreadByAdmin(session.getUnreadByAdmin());
+        response.setOrderNo(SupportSessionCustomerResponse.extractOrderNo(session.getContextKey()));
         return response;
     }
 
@@ -132,5 +134,13 @@ public class SupportAdminSessionResponse {
 
     public void setUnreadByAdmin(Integer unreadByAdmin) {
         this.unreadByAdmin = unreadByAdmin;
+    }
+
+    public String getOrderNo() {
+        return orderNo;
+    }
+
+    public void setOrderNo(String orderNo) {
+        this.orderNo = orderNo;
     }
 }

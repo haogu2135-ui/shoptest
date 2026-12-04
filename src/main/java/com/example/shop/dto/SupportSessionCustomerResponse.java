@@ -13,6 +13,7 @@ public class SupportSessionCustomerResponse {
     private LocalDateTime updatedAt;
     private String assignedAdminName;
     private Integer unreadByUser;
+    private String orderNo;
 
     public static SupportSessionCustomerResponse from(SupportSession session) {
         if (session == null) {
@@ -27,7 +28,25 @@ public class SupportSessionCustomerResponse {
         response.setUpdatedAt(session.getUpdatedAt());
         response.setAssignedAdminName(session.getAssignedAdminName());
         response.setUnreadByUser(session.getUnreadByUser());
+        response.setOrderNo(extractOrderNo(session.getContextKey()));
         return response;
+    }
+
+    public static String extractOrderNo(String contextKey) {
+        if (contextKey == null) {
+            return null;
+        }
+        String trimmed = contextKey.trim();
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("order:")) {
+            String raw = trimmed.substring("order:".length()).trim();
+            return raw.isEmpty() ? null : raw.toUpperCase(java.util.Locale.ROOT);
+        }
+        if (lower.startsWith("guest-order:")) {
+            String raw = trimmed.substring("guest-order:".length()).trim();
+            return raw.isEmpty() ? null : raw.toUpperCase(java.util.Locale.ROOT);
+        }
+        return null;
     }
 
     public Long getId() {
@@ -92,5 +111,13 @@ public class SupportSessionCustomerResponse {
 
     public void setUnreadByUser(Integer unreadByUser) {
         this.unreadByUser = unreadByUser;
+    }
+
+    public String getOrderNo() {
+        return orderNo;
+    }
+
+    public void setOrderNo(String orderNo) {
+        this.orderNo = orderNo;
     }
 }

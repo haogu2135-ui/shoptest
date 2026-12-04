@@ -1,6 +1,8 @@
 package com.example.shop.controller;
 
 import com.example.shop.dto.WishlistItemResponse;
+import com.example.shop.dto.WishlistMoveToCartRequest;
+import com.example.shop.dto.WishlistMoveToCartResponse;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.module.wishlist.WishlistModule;
 import com.example.shop.security.SecurityUtils;
@@ -10,10 +12,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -76,6 +80,14 @@ public class WishlistController {
     public Map<String, String> removeMine(@RequestParam Long productId, Authentication authentication) {
         wishlistService.removeFromWishlist(SecurityUtils.requireUser(authentication).getId(), productId);
         return Map.of("message", "Removed from wishlist");
+    }
+
+    @PostMapping("/me/move-to-cart")
+    public WishlistMoveToCartResponse moveToCart(
+            @Valid @RequestBody(required = false) WishlistMoveToCartRequest body,
+            Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        return wishlistService.moveToCart(userId, body == null ? null : body.getProductIds());
     }
 
     private Long resolveWishlistUserId(Long requestedUserId, Authentication authentication) {

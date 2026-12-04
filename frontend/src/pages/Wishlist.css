@@ -107,12 +107,30 @@
   margin-top: 10px;
 }
 
+.wishlist-page__priceGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
 .wishlist-page__price {
   min-width: 0;
   color: #ee4d2d;
   font-size: 18px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+.wishlist-page__originalPrice {
+  color: #6b7280;
+  font-size: 13px;
+  text-decoration: line-through;
+}
+
+.wishlist-page__discountTag {
+  font-size: 12px;
 }
 
 .wishlist-page__readiness {

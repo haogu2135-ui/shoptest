@@ -14,6 +14,10 @@ public class WishlistItemResponse {
     private Integer stock;
     private String productStatus;
     private Boolean requiresSelection;
+    private BigDecimal originalPrice;
+    private BigDecimal effectivePrice;
+    private Integer discount;
+    private boolean inStock;
     private LocalDateTime createdAt;
 
     public static WishlistItemResponse from(Wishlist item) {
@@ -29,6 +33,13 @@ public class WishlistItemResponse {
         response.setStock(item.getStock());
         response.setProductStatus(item.getProductStatus());
         response.setRequiresSelection(Boolean.TRUE.equals(item.getRequiresSelection()));
+        response.setOriginalPrice(item.getOriginalPrice());
+        response.setEffectivePrice(item.getEffectivePrice() != null ? item.getEffectivePrice() : item.getProductPrice());
+        response.setDiscount(item.getDiscount());
+        boolean computedInStock = item.getInStock() != null
+                ? Boolean.TRUE.equals(item.getInStock())
+                : (item.getStock() != null && item.getStock() > 0);
+        response.setInStock(computedInStock);
         response.setCreatedAt(item.getCreatedAt());
         return response;
     }
@@ -103,5 +114,37 @@ public class WishlistItemResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public BigDecimal getOriginalPrice() {
+        return originalPrice;
+    }
+
+    public void setOriginalPrice(BigDecimal originalPrice) {
+        this.originalPrice = originalPrice;
+    }
+
+    public BigDecimal getEffectivePrice() {
+        return effectivePrice;
+    }
+
+    public void setEffectivePrice(BigDecimal effectivePrice) {
+        this.effectivePrice = effectivePrice;
+    }
+
+    public Integer getDiscount() {
+        return discount;
+    }
+
+    public void setDiscount(Integer discount) {
+        this.discount = discount;
+    }
+
+    public boolean isInStock() {
+        return inStock;
+    }
+
+    public void setInStock(boolean inStock) {
+        this.inStock = inStock;
     }
 }

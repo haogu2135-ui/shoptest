@@ -51,4 +51,8 @@ public interface SupportModule {
     int countUnreadByUser(Long userId);
 
     boolean isDefaultUserSession(SupportSession session);
+
+    default boolean isCustomerAccessibleSession(SupportSession session) {
+        return isDefaultUserSession(session);
+    }
 }

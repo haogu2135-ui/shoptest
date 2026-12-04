@@ -138,4 +138,19 @@ describe('ProductCompare shareable URL sync and copy link', () => {
     fireEvent.click(copyBtn);
     await waitFor(() => expect(announceAccessibleMessage).toHaveBeenCalledWith('pages.compare.linkCopyFailed', 'error'));
   });
+
+  it('highlights best-value price, top-rated product, and recommended header winner badges', async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/compare?ids=11,22']}>
+        <ProductCompare />
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText('Orthopedic Dog Bed');
+
+    expect(container.querySelector('.product-compare__winnerTag--bestValue')).toHaveTextContent('pages.compare.bestValue');
+    expect(container.querySelector('.product-compare__winnerTag--topRated')).toHaveTextContent('pages.compare.topRated');
+    expect(container.querySelector('.product-compare__winnerTag--recommended')).toHaveTextContent('pages.compare.recommendationEyebrow');
+    expect(container.querySelectorAll('.product-compare__tableCell--winner').length).toBe(2);
+  });
 });

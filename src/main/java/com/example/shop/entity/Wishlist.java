@@ -55,4 +55,16 @@ public class Wishlist implements Serializable {
 
     @Transient
     private Boolean requiresSelection;
+
+    @Transient
+    private java.math.BigDecimal originalPrice;
+
+    @Transient
+    private java.math.BigDecimal effectivePrice;
+
+    @Transient
+    private Integer discount;
+
+    @Transient
+    private Boolean inStock;
 }

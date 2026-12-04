@@ -1,5 +1,6 @@
 package com.example.shop.module.wishlist;
 
+import com.example.shop.dto.WishlistMoveToCartResponse;
 import com.example.shop.entity.Wishlist;
 
 import java.util.List;
@@ -17,4 +18,8 @@ public interface WishlistModule {
     void removeFromWishlist(Long userId, Long productId);
 
     int getCount(Long userId);
+
+    default WishlistMoveToCartResponse moveToCart(Long userId, List<Long> productIds) {
+        return WishlistMoveToCartResponse.empty();
+    }
 }

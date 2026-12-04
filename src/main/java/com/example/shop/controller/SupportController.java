@@ -89,9 +89,18 @@ public class SupportController {
         return ResponseEntity.ok(SupportSessionCustomerResponse.from(session));
     }
 
-    @PostMapping("/support/session")
     public SupportSessionCustomerResponse createMySession() {
-        return SupportSessionCustomerResponse.from(supportService.getOrCreateOpenSession(currentUserId()));
+        return createMySession(null);
+    }
+
+    @PostMapping("/support/session")
+    public SupportSessionCustomerResponse createMySession(@RequestBody(required = false) Map<String, Object> body) {
+        Long userId = currentUserId();
+        String contextKey = resolveCustomerOrderContextKey(userId, body);
+        SupportSession session = contextKey == null
+                ? supportService.getOrCreateOpenSession(userId)
+                : supportService.getOrCreateOpenSession(userId, contextKey);
+        return SupportSessionCustomerResponse.from(session);
     }
 
     @GetMapping("/support/sessions")
@@ -122,9 +131,22 @@ public class SupportController {
     @PostMapping("/support/messages")
     public ResponseEntity<?> sendMyMessage(@RequestBody(required = false) Map<String, Object> body) {
         try {
+            Long userId = currentUserId();
             Long sessionId = toLong(body == null ? null : body.get("sessionId"));
             String content = body == null || body.get("content") == null ? "" : String.valueOf(body.get("content"));
-            SupportMessage sent = supportService.sendUserMessage(currentUserId(), sessionId, content);
+            String contextKey = resolveCustomerOrderContextKey(userId, body);
+            if (contextKey == null && sessionId != null) {
+                SupportSession existing = supportService.getSession(sessionId);
+                if (existing != null
+                        && userId.equals(existing.getUserId())
+                        && supportService.isCustomerAccessibleSession(existing)
+                        && existing.getContextKey() != null) {
+                    contextKey = existing.getContextKey();
+                }
+            }
+            SupportMessage sent = contextKey == null
+                    ? supportService.sendUserMessage(userId, sessionId, content)
+                    : supportService.sendUserMessage(userId, sessionId, content, contextKey);
             SupportSession updatedSession = supportService.getSession(sent.getSessionId());
             broadcastMessage(sent, updatedSession);
             return ResponseEntity.ok(Map.of(
@@ -564,10 +586,34 @@ public class SupportController {
     private boolean canAccessSession(Long sessionId) {
         UserDetailsImpl user = currentUser();
         SupportSession session = supportService.getSession(sessionId);
-        // Authenticated support endpoints expose only default account sessions; guest-order sessions stay credential scoped.
+        // Authenticated support endpoints expose default account sessions and customer-owned order sessions; guest-order sessions stay credential scoped.
         return session != null
                 && user.getId().equals(session.getUserId())
-                && supportService.isDefaultUserSession(session);
+                && supportService.isCustomerAccessibleSession(session);
+    }
+
+    private String resolveCustomerOrderContextKey(Long userId, Map<String, Object> body) {
+        if (body == null || userId == null) {
+            return null;
+        }
+        String orderNo = stringFromBody(body, "orderNo");
+        Long orderId = toLong(body.get("orderId"));
+        if (orderNo == null && orderId == null) {
+            return null;
+        }
+        Order order = null;
+        if (orderNo != null) {
+            order = orderService.getOrderByOrderNoForUser(userId, orderNo);
+        } else if (orderId != null && orderId > 0) {
+            Order candidate = orderService.getOrderById(orderId);
+            if (candidate != null && userId.equals(candidate.getUserId())) {
+                order = candidate;
+            }
+        }
+        if (order == null || order.getOrderNo() == null || order.getOrderNo().trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        return "order:" + order.getOrderNo().trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private GuestOrderAccessRequest requireGuestAccessRequest(GuestOrderAccessRequest body) {

@@ -1340,7 +1340,11 @@
       "resetFilter": "Show all saved items",
       "variantPickerTitle": "Select options for {name}",
       "variantPickerConfirm": "Add selected to cart",
-      "variantPickerRequired": "Please select all required options."
+      "variantPickerRequired": "Please select all required options.",
+      "filterOnSale": "On sale ({count})",
+      "totalSavings": "Save {amount}",
+      "discountBadge": "-{percent}%",
+      "addedAllWithSkipped": "Added {added} item(s) to cart ({skipped} skipped)"
     },
     "notifications": {
       "title": "Notifications",

@@ -24,6 +24,9 @@ import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   WISHLIST_LOGIN_REQUIRED_MESSAGE_KEY,
   getLowStockCount,
+  getWishlistCurrentPrice,
+  getWishlistDiscountPercent,
+  getWishlistOriginalPrice,
   isPurchasable,
   resolveWishlistImage,
   wishlistImageFallback,
@@ -31,7 +34,7 @@ import {
   type WishlistTranslate,
 } from './wishlistHelpers';
 
-export type WishlistStatusFilter = 'all' | 'ready' | 'options' | 'lowStock' | 'unavailable';
+export type WishlistStatusFilter = 'all' | 'ready' | 'options' | 'lowStock' | 'onSale' | 'unavailable';
 export type WishlistSortOption = 'saved' | 'priceAsc' | 'priceDesc' | 'lowStock';
 
 export type WishlistAction = {
@@ -400,6 +403,12 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
       visible: wishlistStats.lowStockCount > 0 || statusFilter === 'lowStock',
     },
     {
+      key: 'onSale',
+      label: t('pages.wishlist.filterOnSale', { count: wishlistStats.onSaleCount }),
+      tone: 'orange',
+      visible: wishlistStats.onSaleCount > 0 || statusFilter === 'onSale',
+    },
+    {
       key: 'unavailable',
       label: t('pages.wishlist.filterUnavailable', { count: wishlistStats.unavailableCount }),
       tone: 'red',
@@ -466,6 +475,9 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
             );
           })}
           <ShopTag color="green"><span className="commerce-atomic">{t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}</span></ShopTag>
+          {wishlistStats.totalSavings > 0 ? (
+            <ShopTag color="volcano"><span className="commerce-atomic">{t('pages.wishlist.totalSavings', { amount: formatMoney(wishlistStats.totalSavings) })}</span></ShopTag>
+          ) : null}
         </div>
       </div>
       <div className="wishlist-page__headerCtas">
@@ -565,8 +577,18 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
                     {productName}
                   </button>
                   <div className="wishlist-page__meta">
-                    <span className="wishlist-page__text wishlist-page__price commerce-money">{formatMoney(item.productPrice)}</span>
+                    <div className="wishlist-page__priceGroup">
+                      <span className="wishlist-page__text wishlist-page__price commerce-money">{formatMoney(getWishlistCurrentPrice(item))}</span>
+                      {getWishlistOriginalPrice(item) !== undefined ? (
+                        <span className="wishlist-page__originalPrice commerce-money">{formatMoney(getWishlistOriginalPrice(item))}</span>
+                      ) : null}
+                    </div>
                     <div className="wishlist-page__metaTags">
+                      {getWishlistDiscountPercent(item) > 0 ? (
+                        <ShopTag color="volcano" className="wishlist-page__discountTag">
+                          {t('pages.wishlist.discountBadge', { percent: getWishlistDiscountPercent(item) })}
+                        </ShopTag>
+                      ) : null}
                       {featuredWishlistItem?.productId === item.productId ? (
                         <ShopTag color="volcano" className="wishlist-page__bestPickTag wishlist-page__bestPick">
                           <ShopIcon path={SI.fire} /> {t('pages.wishlist.bestPickEyebrow')}

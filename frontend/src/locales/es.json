@@ -973,7 +973,11 @@
       "resetFilter": "Mostrar todos los favoritos",
       "variantPickerTitle": "Elegir opciones para {name}",
       "variantPickerConfirm": "Añadir selección al carrito",
-      "variantPickerRequired": "Selecciona todas las opciones requeridas."
+      "variantPickerRequired": "Selecciona todas las opciones requeridas.",
+      "filterOnSale": "En oferta ({count})",
+      "totalSavings": "Ahorra {amount}",
+      "discountBadge": "-{percent}%",
+      "addedAllWithSkipped": "Se añadieron {added} artículo(s) al carrito ({skipped} omitido(s))"
     },
     "notifications": {
       "title": "Notificaciones",

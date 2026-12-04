@@ -10,6 +10,7 @@ import com.example.shop.dto.GuestOrderClaimRequest;
 import com.example.shop.dto.GuestOrderClaimResponse;
 import com.example.shop.dto.OrderCustomerResponse;
 import com.example.shop.dto.OrderItemCustomerResponse;
+import com.example.shop.dto.OrderReceiptResponse;
 import com.example.shop.dto.OrderTrackRequest;
 import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.dto.PaymentResponse;
@@ -362,6 +363,34 @@ public class OrderController {
         }
         requireGuestVisibleOrder(id, body.getGuestEmail(), body.getOrderNo(), body.getGuestAccessToken(), request);
         return ResponseEntity.ok(orderService.getCustomerTimeline(id));
+    }
+
+    @GetMapping("/{id}/receipt")
+    public ResponseEntity<OrderReceiptResponse> getOrderReceipt(@PathVariable Long id,
+                                                                Authentication authentication) {
+        requireVisibleOrder(id, authentication);
+        OrderReceiptResponse receipt = orderService.getOrderReceipt(id);
+        if (receipt == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        receipt.setCurrency(resolveOrderCurrency(receipt.getPaymentMethod()));
+        return ResponseEntity.ok(receipt);
+    }
+
+    @PostMapping("/guest/{id}/receipt")
+    public ResponseEntity<OrderReceiptResponse> getGuestOrderReceipt(@PathVariable Long id,
+                                                                     @Valid @RequestBody(required = false) GuestOrderAccessRequest body,
+                                                                     HttpServletRequest request) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest order access payload is required");
+        }
+        requireGuestVisibleOrder(id, body.getGuestEmail(), body.getOrderNo(), body.getGuestAccessToken(), request);
+        OrderReceiptResponse receipt = orderService.getOrderReceipt(id);
+        if (receipt == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        receipt.setCurrency(resolveOrderCurrency(receipt.getPaymentMethod()));
+        return ResponseEntity.ok(receipt);
     }
 
     @PostMapping("/{id}/items")

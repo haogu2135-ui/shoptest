@@ -114,7 +114,7 @@
         JOIN users u ON ss.user_id = u.id
         LEFT JOIN users admin ON ss.assigned_admin_id = admin.id
         WHERE ss.user_id = #{userId}
-          AND (ss.context_key IS NULL OR TRIM(ss.context_key) = '')
+          AND (ss.context_key IS NULL OR TRIM(ss.context_key) = '' OR LOWER(TRIM(ss.context_key)) LIKE 'order:%')
         ORDER BY ss.updated_at DESC
         LIMIT 1
     </select>
@@ -125,7 +125,7 @@
         JOIN users u ON ss.user_id = u.id
         LEFT JOIN users admin ON ss.assigned_admin_id = admin.id
         WHERE ss.user_id = #{userId}
-          AND (ss.context_key IS NULL OR TRIM(ss.context_key) = '')
+          AND (ss.context_key IS NULL OR TRIM(ss.context_key) = '' OR LOWER(TRIM(ss.context_key)) LIKE 'order:%')
         ORDER BY ss.updated_at DESC
         LIMIT #{limit}
     </select>

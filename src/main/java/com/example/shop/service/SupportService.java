@@ -165,6 +165,12 @@ public class SupportService implements SupportModule {
         return normalizeContextKey(session == null ? null : session.getContextKey()) == null;
     }
 
+    @Override
+    public boolean isCustomerAccessibleSession(SupportSession session) {
+        String key = normalizeContextKey(session == null ? null : session.getContextKey());
+        return key == null || key.startsWith("order:");
+    }
+
     public SupportAdminSessionPageResponse getAdminSessionPage(String status,
                                                                Boolean needsReply,
                                                                Long assignedAdminId,

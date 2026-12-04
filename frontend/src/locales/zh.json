@@ -1251,7 +1251,11 @@
       "resetFilter": "查看全部收藏",
       "variantPickerTitle": "为 {name} 选择规格",
       "variantPickerConfirm": "加入购物车",
-      "variantPickerRequired": "请先选择完整规格。"
+      "variantPickerRequired": "请先选择完整规格。",
+      "filterOnSale": "折扣降价 ({count})",
+      "totalSavings": "已省 {amount}",
+      "discountBadge": "-{percent}%",
+      "addedAllWithSkipped": "已将 {added} 件心愿商品加入购物车（{skipped} 件跳过）"
     },
     "notifications": {
       "title": "通知",

@@ -380,6 +380,27 @@
   border-color: rgba(238, 77, 45, 0.22);
 }
 
+.product-compare__headerCol {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.product-compare__winnerTag {
+  align-self: flex-start;
+  margin-inline-end: 0;
+  font-size: 12px;
+}
+
+.product-compare__tableCell--winner {
+  background: rgba(22, 163, 74, 0.05);
+}
+
+.product-compare__tableCell--recommended {
+  background: rgba(238, 77, 45, 0.05);
+}
+
 .product-compare-page .ant-card-cover img,
 .product-compare-page img {
   object-fit: contain;
