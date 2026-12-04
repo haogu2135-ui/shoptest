@@ -76,10 +76,10 @@ export const useCheckoutCouponQuote = ({
     const normalizedCouponCode = String(appliedCouponCode || '').trim().toUpperCase();
     const effectiveUserCouponId = normalizedCouponCode ? null : selectedUserCouponId;
     if (
-      effectiveUserCouponId
-      && !normalizedCouponCode
+      !normalizedCouponCode
+      && selectedUserCouponId
       && couponAutoSelectedQuoteRef.current?.cartKey === couponQuoteCartKey
-      && couponAutoSelectedQuoteRef.current.couponId === effectiveUserCouponId
+      && couponAutoSelectedQuoteRef.current.couponId === selectedUserCouponId
     ) {
       couponAutoSelectedQuoteRef.current = null;
       setCouponSelectionErrorMessage(null);
@@ -95,12 +95,12 @@ export const useCheckoutCouponQuote = ({
       setCouponSelectionErrorMessage(null);
     }
     let disposed = false;
-    const autoSelectCoupon = !normalizedCouponCode && !couponManuallyChanged && conversionConfig.checkout.autoSelectBestCoupon;
+    const autoSelectCoupon = !couponManuallyChanged && conversionConfig.checkout.autoSelectBestCoupon;
     couponApi.quote({
       cartItemIds,
       userCouponId: effectiveUserCouponId,
-      ...(normalizedCouponCode ? { couponCode: normalizedCouponCode } : {}),
       autoSelectCoupon,
+      ...(normalizedCouponCode ? { couponCode: normalizedCouponCode, autoSelectCoupon: false } : {}),
     }, { signal: abortController.signal })
       .then((res) => {
         if (disposed || !mountedRef.current || couponQuoteSeqRef.current !== requestSeq || abortController.signal.aborted) return;

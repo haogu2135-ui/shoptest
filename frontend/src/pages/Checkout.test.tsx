@@ -2678,8 +2678,22 @@ describe('Checkout payment availability', () => {
     (paymentApi.getChannels as jest.Mock).mockResolvedValue({
       data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }],
     });
-    (couponApi.quote as jest.Mock)
-      .mockResolvedValueOnce({
+    (couponApi.quote as jest.Mock).mockImplementation((payload?: { couponCode?: string | null }) => {
+      if (payload?.couponCode === 'SAVE20') {
+        return Promise.resolve({
+          data: {
+            subtotal: 200,
+            discountAmount: 40,
+            shippingFee: 0,
+            payableAmount: 160,
+            selectedUserCouponId: null,
+            appliedCouponCode: 'SAVE20',
+            appliedCouponName: 'Save 20% Promo',
+            availableCoupons: [],
+          },
+        });
+      }
+      return Promise.resolve({
         data: {
           subtotal: 200,
           discountAmount: 0,
@@ -2688,19 +2702,8 @@ describe('Checkout payment availability', () => {
           selectedUserCouponId: null,
           availableCoupons: [],
         },
-      })
-      .mockResolvedValue({
-        data: {
-          subtotal: 200,
-          discountAmount: 40,
-          shippingFee: 0,
-          payableAmount: 160,
-          selectedUserCouponId: null,
-          appliedCouponCode: 'SAVE20',
-          appliedCouponName: 'Save 20% Promo',
-          availableCoupons: [],
-        },
       });
+    });
     (couponApi.redeemCode as jest.Mock).mockRejectedValueOnce({
       response: { status: 400, data: { message: 'Checkout promo code only' } },
     });
@@ -2723,6 +2726,8 @@ describe('Checkout payment availability', () => {
         userCouponId: null,
         autoSelectCoupon: false,
       }));
+      const couponCardHtml = document.getElementById('checkout-coupon-card')?.innerHTML || '';
+      expect(couponCardHtml).toContain('data-checkout-promo-remove="true"');
     });
 
     await waitFor(() => {

@@ -369,8 +369,8 @@ export const useCheckoutOrderActions = ({
               recipientPhone: recipientPayload.recipientPhone,
               paymentMethod: normalizedPaymentMethod,
               userCouponId: normalizedAuthCouponCode ? null : selectedUserCouponId,
-              ...(normalizedAuthCouponCode ? { couponCode: normalizedAuthCouponCode } : {}),
-              ...(selectedUserCouponId == null && !normalizedAuthCouponCode ? { autoSelectCoupon: false } : {}),
+              ...(selectedUserCouponId == null ? { autoSelectCoupon: false } : {}),
+              ...(normalizedAuthCouponCode ? { couponCode: normalizedAuthCouponCode, autoSelectCoupon: false } : {}),
               ...(normalizedCustomerNote ? { customerNote: normalizedCustomerNote } : {}),
               ...normalizedTaxInvoicePayload,
             }, { idempotencyKey: checkoutIdempotencyKey })

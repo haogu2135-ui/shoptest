@@ -80,6 +80,7 @@ import {
   normalizeCheckoutPhone,
   normalizeCheckoutPostalCode,
   normalizeCheckoutText,
+  normalizeCouponQuote,
   normalizeLikelyCheckoutPhone,
   resolveCheckoutDeliveryLocale,
   resolveCheckoutNewAddressReady,
@@ -1269,6 +1270,10 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
               showCheckoutMessage('success', successMsg);
               return;
             }
+            const fallbackMsg = t('pages.checkout.promoCodeError');
+            setPromoCodeFeedback({ type: 'error', text: fallbackMsg });
+            showCheckoutMessage('error', fallbackMsg);
+            return;
           } catch (quoteError: unknown) {
             if (!mountedRef.current) return;
             const quoteErrorMsg = getCheckoutCouponErrorMessage(quoteError, t('pages.checkout.promoCodeError'), t, language);
