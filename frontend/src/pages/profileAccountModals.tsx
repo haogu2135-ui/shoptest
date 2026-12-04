@@ -377,7 +377,7 @@ export const ProfileAccountModals: React.FC<ProfileAccountModalsProps> = (props)
               placeholder={t('pages.auth.phonePlaceholder')}
               autoComplete="tel"
               inputMode="tel"
-              maxLength={40}
+              maxLength={30}
               aria-label={addressPhoneInputLabel}
               title={addressPhoneInputLabel}
               onBlur={(event) => addressForm.setFieldValue('phone', normalizeLikelyProfilePhone(event.target.value))}

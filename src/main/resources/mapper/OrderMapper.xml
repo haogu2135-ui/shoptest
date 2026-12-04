@@ -559,6 +559,62 @@
         WHERE user_id = #{userId}
     </select>
 
+    <sql id="customerOrderFilterWhere">
+        WHERE orders.user_id = #{userId}
+        <choose>
+            <when test="afterSalesOnly">
+                AND orders.status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED', 'REFUNDED')
+            </when>
+            <when test="status != null">
+                AND orders.status = #{status}
+            </when>
+        </choose>
+        <if test="keyword != null">
+            AND (
+                LOWER(orders.order_no) LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                OR EXISTS (
+                    SELECT 1
+                    FROM order_items oi
+                    LEFT JOIN products p ON p.id = oi.product_id
+                    WHERE oi.order_id = orders.id
+                      AND (
+                          LOWER(COALESCE(oi.product_name_snapshot, '')) LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                          OR LOWER(COALESCE(p.name, '')) LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                      )
+                )
+            )
+        </if>
+    </sql>
+
+    <select id="findByUserIdFilteredPage" resultMap="orderMap">
+        SELECT
+            <include refid="orderCustomerSelectColumns"/>
+        FROM orders
+        LEFT JOIN users ON users.id = orders.user_id
+        <include refid="customerOrderFilterWhere"/>
+        ORDER BY orders.created_at DESC, orders.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByUserIdFiltered" resultType="int">
+        SELECT COUNT(*)
+        FROM orders
+        <include refid="customerOrderFilterWhere"/>
+    </select>
+
+    <select id="summarizeByUserId" resultType="map">
+        SELECT
+            COUNT(*) AS all_count,
+            COALESCE(SUM(CASE WHEN status = 'PENDING_PAYMENT' THEN 1 ELSE 0 END), 0) AS pending_payment_count,
+            COALESCE(SUM(CASE WHEN status = 'PENDING_SHIPMENT' THEN 1 ELSE 0 END), 0) AS pending_shipment_count,
+            COALESCE(SUM(CASE WHEN status = 'SHIPPED' THEN 1 ELSE 0 END), 0) AS shipped_count,
+            COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completed_count,
+            COALESCE(SUM(CASE WHEN status IN ('RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING', 'RETURNED', 'REFUNDED') THEN 1 ELSE 0 END), 0) AS after_sales_count,
+            COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelled_count
+        FROM orders
+        WHERE user_id = #{userId}
+    </select>
+
     <select id="findReviewableOrdersByUserAndProduct" resultMap="orderMap">
         SELECT DISTINCT o.*
         FROM orders o

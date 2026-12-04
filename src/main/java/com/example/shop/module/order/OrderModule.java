@@ -1,6 +1,7 @@
 package com.example.shop.module.order;
 
 import com.example.shop.dto.ClaimableGuestOrdersResponse;
+import com.example.shop.dto.CustomerOrderSummaryResponse;
 import com.example.shop.dto.GuestOrderClaimResponse;
 import com.example.shop.dto.OrderTrackResponse;
 import com.example.shop.dto.ReturnPreviewResponse;
@@ -37,6 +38,18 @@ public interface OrderModule extends CheckoutModule {
     List<Order> getOrdersByUserId(Long userId, int page, int size);
 
     int countOrdersByUserId(Long userId);
+
+    default List<Order> getOrdersByUserId(Long userId, String status, String keyword, int page, int size) {
+        return getOrdersByUserId(userId, page, size);
+    }
+
+    default int countOrdersByUserId(Long userId, String status, String keyword) {
+        return countOrdersByUserId(userId);
+    }
+
+    default CustomerOrderSummaryResponse getCustomerOrderSummary(Long userId) {
+        return new CustomerOrderSummaryResponse();
+    }
 
     List<Order> searchAdminOrders(String status, String search, String quick, int page, int size);
 

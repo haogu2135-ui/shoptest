@@ -3,6 +3,7 @@ package com.example.shop.controller;
 import com.example.shop.dto.AdminOrderResponse;
 import com.example.shop.dto.CheckoutRequest;
 import com.example.shop.dto.ClaimableGuestOrdersResponse;
+import com.example.shop.dto.CustomerOrderSummaryResponse;
 import com.example.shop.dto.GuestCheckoutRequest;
 import com.example.shop.dto.GuestOrderAccessRequest;
 import com.example.shop.dto.GuestOrderClaimRequest;
@@ -160,9 +161,22 @@ public class OrderController {
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> getMyOrders(@RequestParam(required = false) Integer page,
                                                            @RequestParam(required = false) Integer size,
+                                                           @RequestParam(required = false) String status,
+                                                           @RequestParam(required = false) String keyword,
                                                            Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
-        return customerOrderPageResponse(userDetails.getId(), safeCustomerOrderPage(page), safeCustomerOrderPageSize(size));
+        return customerOrderPageResponse(
+                userDetails.getId(),
+                status,
+                keyword,
+                safeCustomerOrderPage(page),
+                safeCustomerOrderPageSize(size));
+    }
+
+    @GetMapping("/me/summary")
+    public ResponseEntity<CustomerOrderSummaryResponse> getMyOrderSummary(Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(orderService.getCustomerOrderSummary(userDetails.getId()));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -1125,8 +1139,21 @@ public class OrderController {
     }
 
     private ResponseEntity<Map<String, Object>> customerOrderPageResponse(Long userId, int page, int size) {
-        int total = orderService.countOrdersByUserId(userId);
-        List<OrderCustomerResponse> orders = toCustomerOrders(orderService.getOrdersByUserId(userId, page, size));
+        return customerOrderPageResponse(userId, null, null, page, size);
+    }
+
+    private ResponseEntity<Map<String, Object>> customerOrderPageResponse(Long userId,
+                                                                          String status,
+                                                                          String keyword,
+                                                                          int page,
+                                                                          int size) {
+        boolean unfiltered = (status == null || status.isBlank()) && (keyword == null || keyword.isBlank());
+        int total = unfiltered
+                ? orderService.countOrdersByUserId(userId)
+                : orderService.countOrdersByUserId(userId, status, keyword);
+        List<OrderCustomerResponse> orders = toCustomerOrders(unfiltered
+                ? orderService.getOrdersByUserId(userId, page, size)
+                : orderService.getOrdersByUserId(userId, status, keyword, page, size));
         int totalPages = total <= 0 ? 0 : (int) Math.ceil((double) total / size);
         return ResponseEntity.ok()
                 .header("X-Order-Page", String.valueOf(page))

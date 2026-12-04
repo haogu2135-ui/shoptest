@@ -42,6 +42,9 @@ public class CheckoutRequest {
 
     private Long userCouponId;
 
+    @Size(max = 64)
+    private String couponCode;
+
     private Boolean autoSelectCoupon;
 
     @Size(max = 500)

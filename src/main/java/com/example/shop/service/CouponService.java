@@ -569,6 +569,74 @@ public class CouponService implements CouponModule {
         return quoteWithAvailable(userId, cartItems, productById, userCouponId, autoSelectCoupon, available);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public CouponQuoteResponse quoteByCode(Long userId,
+                                           List<CartItem> cartItems,
+                                           Map<Long, Product> productById,
+                                           String couponCode) {
+        requirePositiveId(userId, "User");
+        String code = couponCode == null ? "" : couponCode.trim().toUpperCase(Locale.ROOT);
+        if (code.isEmpty()) {
+            throw new IllegalArgumentException("Coupon code is required");
+        }
+        if (code.length() > 64) {
+            throw new IllegalArgumentException("Coupon code is too long");
+        }
+        Coupon coupon = couponRepository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found"));
+        if (!isAllowedCodeScope(coupon.getScope(), false)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon code not found");
+        }
+        UserCoupon existingUnused = userCouponMapper.findUnusedByCouponIdAndUserId(coupon.getId(), userId);
+        if (existingUnused == null) {
+            int maxClaims = effectiveMaxClaimsPerUser(coupon);
+            int claimedCount = userCouponMapper.countByCouponIdAndUserId(coupon.getId(), userId);
+            if (claimedCount >= maxClaims) {
+                throw new IllegalStateException("Coupon code has already been used");
+            }
+            ensureClaimable(coupon);
+        }
+        List<UserCoupon> available = findAvailableUserCoupons(userId).stream()
+                .collect(Collectors.toCollection(ArrayList::new));
+        UserCoupon quoteCandidate = existingUnused != null ? existingUnused : toTransientUserCoupon(coupon);
+        List<CartItem> safeItems = cartItems == null ? List.of() : cartItems;
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (CartItem item : safeItems) {
+            subtotal = subtotal.add(calculateLineAmount(item));
+        }
+        BigDecimal quoteSubtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        boolean needsCategoryResolution = requiresCategoryResolution(available, quoteCandidate);
+        Map<Long, Product> resolvedProducts = needsCategoryResolution
+                ? resolveProductsForItems(safeItems, productById)
+                : (productById == null ? Map.of() : productById);
+        Map<String, Set<Long>> expandedCategoryCache = new HashMap<>();
+
+        available.sort(Comparator
+                .comparing((UserCoupon userCoupon) -> calculateDiscountForItems(
+                        userCoupon, safeItems, resolvedProducts, quoteSubtotal, expandedCategoryCache)).reversed()
+                .thenComparing(UserCoupon::getEndAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(UserCoupon::getId, Comparator.nullsLast(Comparator.reverseOrder())));
+
+        BigDecimal eligibleSubtotal = calculateEligibleSubtotal(
+                quoteCandidate, safeItems, resolvedProducts, quoteSubtotal, expandedCategoryCache);
+        validateUsableForEligibleSubtotal(quoteCandidate, eligibleSubtotal);
+        BigDecimal discount = calculateDiscount(quoteCandidate, eligibleSubtotal);
+        List<UserCouponResponse> availableResponses = new ArrayList<>(available.size());
+        for (UserCoupon item : available) {
+            availableResponses.add(UserCouponResponse.from(item));
+        }
+        CouponQuoteResponse response = new CouponQuoteResponse(
+                quoteSubtotal,
+                discount,
+                quoteSubtotal.subtract(discount).max(BigDecimal.ZERO),
+                existingUnused != null ? existingUnused.getId() : null,
+                availableResponses);
+        response.setAppliedCouponCode(coupon.getCode());
+        response.setAppliedCouponName(coupon.getName());
+        return response;
+    }
+
     private CouponQuoteResponse quoteWithAvailable(Long userId,
                                                    List<CartItem> cartItems,
                                                    Map<Long, Product> productById,

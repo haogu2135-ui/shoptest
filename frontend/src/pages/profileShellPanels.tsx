@@ -5,6 +5,7 @@ import ShopButton from '../components/ShopButton';
 import ShopConfirm from '../components/ShopConfirm';
 import PageEmpty from '../components/PageEmpty';
 import SkeletonLoader from '../components/SkeletonLoader';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import { buildLoginUrl } from '../utils/authRedirect';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import {
@@ -371,6 +372,13 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
   return (
 
     <div className={`profile-page profile-page--${language}`}>
+      <ShopBreadcrumb
+        ariaLabel={t('pages.profile.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'profile', label: t('pages.profile.title') },
+        ]}
+      />
       <div className="profile-overview">
         <div className="profile-overview__copy">
           <span className="profile-page__text profile-overview__eyebrow">{t('pages.profile.title')}</span>

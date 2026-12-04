@@ -746,7 +746,7 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
         >
           <ShopInput
             placeholder={t('pages.checkout.phoneRequired')}
-            maxLength={40}
+            maxLength={30}
             autoComplete="tel"
             inputMode="tel"
             onBlur={onPhoneBlur}

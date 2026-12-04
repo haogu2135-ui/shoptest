@@ -12,6 +12,8 @@ public class CouponQuoteResponse {
     private BigDecimal shippingFee;
     private BigDecimal payableAmount;
     private Long selectedUserCouponId;
+    private String appliedCouponCode;
+    private String appliedCouponName;
     private List<UserCouponResponse> availableCoupons;
 
     public CouponQuoteResponse(BigDecimal subtotal, BigDecimal discountAmount, BigDecimal payableAmount,

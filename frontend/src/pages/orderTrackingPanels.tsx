@@ -35,6 +35,7 @@ import SeventeenTrackWidget from '../components/SeventeenTrackWidget';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
+import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import {
   orderTrackingImageFallback,
   resolveOrderTrackingImage,
@@ -261,6 +262,13 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
     : null;
   return (
   <>
+      <ShopBreadcrumb
+        ariaLabel={t('pages.orderTracking.title')}
+        items={[
+          { key: 'home', label: t('nav.ariaHome'), path: '/' },
+          { key: 'orderTracking', label: t('pages.orderTracking.title') },
+        ]}
+      />
       <h1 className="order-tracking-page__title">{t('pages.orderTracking.title')}</h1>
       {paymentReturnStatus === 'success' ? (
         <ShopAlert

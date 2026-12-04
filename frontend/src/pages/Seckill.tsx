@@ -1354,10 +1354,10 @@ const Seckill: React.FC = () => {
                 </label>
               ) : null}
               <label>{t('pages.seckill.recipientName')}
-                <ShopInput value={form.recipientName} onChange={(event) => updateForm('recipientName', event.target.value)} autoComplete="name" aria-label={t('pages.seckill.recipientName')} aria-required="true" required maxLength={120} />
+                <ShopInput value={form.recipientName} onChange={(event) => updateForm('recipientName', event.target.value)} autoComplete="name" aria-label={t('pages.seckill.recipientName')} aria-required="true" required maxLength={80} />
               </label>
               <label>{t('pages.seckill.recipientPhone')}
-                <ShopInput value={form.recipientPhone} onChange={(event) => updateForm('recipientPhone', event.target.value)} autoComplete="tel" inputMode="tel" aria-label={t('pages.seckill.recipientPhone')} aria-required="true" required maxLength={40} pattern="^(?=(?:.*\d){6,20})\+?[\d\s().-]{6,40}$" />
+                <ShopInput value={form.recipientPhone} onChange={(event) => updateForm('recipientPhone', event.target.value)} autoComplete="tel" inputMode="tel" aria-label={t('pages.seckill.recipientPhone')} aria-required="true" required maxLength={30} pattern="^(?=(?:.*\d){6,20})\+?[\d\s().-]{6,30}$" />
               </label>
               <label>{t('pages.seckill.shippingAddress')}
                 <ShopTextArea

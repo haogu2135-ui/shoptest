@@ -67,6 +67,17 @@ public interface OrderRepository {
                                  @Param("offset") int offset,
                                  @Param("limit") int limit);
     int countByUserId(@Param("userId") Long userId);
+    List<Order> findByUserIdFilteredPage(@Param("userId") Long userId,
+                                         @Param("status") String status,
+                                         @Param("afterSalesOnly") boolean afterSalesOnly,
+                                         @Param("keyword") String keyword,
+                                         @Param("offset") int offset,
+                                         @Param("limit") int limit);
+    int countByUserIdFiltered(@Param("userId") Long userId,
+                              @Param("status") String status,
+                              @Param("afterSalesOnly") boolean afterSalesOnly,
+                              @Param("keyword") String keyword);
+    Map<String, Object> summarizeByUserId(@Param("userId") Long userId);
     List<Order> findReviewableOrdersByUserAndProduct(@Param("userId") Long userId,
                                                      @Param("productId") Long productId,
                                                      @Param("cutoff") LocalDateTime cutoff,

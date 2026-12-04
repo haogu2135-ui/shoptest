@@ -6,6 +6,7 @@ import com.example.shop.dto.CheckoutRequest;
 import com.example.shop.dto.ClaimableGuestOrdersResponse;
 import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponQuoteResponse;
+import com.example.shop.dto.CustomerOrderSummaryResponse;
 import com.example.shop.dto.GuestCheckoutItemRequest;
 import com.example.shop.dto.GuestCheckoutRequest;
 import com.example.shop.dto.GuestOrderClaimResponse;
@@ -21,6 +22,7 @@ import com.example.shop.entity.Payment;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.LogisticsCarrier;
 import com.example.shop.entity.User;
+import com.example.shop.entity.UserCoupon;
 import com.example.shop.repository.CartItemMapper;
 import com.example.shop.repository.OrderRepository;
 import com.example.shop.repository.OrderItemRepository;
@@ -332,12 +334,25 @@ public class OrderService implements OrderModule {
         requirePaymentChannelAvailable(request.getPaymentMethod());
         CheckoutItemsSelection selection = prepareCheckoutItems(request.getUserId(), request.getCartItemIds(), true);
         List<CartItem> selectedItems = selection.items();
+        Long requestedUserCouponId = request.getUserCouponId();
         boolean autoSelectCoupon = !Boolean.FALSE.equals(request.getAutoSelectCoupon());
+        String normalizedCouponCode = trimToNull(request.getCouponCode());
+        if (requestedUserCouponId != null && normalizedCouponCode != null) {
+            throw new IllegalArgumentException("Provide either userCouponId or couponCode, not both");
+        }
+        if (normalizedCouponCode != null) {
+            UserCoupon resolvedCodeCoupon = couponService.resolveOrRedeemCodeForCheckout(
+                    normalizedCouponCode, request.getUserId());
+            if (resolvedCodeCoupon != null) {
+                requestedUserCouponId = resolvedCodeCoupon.getId();
+                autoSelectCoupon = false;
+            }
+        }
         CouponQuoteResponse quote = couponService.quote(
                 request.getUserId(),
                 selectedItems,
                 selection.productById(),
-                request.getUserCouponId(),
+                requestedUserCouponId,
                 autoSelectCoupon);
         BigDecimal originalAmount = normalizeMoney(quote.getSubtotal());
         BigDecimal shippingFee = calculateShippingFee(selectedItems, selection.productById());
@@ -574,6 +589,7 @@ public class OrderService implements OrderModule {
         appendFingerprintPart(builder, request.getCustomerNote());
         appendFingerprintPart(builder, request.getPaymentMethod());
         appendFingerprintPart(builder, request.getUserCouponId());
+        appendFingerprintPart(builder, request.getCouponCode());
         appendFingerprintPart(builder, !Boolean.FALSE.equals(request.getAutoSelectCoupon()));
         if (Boolean.TRUE.equals(request.getInvoiceRequested())) {
             appendFingerprintPart(builder, "invoice:true");
@@ -633,15 +649,22 @@ public class OrderService implements OrderModule {
 
     public CouponQuoteResponse quoteCheckout(CouponQuoteRequest request) {
         request.setCartItemIds(normalizeCheckoutItemIds(request.getCartItemIds()));
+        String normalizedCouponCode = normalizeOptionalText(request.getCouponCode(), "Coupon code", 64);
+        String couponCode = normalizedCouponCode.isEmpty() ? null : normalizedCouponCode.toUpperCase(Locale.ROOT);
+        if (request.getUserCouponId() != null && couponCode != null) {
+            throw new IllegalArgumentException("Provide either userCouponId or couponCode, not both");
+        }
         CheckoutItemsSelection selection = prepareCheckoutItems(request.getUserId(), request.getCartItemIds(), false);
         List<CartItem> selectedItems = selection.items();
         boolean autoSelectCoupon = !Boolean.FALSE.equals(request.getAutoSelectCoupon());
-        CouponQuoteResponse quote = couponService.quote(
-                request.getUserId(),
-                selectedItems,
-                selection.productById(),
-                request.getUserCouponId(),
-                autoSelectCoupon);
+        CouponQuoteResponse quote = couponCode != null
+                ? couponService.quoteByCode(request.getUserId(), selectedItems, selection.productById(), couponCode)
+                : couponService.quote(
+                        request.getUserId(),
+                        selectedItems,
+                        selection.productById(),
+                        request.getUserCouponId(),
+                        autoSelectCoupon);
         BigDecimal shippingFee = calculateShippingFee(selectedItems, selection.productById());
         quote.setShippingFee(shippingFee);
         quote.setPayableAmount(quote.getSubtotal().subtract(quote.getDiscountAmount()).max(BigDecimal.ZERO).add(shippingFee));
@@ -1144,6 +1167,11 @@ public class OrderService implements OrderModule {
         request.setContactEmail(normalizeOptionalEmail(request.getContactEmail(), "Contact email", runtimeConfig.getInt("order.contact-email-max-chars", 160)));
         String normalizedCustomerNote = normalizeOptionalText(request.getCustomerNote(), "Customer note", 500);
         request.setCustomerNote(normalizedCustomerNote.isEmpty() ? null : normalizedCustomerNote);
+        String normalizedCouponCode = normalizeOptionalText(request.getCouponCode(), "Coupon code", 64);
+        request.setCouponCode(normalizedCouponCode.isEmpty() ? null : normalizedCouponCode.toUpperCase(Locale.ROOT));
+        if (request.getUserCouponId() != null && request.getCouponCode() != null) {
+            throw new IllegalArgumentException("Provide either userCouponId or couponCode, not both");
+        }
         request.setPaymentMethod(normalizeRequiredText(request.getPaymentMethod(), "Payment method", runtimeConfig.getInt("order.payment-method-max-chars", 40)));
         NormalizedTaxInvoice invoice = normalizeAndValidateTaxInvoice(
                 request.getInvoiceRequested(),
@@ -2371,6 +2399,111 @@ public class OrderService implements OrderModule {
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public int countOrdersByUserId(Long userId) {
         return orderRepository.countByUserId(userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<Order> getOrdersByUserId(Long userId, String status, String keyword, int page, int size) {
+        CustomerOrderFilter filter = normalizeCustomerOrderFilter(status, keyword);
+        if (filter.status == null && !filter.afterSalesOnly && filter.keyword == null) {
+            return getOrdersByUserId(userId, page, size);
+        }
+        int safeSize = normalizeCustomerOrderPageSize(size);
+        int safePage = Math.max(0, page);
+        long offsetLong = (long) safePage * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) offsetLong;
+        return orderRepository.findByUserIdFilteredPage(
+                        userId, filter.status, filter.afterSalesOnly, filter.keyword, offset, safeSize)
+                .stream()
+                .map(this::enrichReturnInfo)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public int countOrdersByUserId(Long userId, String status, String keyword) {
+        CustomerOrderFilter filter = normalizeCustomerOrderFilter(status, keyword);
+        if (filter.status == null && !filter.afterSalesOnly && filter.keyword == null) {
+            return countOrdersByUserId(userId);
+        }
+        return orderRepository.countByUserIdFiltered(
+                userId, filter.status, filter.afterSalesOnly, filter.keyword);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public CustomerOrderSummaryResponse getCustomerOrderSummary(Long userId) {
+        Map<String, Object> row = orderRepository.summarizeByUserId(userId);
+        if (row == null || row.isEmpty()) {
+            return new CustomerOrderSummaryResponse();
+        }
+        return new CustomerOrderSummaryResponse(
+                summaryCount(row, "all_count"),
+                summaryCount(row, "pending_payment_count"),
+                summaryCount(row, "pending_shipment_count"),
+                summaryCount(row, "shipped_count"),
+                summaryCount(row, "completed_count"),
+                summaryCount(row, "after_sales_count"),
+                summaryCount(row, "cancelled_count")
+        );
+    }
+
+    private long summaryCount(Map<String, Object> row, String key) {
+        Object value = row.get(key);
+        if (value == null) {
+            for (Map.Entry<String, Object> entry : row.entrySet()) {
+                if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(key)) {
+                    value = entry.getValue();
+                    break;
+                }
+            }
+        }
+        return value instanceof Number ? Math.max(0L, ((Number) value).longValue()) : 0L;
+    }
+
+    private CustomerOrderFilter normalizeCustomerOrderFilter(String status, String keyword) {
+        String normalizedStatus = null;
+        boolean afterSalesOnly = false;
+        String rawStatus = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!rawStatus.isEmpty() && !"ALL".equals(rawStatus)) {
+            if ("AFTER_SALES".equals(rawStatus)) {
+                afterSalesOnly = true;
+            } else if ("PENDING_PAYMENT".equals(rawStatus)
+                    || "PENDING_SHIPMENT".equals(rawStatus)
+                    || "SHIPPED".equals(rawStatus)
+                    || "COMPLETED".equals(rawStatus)
+                    || "CANCELLED".equals(rawStatus)
+                    || "RETURN_REQUESTED".equals(rawStatus)
+                    || "RETURN_APPROVED".equals(rawStatus)
+                    || "RETURN_SHIPPED".equals(rawStatus)
+                    || RETURN_REFUNDING.equals(rawStatus)
+                    || "RETURNED".equals(rawStatus)
+                    || "REFUNDED".equals(rawStatus)) {
+                normalizedStatus = rawStatus;
+            } else {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported order status filter");
+            }
+        }
+        String normalizedKeyword = searchLikeTerm(keyword);
+        if (normalizedKeyword != null) {
+            if (normalizedKeyword.length() > 120) {
+                normalizedKeyword = normalizedKeyword.substring(0, 120);
+            }
+            normalizedKeyword = normalizedKeyword.toLowerCase(Locale.ROOT);
+        }
+        return new CustomerOrderFilter(normalizedStatus, afterSalesOnly, normalizedKeyword);
+    }
+
+    private static final class CustomerOrderFilter {
+        private final String status;
+        private final boolean afterSalesOnly;
+        private final String keyword;
+
+        private CustomerOrderFilter(String status, boolean afterSalesOnly, String keyword) {
+            this.status = status;
+            this.afterSalesOnly = afterSalesOnly;
+            this.keyword = keyword;
+        }
     }
 
     private int normalizeCustomerOrderPageSize(int size) {

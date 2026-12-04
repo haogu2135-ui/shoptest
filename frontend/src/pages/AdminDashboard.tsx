@@ -182,8 +182,8 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
                 x={padding.left + chartWidth + 8}
                 y={y + 4}
                 textAnchor="start"
-                fontSize="11"
-                fill="#595959"
+                fontSize="12"
+                fill="#3f5147"
               >
                 {label}
               </text>
@@ -208,7 +208,7 @@ const TrendChartComponent: React.FC<TrendChartProps> = ({ data, formatMoney, lab
                 data-testid="trend-chart-bar"
               />
               {showDateTick ? (
-                <text x={x} y={height - 16} textAnchor="middle" fontSize="11" fill="#595959" data-testid="trend-chart-x-tick">
+                <text x={x} y={height - 16} textAnchor="middle" fontSize="12" fill="#3f5147" data-testid="trend-chart-x-tick">
                   {item.date.slice(5)}
                 </text>
               ) : null}
@@ -403,7 +403,7 @@ const DonutChartComponent: React.FC<DonutChartProps> = ({ data, labels }) => {
         <text x="68" y="64" textAnchor="middle" fontSize="20" fontWeight="700" fill="#222">
           {activeItem ? activeItem.value : total}
         </text>
-        <text x="68" y="82" textAnchor="middle" fontSize="11" fill="#627064">
+        <text x="68" y="82" textAnchor="middle" fontSize="12" fill="#3f5147">
           {activeItem && activePercent !== null ? `${activePercent}%` : labels.orderUnit}
         </text>
       </svg>
