@@ -8,6 +8,7 @@ import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.SearchSuggestResponse;
+import com.example.shop.dto.SearchTrendingResponse;
 import com.example.shop.entity.Category;
 import com.example.shop.entity.PetProfile;
 import com.example.shop.entity.Product;
@@ -283,6 +284,7 @@ public class ProductServiceImpl implements ProductService {
     private final ConcurrentMap<String, CompletableFuture<List<Product>>> inFlightProductLoads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CompletableFuture<Page<Product>>> inFlightProductPageLoads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CompletableFuture<ProductFacetsResponse>> inFlightProductFacetLoads = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, CompletableFuture<SearchTrendingResponse>> inFlightTrendingLoads = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CompletableFuture<List<BoughtTogetherProductResponse>>> inFlightFbtLoads = new ConcurrentHashMap<>();
 
     @Override
@@ -2350,6 +2352,106 @@ public class ProductServiceImpl implements ProductService {
 
         List<String> keywords = buildSuggestedKeywords(normalized, matchedCategories, matchedProducts, safeLimit);
         return new SearchSuggestResponse(keywords, categorySuggestions, productSuggestions);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public SearchTrendingResponse getTrendingSearch(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit <= 0 ? 8 : limit, 12));
+        String cacheKey = "public:trending:limit=" + safeLimit;
+        return getCachedTrendingSearch(cacheKey, () -> computeTrendingSearch(safeLimit));
+    }
+
+    private SearchTrendingResponse computeTrendingSearch(int safeLimit) {
+        List<Product> candidateRows = productRepository.findPublicSellableCandidateWindow(PageRequest.of(0, 40));
+        List<Product> sellable = candidateRows == null ? List.of() : candidateRows.stream()
+                .filter(this::isPublicCatalogProduct)
+                .filter(this::hasSellableStock)
+                .collect(Collectors.toList());
+
+        int categoryLimit = Math.min(6, safeLimit);
+        List<Category> rawCategories = categoryRepository.findAllByOrderByLevelAscParentIdAscNameAscIdAsc(PageRequest.of(0, 24));
+        Map<Long, Long> categoryCounts = new LinkedHashMap<>();
+        if (rawCategories != null && !rawCategories.isEmpty()) {
+            List<Long> categoryIds = rawCategories.stream()
+                    .map(Category::getId)
+                    .filter(id -> id != null && id > 0)
+                    .distinct()
+                    .collect(Collectors.toList());
+            if (!categoryIds.isEmpty()) {
+                List<Object[]> countRows = productRepository.countPublicProductsByCategoryIds(categoryIds);
+                if (countRows != null) {
+                    for (Object[] row : countRows) {
+                        if (row != null && row.length >= 2 && row[0] instanceof Number && row[1] instanceof Number) {
+                            categoryCounts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+                        }
+                    }
+                }
+            }
+        }
+
+        List<SearchTrendingResponse.CategoryTrendItem> categories = rawCategories == null ? List.of()
+                : rawCategories.stream()
+                        .filter(cat -> cat != null && cat.getId() != null && cat.getName() != null && !cat.getName().isBlank())
+                        .sorted(Comparator
+                                .comparingLong((Category cat) -> categoryCounts.getOrDefault(cat.getId(), 0L)).reversed()
+                                .thenComparing(Category::getLevel, Comparator.nullsLast(Comparator.naturalOrder()))
+                                .thenComparing(Category::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                        .filter(cat -> categoryCounts.isEmpty() || categoryCounts.getOrDefault(cat.getId(), 0L) > 0L)
+                        .limit(categoryLimit)
+                        .map(cat -> SearchTrendingResponse.CategoryTrendItem.from(
+                                cat, categoryCounts.getOrDefault(cat.getId(), 0L)))
+                        .collect(Collectors.toList());
+
+        List<String> keywords = new ArrayList<>(safeLimit);
+        Set<String> seenLower = new LinkedHashSet<>();
+        for (SearchTrendingResponse.CategoryTrendItem cat : categories) {
+            appendTrendingKeyword(cat.getName(), safeLimit, seenLower, keywords);
+        }
+        for (Product product : sellable) {
+            if (keywords.size() >= safeLimit) {
+                break;
+            }
+            appendTrendingKeyword(product.getBrand(), safeLimit, seenLower, keywords);
+        }
+        for (Product product : sellable) {
+            if (keywords.size() >= safeLimit) {
+                break;
+            }
+            String rawTag = product.getTag();
+            if (rawTag != null && !rawTag.isBlank()) {
+                for (String token : rawTag.split("[,/;|]")) {
+                    appendTrendingKeyword(token, safeLimit, seenLower, keywords);
+                    if (keywords.size() >= safeLimit) {
+                        break;
+                    }
+                }
+            }
+        }
+        for (Product product : sellable) {
+            if (keywords.size() >= safeLimit) {
+                break;
+            }
+            appendTrendingKeyword(product.getName(), safeLimit, seenLower, keywords);
+        }
+        return new SearchTrendingResponse(keywords, categories);
+    }
+
+    private void appendTrendingKeyword(String candidate,
+                                       int limit,
+                                       Set<String> seenLower,
+                                       List<String> out) {
+        if (out.size() >= limit || candidate == null) {
+            return;
+        }
+        String trimmed = candidate.trim().replaceAll("\\s+", " ");
+        if (trimmed.length() < 2 || trimmed.length() > 48) {
+            return;
+        }
+        String lowered = trimmed.toLowerCase(Locale.ROOT);
+        if (seenLower.add(lowered)) {
+            out.add(trimmed);
+        }
     }
 
     private List<String> buildSuggestedKeywords(String normalizedQuery,
@@ -5096,6 +5198,61 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    private SearchTrendingResponse getCachedTrendingSearch(String cacheKey, TrendingSearchLoader loader) {
+        long searchCacheTtlMs = runtimeConfig == null ? 0L : runtimeConfig.getLong("product.search-cache-ttl-ms", 30000);
+        long normalizedTtlMs = Math.max(0, searchCacheTtlMs);
+        if (normalizedTtlMs <= 0) {
+            return loader.load();
+        }
+        long now = System.currentTimeMillis();
+        synchronized (productSearchCacheLock) {
+            ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+            if (cached != null && cached.isTrendingEntry() && now - cached.createdAt <= normalizedTtlMs) {
+                return cached.trending;
+            }
+        }
+        CompletableFuture<SearchTrendingResponse> newFuture = new CompletableFuture<>();
+        CompletableFuture<SearchTrendingResponse> existingFuture = inFlightTrendingLoads.putIfAbsent(cacheKey, newFuture);
+        if (existingFuture != null) {
+            return awaitInFlightLoad(existingFuture);
+        }
+        try {
+            long epochBeforeLoad;
+            synchronized (productSearchCacheLock) {
+                ProductSearchCacheEntry cached = productSearchCache.get(cacheKey);
+                if (cached != null && cached.isTrendingEntry() && System.currentTimeMillis() - cached.createdAt <= normalizedTtlMs) {
+                    newFuture.complete(cached.trending);
+                    return cached.trending;
+                }
+                epochBeforeLoad = productSearchCacheEpoch.get();
+            }
+            SearchTrendingResponse loaded = loader.load();
+            SearchTrendingResponse safeTrending = loaded == null ? SearchTrendingResponse.empty() : loaded;
+            long completedAt = System.currentTimeMillis();
+            synchronized (productSearchCacheLock) {
+                if (productSearchCacheEpoch.get() == epochBeforeLoad) {
+                    if (productSearchCache.size() >= Math.max(1, runtimeConfig.getInt("product.search-cache-max-entries", 80))) {
+                        evictOldestProductSearchCacheEntry();
+                    }
+                    productSearchCache.put(cacheKey, ProductSearchCacheEntry.trending(completedAt, safeTrending));
+                }
+            }
+            newFuture.complete(safeTrending);
+            return safeTrending;
+        } catch (Throwable ex) {
+            newFuture.completeExceptionally(ex);
+            if (ex instanceof RuntimeException) {
+                throw (RuntimeException) ex;
+            }
+            if (ex instanceof Error) {
+                throw (Error) ex;
+            }
+            throw new IllegalStateException("Trending search cache load failed", ex);
+        } finally {
+            inFlightTrendingLoads.remove(cacheKey, newFuture);
+        }
+    }
+
     private <T> T awaitInFlightLoad(CompletableFuture<T> future) {
         try {
             return future.join();
@@ -5246,7 +5403,7 @@ public class ProductServiceImpl implements ProductService {
                                                             boolean featuredCandidate,
                                                             boolean discountCandidate,
                                                             boolean publicCandidate) {
-        if (cacheKey.startsWith("public:facets:")) {
+        if (cacheKey.startsWith("public:facets:") || cacheKey.startsWith("public:trending:")) {
             return true;
         }
         if (productId != null && (entry.containsProductId(productId)
@@ -5336,6 +5493,11 @@ public class ProductServiceImpl implements ProductService {
         ProductFacetsResponse load();
     }
 
+    @FunctionalInterface
+    private interface TrendingSearchLoader {
+        SearchTrendingResponse load();
+    }
+
     private static class FacetBucket {
         private final String displayLabel;
         private long count;
@@ -5404,13 +5566,14 @@ public class ProductServiceImpl implements ProductService {
         private final Pageable pageable;
         private final List<BoughtTogetherProductResponse> boughtTogetherItems;
         private final ProductFacetsResponse facets;
+        private final SearchTrendingResponse trending;
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products) {
-            this(createdAt, products, null, null, null, null);
+            this(createdAt, products, null, null, null, null, null);
         }
 
         private ProductSearchCacheEntry(long createdAt, List<Product> products, Long totalElements, Pageable pageable) {
-            this(createdAt, products, totalElements, pageable, null, null);
+            this(createdAt, products, totalElements, pageable, null, null, null);
         }
 
         private ProductSearchCacheEntry(long createdAt,
@@ -5418,23 +5581,30 @@ public class ProductServiceImpl implements ProductService {
                                         Long totalElements,
                                         Pageable pageable,
                                         List<BoughtTogetherProductResponse> boughtTogetherItems,
-                                        ProductFacetsResponse facets) {
+                                        ProductFacetsResponse facets,
+                                        SearchTrendingResponse trending) {
             this.createdAt = createdAt;
             this.products = products == null ? List.of() : products;
             this.totalElements = totalElements;
             this.pageable = pageable;
             this.boughtTogetherItems = boughtTogetherItems;
             this.facets = facets;
+            this.trending = trending;
         }
 
         private static ProductSearchCacheEntry boughtTogether(long createdAt,
                                                               List<BoughtTogetherProductResponse> items) {
-            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, items == null ? List.of() : items, null);
+            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, items == null ? List.of() : items, null, null);
         }
 
         private static ProductSearchCacheEntry facets(long createdAt, ProductFacetsResponse facets) {
             return new ProductSearchCacheEntry(createdAt, List.of(), null, null, null,
-                    facets == null ? ProductFacetsResponse.empty() : facets);
+                    facets == null ? ProductFacetsResponse.empty() : facets, null);
+        }
+
+        private static ProductSearchCacheEntry trending(long createdAt, SearchTrendingResponse trending) {
+            return new ProductSearchCacheEntry(createdAt, List.of(), null, null, null, null,
+                    trending == null ? SearchTrendingResponse.empty() : trending);
         }
 
         private boolean isPageEntry() {
@@ -5447,6 +5617,10 @@ public class ProductServiceImpl implements ProductService {
 
         private boolean isFacetsEntry() {
             return facets != null;
+        }
+
+        private boolean isTrendingEntry() {
+            return trending != null;
         }
 
         private boolean containsProductId(Long productId) {

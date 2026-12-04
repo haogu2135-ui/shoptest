@@ -131,6 +131,49 @@
   gap: 8px;
 }
 
+.stock-alerts__filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.stock-alerts__filterPill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid #d4e3d9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #173f2b;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stock-alerts__filterPill.is-active {
+  border-color: #124734;
+  background: #124734;
+  color: #ffffff;
+}
+
+.stock-alerts__filterPill:focus-visible {
+  outline: 2px solid #124734;
+  outline-offset: 2px;
+}
+
+.stock-alerts__filteredEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px 16px;
+  border: 1px dashed #d4e3d9;
+  border-radius: 8px;
+  background: #ffffff;
+  text-align: center;
+}
+
 .stock-alerts__signal {
   display: grid;
   align-content: center;

@@ -78,7 +78,7 @@ public class SecurityConfig {
             .antMatchers(HttpMethod.GET, "/announcements/active").permitAll()
             .antMatchers(HttpMethod.GET, "/app/config").permitAll()
             .antMatchers(HttpMethod.POST, "/errors").permitAll()
-            .antMatchers(HttpMethod.GET, "/search", "/search/suggest", "/search/facets").permitAll()
+            .antMatchers(HttpMethod.GET, "/search", "/search/suggest", "/search/facets", "/search/trending").permitAll()
             .antMatchers(HttpMethod.GET, "/home/products", "/home/products/**").permitAll()
             .antMatchers(HttpMethod.GET, "/seckill/campaigns", "/seckill/campaigns/**").permitAll()
             .antMatchers(HttpMethod.GET, "/sitemap.xml").permitAll()

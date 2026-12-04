@@ -74,6 +74,17 @@
         WHERE coupon_id = #{couponId} AND user_id = #{userId}
     </select>
 
+    <select id="countClaimsByCouponIdsAndUserId" resultType="map">
+        SELECT coupon_id AS couponId, COUNT(*) AS claimCount
+        FROM user_coupons
+        WHERE user_id = #{userId}
+          AND coupon_id IN
+          <foreach item="couponId" collection="couponIds" open="(" separator="," close=")">
+              #{couponId}
+          </foreach>
+        GROUP BY coupon_id
+    </select>
+
     <select id="findUserIdsByCouponIdAndUserIdIn" resultType="long">
         SELECT user_id
         FROM user_coupons

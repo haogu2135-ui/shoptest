@@ -3,6 +3,7 @@ package com.example.shop.module.catalog;
 import com.example.shop.dto.ProductFacetsResponse;
 import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.SearchSuggestResponse;
+import com.example.shop.dto.SearchTrendingResponse;
 import com.example.shop.entity.Product;
 import org.springframework.data.domain.Page;
 
@@ -35,5 +36,9 @@ public interface CatalogModule {
 
     default ProductFacetsResponse getPublicProductFacets(ProductListQuery query) {
         return ProductFacetsResponse.empty();
+    }
+
+    default SearchTrendingResponse getTrendingSearch(int limit) {
+        return SearchTrendingResponse.empty();
     }
 }

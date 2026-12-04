@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface UserCouponMapper {
@@ -13,6 +14,8 @@ public interface UserCouponMapper {
     UserCoupon findByCouponIdAndUserId(@Param("couponId") Long couponId, @Param("userId") Long userId);
     UserCoupon findUnusedByCouponIdAndUserId(@Param("couponId") Long couponId, @Param("userId") Long userId);
     int countByCouponIdAndUserId(@Param("couponId") Long couponId, @Param("userId") Long userId);
+    List<Map<String, Object>> countClaimsByCouponIdsAndUserId(@Param("couponIds") List<Long> couponIds,
+                                                              @Param("userId") Long userId);
     List<Long> findUserIdsByCouponIdAndUserIdIn(@Param("couponId") Long couponId,
                                                @Param("userIds") List<Long> userIds);
     List<UserCoupon> findByUserIdLimited(@Param("userId") Long userId, @Param("limit") int limit);

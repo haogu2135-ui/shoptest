@@ -5,6 +5,7 @@ import com.example.shop.dto.ProductListQuery;
 import com.example.shop.dto.ProductPublicListItemResponse;
 import com.example.shop.dto.ProductPublicPageResponse;
 import com.example.shop.dto.SearchSuggestResponse;
+import com.example.shop.dto.SearchTrendingResponse;
 import com.example.shop.entity.Product;
 import com.example.shop.module.catalog.CatalogModule;
 import com.example.shop.util.ProductListQueryValidator;
@@ -29,8 +30,17 @@ public class SearchController {
     private static final int MAX_SEARCH_PAGE_SIZE = 100;
     private static final int DEFAULT_SUGGEST_LIMIT = 8;
     private static final int MAX_SUGGEST_LIMIT = 20;
+    private static final int DEFAULT_TRENDING_LIMIT = 8;
+    private static final int MAX_TRENDING_LIMIT = 12;
 
     private final CatalogModule productService;
+
+    @GetMapping("/search/trending")
+    public ResponseEntity<SearchTrendingResponse> trendingSearch(
+            @RequestParam(required = false) Integer limit) {
+        int safeLimit = limit == null ? DEFAULT_TRENDING_LIMIT : Math.max(1, Math.min(limit, MAX_TRENDING_LIMIT));
+        return ResponseEntity.ok(productService.getTrendingSearch(safeLimit));
+    }
 
     @GetMapping("/search/suggest")
     public ResponseEntity<SearchSuggestResponse> suggestProducts(

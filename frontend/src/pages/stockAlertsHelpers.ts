@@ -15,6 +15,8 @@ export type StockAlertEntry = StockAlertItem & {
   notifiedAt?: string | null;
 };
 
+export type StockAlertFilter = 'all' | 'ready' | 'waiting' | 'notified';
+
 export type StockAlertListItem = StockAlertEntry & { product?: Product };
 
 export type StockAlertInsights = {
@@ -23,6 +25,7 @@ export type StockAlertInsights = {
   directAddItems: StockAlertListItem[];
   optionItems: StockAlertListItem[];
   waitingItems: number;
+  notifiedCount: number;
   urgentItems: StockAlertListItem[];
   bestReadyItem?: StockAlertListItem;
 };
@@ -42,6 +45,9 @@ export const deriveStockAlertInsights = (
   const insights = alerts.reduce((acc, alert) => {
     const item = { ...alert, product: products[alert.productId] };
     acc.items.push(item);
+    if (String(alert.status || '').toUpperCase() === 'NOTIFIED') {
+      acc.notifiedCount += 1;
+    }
     const product = item.product;
     if (!isBackInStock(product) || !product) {
       acc.waitingItems += 1;
@@ -65,6 +71,7 @@ export const deriveStockAlertInsights = (
     directAddItems: [] as StockAlertListItem[],
     optionItems: [] as StockAlertListItem[],
     waitingItems: 0,
+    notifiedCount: 0,
     urgentItems: [] as StockAlertListItem[],
     bestReadyItem: undefined as StockAlertListItem | undefined,
     bestReadyPrice: Number.POSITIVE_INFINITY,
@@ -75,9 +82,20 @@ export const deriveStockAlertInsights = (
     directAddItems: insights.directAddItems,
     optionItems: insights.optionItems,
     waitingItems: insights.waitingItems,
+    notifiedCount: insights.notifiedCount,
     urgentItems: insights.urgentItems,
     bestReadyItem: insights.bestReadyItem,
   };
+};
+
+export const filterStockAlertItems = (
+  items: StockAlertListItem[],
+  filter: StockAlertFilter,
+): StockAlertListItem[] => {
+  if (filter === 'all') return items;
+  if (filter === 'ready') return items.filter((item) => isBackInStock(item.product));
+  if (filter === 'notified') return items.filter((item) => String(item.status || '').toUpperCase() === 'NOTIFIED');
+  return items.filter((item) => !isBackInStock(item.product));
 };
 
 export const maskStaleStockAlertInsights = (insights: StockAlertInsights): StockAlertInsights => ({

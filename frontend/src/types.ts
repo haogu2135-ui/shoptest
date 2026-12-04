@@ -2090,6 +2090,19 @@ export interface StockAlert {
 
 export type StockAlertSyncResponse = StockAlert[];
 
+export interface StockAlertSummaryResponse {
+    total: number;
+    activeCount: number;
+    notifiedCount: number;
+    inStockCount: number;
+    maxAlerts?: number;
+}
+
+export interface StockAlertClearNotifiedResponse {
+    deleted: number;
+    message?: string;
+}
+
 export interface ReviewUpdatePayload {
     rating: number;
     comment: string;

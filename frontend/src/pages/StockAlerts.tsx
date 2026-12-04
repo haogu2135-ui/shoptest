@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
-import { cartApi, createApiAbortController, productApi } from '../api';
+import { cartApi, createApiAbortController, productApi, stockAlertApi } from '../api';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { useMarket } from '../hooks/useMarket';
-import type { ProductPublic as Product, StockAlert } from '../types';
+import type { ProductPublic as Product, StockAlert, StockAlertSummaryResponse } from '../types';
 import { addGuestCartItem } from '../utils/guestCart';
 import {
   clearStockAlerts,
@@ -31,11 +31,13 @@ import {
   buildStockAlertsActionLabels,
   buildStockAlertsPanelProps,
   deriveStockAlertInsights,
+  filterStockAlertItems,
   maskStaleStockAlertInsights,
   resolveStockAlertImage,
   resolveStockAlertNextActionDescriptor,
   stockAlertProductName as resolveStockAlertProductName,
   type StockAlertEntry,
+  type StockAlertFilter,
 } from './stockAlertsHelpers';
 import {
   StockAlertsMainPanels,
@@ -68,6 +70,9 @@ const StockAlerts: React.FC = () => {
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [addingReady, setAddingReady] = useState(false);
+  const [clearingNotified, setClearingNotified] = useState(false);
+  const [alertFilter, setAlertFilter] = useState<StockAlertFilter>('all');
+  const [serverSummary, setServerSummary] = useState<StockAlertSummaryResponse | null>(null);
   const [addingProductIds, setAddingProductIds] = useState<Set<number>>(() => new Set());
   const inFlightCartProductIds = useRef(new Set<number>());
   const stockAlertCartAbortControllersRef = useRef(new Map<number, AbortController>());
@@ -195,6 +200,16 @@ const StockAlerts: React.FC = () => {
         setAlerts(mappedAlerts);
         setBackendSynced(true);
         setLoadError('');
+        if (typeof stockAlertApi?.getSummary === 'function') {
+          void stockAlertApi.getSummary({ signal: abortController.signal })
+            .then((summaryRes) => {
+              if (!mountedRef.current || abortController.signal.aborted) return;
+              if (summaryRes?.data) setServerSummary(summaryRes.data);
+            })
+            .catch((_summaryError: unknown) => {
+              if (!abortController.signal.aborted && mountedRef.current) setServerSummary(null);
+            });
+        }
         if (mappedAlerts.length > 0) {
           setLoading(true);
         }
@@ -295,6 +310,39 @@ const StockAlerts: React.FC = () => {
       }
     } finally {
       internalAlertMutationRef.current = false;
+    }
+  };
+
+  const clearNotifiedAlerts = async () => {
+    if (!mountedRef.current || !isAuthenticated || clearingNotified) return;
+    if (typeof stockAlertApi?.clearNotified !== 'function') return;
+    setClearingNotified(true);
+    internalAlertMutationRef.current = true;
+    try {
+      const response = await stockAlertApi.clearNotified();
+      if (!mountedRef.current) return;
+      const remaining = alerts.filter((item) => String(item.status || '').toUpperCase() !== 'NOTIFIED');
+      const remainingIds = new Set(remaining.map((item) => item.productId));
+      setAlerts(remaining);
+      setProducts((current) => {
+        const next: Record<number, Product> = {};
+        for (const [key, value] of Object.entries(current)) {
+          const numericKey = Number(key);
+          if (remainingIds.has(numericKey)) next[numericKey] = value;
+        }
+        return next;
+      });
+      setActiveStockAlertCache(Array.from(remainingIds), { source: 'remote', silent: true });
+      setServerSummary((current) => (current ? { ...current, notifiedCount: 0, total: remaining.length } : null));
+      const deletedCount = Number(response?.data?.deleted ?? (alerts.length - remaining.length));
+      announceAccessibleMessage(t('pages.stockAlerts.clearedNotified', { count: Math.max(0, deletedCount) }), 'success');
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.stockAlerts.loadFailed'), language), 'error');
+      }
+    } finally {
+      internalAlertMutationRef.current = false;
+      if (mountedRef.current) setClearingNotified(false);
     }
   };
 
@@ -489,6 +537,14 @@ const StockAlerts: React.FC = () => {
     tone: restockNextAction.tone,
     insights: visibleStockAlertInsights,
   });
+  const notifiedCount = Math.max(
+    visibleStockAlertInsights.notifiedCount,
+    isAuthenticated && serverSummary ? Number(serverSummary.notifiedCount || 0) : 0,
+  );
+  const filteredAlertItems = useMemo(
+    () => filterStockAlertItems(visibleStockAlertInsights.items, alertFilter),
+    [alertFilter, visibleStockAlertInsights.items],
+  );
   const {
     addReadyActionLabel,
     restockNextActionLabel,
@@ -501,6 +557,7 @@ const StockAlerts: React.FC = () => {
     nextActionTitle: restockNextAction.title,
     alertCount: alerts.length,
   });
+  const clearNotifiedActionLabel = `${t('pages.stockAlerts.clearNotified')}: ${notifiedCount}`;
 
   const effectiveLoading = alertsLoading || loading;
   const panelProps: StockAlertsPanelsProps = buildStockAlertsPanelProps({
@@ -512,6 +569,13 @@ const StockAlerts: React.FC = () => {
     isAuthenticated,
     backendSynced,
     alerts,
+    alertFilter,
+    setAlertFilter,
+    filteredAlertItems,
+    notifiedCount,
+    clearingNotified,
+    clearNotifiedAlerts,
+    clearNotifiedActionLabel,
     loading: effectiveLoading,
     loadError,
     hasStaleProductData,

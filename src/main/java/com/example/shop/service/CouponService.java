@@ -119,13 +119,45 @@ public class CouponService implements CouponModule {
     }
 
     public List<CouponPublicResponse> findPublicActiveResponses() {
+        return findPublicActiveResponses(null);
+    }
+
+    @Override
+    public List<CouponPublicResponse> findPublicActiveResponses(Long userId) {
         List<Coupon> coupons = findPublicActive();
         if (coupons == null || coupons.isEmpty()) {
             return List.of();
         }
+        Map<Long, Integer> claimedCountByCouponId = new HashMap<>();
+        if (userId != null && userId > 0) {
+            List<Long> couponIds = coupons.stream()
+                    .map(Coupon::getId)
+                    .filter(id -> id != null && id > 0)
+                    .distinct()
+                    .collect(Collectors.toList());
+            if (!couponIds.isEmpty()) {
+                List<Map<String, Object>> rows = userCouponMapper.countClaimsByCouponIdsAndUserId(couponIds, userId);
+                if (rows != null) {
+                    for (Map<String, Object> row : rows) {
+                        if (row == null) {
+                            continue;
+                        }
+                        Object rawId = row.get("couponId") != null ? row.get("couponId") : row.get("COUPONID");
+                        Object rawCount = row.get("claimCount") != null ? row.get("claimCount") : row.get("CLAIMCOUNT");
+                        if (rawId instanceof Number && rawCount instanceof Number) {
+                            claimedCountByCouponId.put(((Number) rawId).longValue(), ((Number) rawCount).intValue());
+                        }
+                    }
+                }
+            }
+        }
         List<CouponPublicResponse> responses = new ArrayList<>(coupons.size());
         for (Coupon coupon : coupons) {
-            responses.add(CouponPublicResponse.from(coupon));
+            CouponPublicResponse response = CouponPublicResponse.from(coupon);
+            if (response != null) {
+                response.applyUserClaimCount(claimedCountByCouponId.getOrDefault(coupon.getId(), 0));
+                responses.add(response);
+            }
         }
         return responses;
     }

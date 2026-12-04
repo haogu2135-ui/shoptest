@@ -1459,7 +1459,16 @@
       "syncedToAccount": "Sincronizado con tu cuenta: te avisaremos por correo cuando vuelva a haber stock.",
       "guestLocalFallback": "Inicia sesión para recibir alertas de reposición por correo en todos tus dispositivos.",
       "notifiedStatus": "Repuesto y notificado",
-      "activeStatus": "En seguimiento"
+      "activeStatus": "En seguimiento",
+      "filterAll": "Todos ({count})",
+      "filterReady": "Disponibles ({count})",
+      "filterWaiting": "En espera ({count})",
+      "filterNotified": "Notificados ({count})",
+      "filteredEmpty": "No hay alertas que coincidan con este filtro.",
+      "resetFilter": "Ver todas las alertas",
+      "clearNotified": "Limpiar notificadas",
+      "clearNotifiedConfirm": "¿Eliminar {count} alerta(s) notificada(s)?",
+      "clearedNotified": "Se eliminaron {count} alerta(s) notificada(s)"
     },
     "petFinder": {
       "title": "Buscador para mascotas",

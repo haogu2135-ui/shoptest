@@ -23,6 +23,9 @@ public class CouponPublicResponse {
     private List<Long> applicableCategoryIds;
     private List<Long> applicableProductIds;
     private Integer maxClaimsPerUser;
+    private Integer userClaimedCount;
+    private Boolean claimedByCurrentUser;
+    private Boolean canClaim;
 
     public static CouponPublicResponse from(Coupon coupon) {
         if (coupon == null) {
@@ -47,7 +50,17 @@ public class CouponPublicResponse {
         response.setApplicableProductIds(Coupon.parseIdList(coupon.getApplicableProductIds()));
         response.setMaxClaimsPerUser(coupon.getMaxClaimsPerUser() == null || coupon.getMaxClaimsPerUser() < 1
                 ? 1 : coupon.getMaxClaimsPerUser());
+        response.applyUserClaimCount(0);
         return response;
+    }
+
+    public void applyUserClaimCount(int claimedCount) {
+        int safeClaimed = Math.max(0, claimedCount);
+        int maxAllowed = maxClaimsPerUser == null || maxClaimsPerUser < 1 ? 1 : maxClaimsPerUser;
+        boolean hasRemainingStock = remainingQuantity == null || remainingQuantity > 0;
+        this.userClaimedCount = safeClaimed;
+        this.claimedByCurrentUser = safeClaimed > 0;
+        this.canClaim = hasRemainingStock && safeClaimed < maxAllowed;
     }
 
     private static Integer remainingQuantity(Coupon coupon) {
@@ -185,5 +198,29 @@ public class CouponPublicResponse {
 
     public void setMaxClaimsPerUser(Integer maxClaimsPerUser) {
         this.maxClaimsPerUser = maxClaimsPerUser;
+    }
+
+    public Integer getUserClaimedCount() {
+        return userClaimedCount;
+    }
+
+    public void setUserClaimedCount(Integer userClaimedCount) {
+        this.userClaimedCount = userClaimedCount;
+    }
+
+    public Boolean getClaimedByCurrentUser() {
+        return claimedByCurrentUser;
+    }
+
+    public void setClaimedByCurrentUser(Boolean claimedByCurrentUser) {
+        this.claimedByCurrentUser = claimedByCurrentUser;
+    }
+
+    public Boolean getCanClaim() {
+        return canClaim;
+    }
+
+    public void setCanClaim(Boolean canClaim) {
+        this.canClaim = canClaim;
     }
 }

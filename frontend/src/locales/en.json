@@ -4901,7 +4901,16 @@
       "syncedToAccount": "Synced with your account — we'll email you when back in stock.",
       "guestLocalFallback": "Sign in to receive back-in-stock email alerts across devices.",
       "notifiedStatus": "Restocked & Notified",
-      "activeStatus": "Watching"
+      "activeStatus": "Watching",
+      "filterAll": "All ({count})",
+      "filterReady": "Ready now ({count})",
+      "filterWaiting": "Watching ({count})",
+      "filterNotified": "Notified ({count})",
+      "filteredEmpty": "No saved alerts match this filter.",
+      "resetFilter": "Show all alerts",
+      "clearNotified": "Clear notified",
+      "clearNotifiedConfirm": "Remove {count} notified stock alert(s)?",
+      "clearedNotified": "Cleared {count} notified stock alert(s)"
     },
     "petFinder": {
       "title": "Pet finder",

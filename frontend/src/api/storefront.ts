@@ -65,6 +65,8 @@ import type {
   SearchSuggestResponse,
   SeckillCampaign,
   StockAlert,
+  StockAlertClearNotifiedResponse,
+  StockAlertSummaryResponse,
   StockAlertSyncResponse,
   SupportMessageCustomer,
   SupportSessionCustomer,
@@ -1596,6 +1598,11 @@ export const stockAlertApi = {
             { productIds: normalizePositiveIntList(productIds, 50) },
             withRequestOptions({}, options),
         ).then(withArrayData),
+    getSummary: (options?: ApiRequestOptions) =>
+        api.get<StockAlertSummaryResponse>('/stock-alerts/me/summary', withRequestOptions({}, options)),
+    clearNotified: (options?: ApiRequestOptions) => (options
+        ? api.delete<StockAlertClearNotifiedResponse>('/stock-alerts/me/notified', withRequestOptions({}, options))
+        : api.delete<StockAlertClearNotifiedResponse>('/stock-alerts/me/notified')),
 };
 
 export const questionApi = {

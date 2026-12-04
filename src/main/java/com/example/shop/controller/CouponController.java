@@ -8,6 +8,7 @@ import com.example.shop.dto.GuestCouponQuoteResponse;
 import com.example.shop.dto.UserCouponResponse;
 import com.example.shop.module.coupon.CouponModule;
 import com.example.shop.security.SecurityUtils;
+import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.module.order.CheckoutModule;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,8 +35,16 @@ public class CouponController {
     private final CouponModule couponService;
     private final CheckoutModule orderService;
 
-    @GetMapping("/public")
     public ResponseEntity<List<CouponPublicResponse>> publicCoupons() {
+        return publicCoupons(null);
+    }
+
+    @GetMapping("/public")
+    public ResponseEntity<List<CouponPublicResponse>> publicCoupons(Authentication authentication) {
+        if (authentication != null && authentication.getPrincipal() instanceof UserDetailsImpl) {
+            UserDetailsImpl user = (UserDetailsImpl) authentication.getPrincipal();
+            return ResponseEntity.ok(couponService.findPublicActiveResponses(user.getId()));
+        }
         return ResponseEntity.ok(couponService.findPublicActiveResponses());
     }
 

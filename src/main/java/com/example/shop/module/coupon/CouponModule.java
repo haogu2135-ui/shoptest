@@ -16,6 +16,10 @@ import java.util.Map;
 public interface CouponModule {
     List<CouponPublicResponse> findPublicActiveResponses();
 
+    default List<CouponPublicResponse> findPublicActiveResponses(Long userId) {
+        return findPublicActiveResponses();
+    }
+
     UserCoupon claim(Long couponId, Long userId);
 
     UserCoupon redeemByCode(String code, Long userId);

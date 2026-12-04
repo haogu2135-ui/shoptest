@@ -4937,7 +4937,16 @@
       "syncedToAccount": "已同步至您的账户，商品补货后将第一时间邮件通知您。",
       "guestLocalFallback": "登录后可跨设备同步并接收补货邮件提醒。",
       "notifiedStatus": "已补货并通知",
-      "activeStatus": "监控中"
+      "activeStatus": "监控中",
+      "filterAll": "全部 ({count})",
+      "filterReady": "已到货 ({count})",
+      "filterWaiting": "监控中 ({count})",
+      "filterNotified": "已通知 ({count})",
+      "filteredEmpty": "当前筛选条件下没有到货提醒。",
+      "resetFilter": "查看全部提醒",
+      "clearNotified": "清理已通知",
+      "clearNotifiedConfirm": "确定清理 {count} 条已通知的到货提醒吗？",
+      "clearedNotified": "已清理 {count} 条已通知提醒"
     },
     "auditLogs": {
       "title": "安全审计日志",
