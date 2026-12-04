@@ -4343,7 +4343,7 @@ const { adminApi } = require('./admin');
     mockDelete.mockResolvedValueOnce({ data: { deleted: 1 } });
     const clearRes = await stockAlertApi.clearNotified();
     expect(clearRes.data.deleted).toBe(1);
-    expect(mockDelete).toHaveBeenLastCalledWith('/stock-alerts/me/notified', {});
+    expect(mockDelete).toHaveBeenLastCalledWith('/stock-alerts/me/notified');
 
     mockGet.mockResolvedValueOnce({ data: { keywords: ['salmon kibble'], categories: [{ id: 3, name: 'Dogs', imageUrl: null, productCount: 12 }] } });
     await searchApi.trending(8);
