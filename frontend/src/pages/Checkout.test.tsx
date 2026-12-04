@@ -62,7 +62,7 @@ const expectDescribedByText = (field: HTMLElement, expectedText: string) => {
 
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
-  addressApi: { getByUser: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  addressApi: { getByUser: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), setDefault: jest.fn() },
   appConfigApi: { get: jest.fn() },
   cartApi: { getItems: jest.fn(), addItem: jest.fn() },
   couponApi: { quote: jest.fn(), redeemCode: jest.fn(), quoteGuestPromoCode: jest.fn() },
@@ -143,6 +143,9 @@ jest.mock('../i18n', () => {
     'pages.checkout.itemList': 'Items',
     'pages.checkout.orderSummary': 'Order summary',
     'pages.checkout.defaultAddress': 'Default',
+    'pages.profile.setDefault': 'Set default',
+    'pages.profile.defaultSet': 'Default address updated',
+    'pages.profile.setFailed': 'Failed to update default address',
     'pages.checkout.useNewAddress': 'Use new address',
     'pages.checkout.selectCoupon': 'Select coupon',
     'pages.checkout.stepsLabel': 'Checkout progress',
@@ -1876,6 +1879,50 @@ describe('Checkout payment availability', () => {
     await waitFor(() => {
       expect(screen.queryByRole('radio', { name: /Alex/ })).not.toBeInTheDocument();
       expect(screen.getByRole('radio', { name: /Morgan/ })).toHaveAttribute('aria-checked', 'true');
+    });
+  });
+
+  it('promotes a non-default saved address to default via 1-click Set default on Checkout', async () => {
+    const primaryAddress = {
+      id: 31,
+      userId: 7,
+      recipientName: 'Alex',
+      phone: '5512345678',
+      region: ['China', 'Shanghai'],
+      postalCode: '200000',
+      detailAddress: '100 Pet Commerce St',
+      address: 'China Shanghai 200000 100 Pet Commerce St',
+      isDefault: true,
+    };
+    const secondaryAddress = {
+      id: 32,
+      userId: 7,
+      recipientName: 'Morgan',
+      phone: '5512345679',
+      region: ['China', 'Shanghai'],
+      postalCode: '200000',
+      detailAddress: '200 Pet Commerce St',
+      address: 'China Shanghai 200000 200 Pet Commerce St',
+      isDefault: false,
+    };
+    (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [primaryAddress, secondaryAddress] });
+    (addressApi.setDefault as jest.Mock).mockResolvedValue({ data: {} });
+
+    renderCheckout();
+
+    await screen.findByRole('radio', { name: /Alex/ });
+    expect(document.querySelector('[data-checkout-set-default-address="31"]')).toBeNull();
+    const setDefaultBtn = document.querySelector<HTMLButtonElement>('[data-checkout-set-default-address="32"]');
+    expect(setDefaultBtn).not.toBeNull();
+
+    await runCheckoutFormEvent(() => fireEvent.click(setDefaultBtn as HTMLButtonElement));
+
+    await waitFor(() => {
+      expect(addressApi.setDefault).toHaveBeenCalledWith(32);
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-checkout-set-default-address="32"]')).toBeNull();
+      expect(document.querySelector('[data-checkout-set-default-address="31"]')).not.toBeNull();
     });
   });
 

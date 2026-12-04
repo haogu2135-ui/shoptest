@@ -1,5 +1,6 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.CartSummaryResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Product;
 import com.example.shop.module.cart.CartMergeItem;
@@ -8,6 +9,7 @@ import com.example.shop.module.cart.CartSpecsUpdateResult;
 import com.example.shop.repository.CartItemMapper;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.security.SecurityUtils;
+import com.example.shop.util.ProductStatusUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +59,97 @@ public class CartService implements CartModule {
         List<CartItem> items = cartItemMapper.findByUserIdLimited(userId, maxLinesPerUser());
         refreshCartItemSnapshots(items);
         return items;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public CartSummaryResponse getCartSummary(Long userId) {
+        BigDecimal threshold = (runtimeConfig == null
+                ? new BigDecimal("899.00")
+                : runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00")))
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        List<CartItem> items = cartItemMapper.findByUserIdLimited(userId, maxLinesPerUser());
+        if (items == null || items.isEmpty()) {
+            return CartSummaryResponse.empty(threshold);
+        }
+        Set<Long> productIds = new LinkedHashSet<>(items.size());
+        for (CartItem item : items) {
+            if (item != null && item.getProductId() != null && item.getProductId() > 0) {
+                productIds.add(item.getProductId());
+            }
+        }
+        Map<Long, Product> productById = new HashMap<>(productIds.size());
+        if (!productIds.isEmpty()) {
+            for (Product product : productRepository.findAllById(productIds)) {
+                if (product != null && product.getId() != null) {
+                    productById.put(product.getId(), product);
+                }
+            }
+        }
+        int itemCount = 0;
+        int lineCount = items.size();
+        int inStockLineCount = 0;
+        int unavailableLineCount = 0;
+        BigDecimal subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal originalSubtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        boolean allInStockFreeShipping = true;
+
+        for (CartItem item : items) {
+            if (item == null) {
+                continue;
+            }
+            Product product = productById.get(item.getProductId());
+            refreshCartItemSnapshot(item, product);
+            int qty = item.getQuantity() == null ? 0 : Math.max(0, item.getQuantity());
+            boolean lineAvailable = product != null
+                    && ProductStatusUtils.isPublicProduct(product)
+                    && qty > 0
+                    && item.getStock() != null
+                    && item.getStock() >= qty
+                    && item.getPrice() != null;
+            if (!lineAvailable) {
+                unavailableLineCount++;
+                continue;
+            }
+            inStockLineCount++;
+            itemCount += qty;
+            BigDecimal lineSubtotal = item.getPrice().multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal unitOriginal = product.getOriginalPrice() != null && product.getOriginalPrice().compareTo(item.getPrice()) > 0
+                    ? product.getOriginalPrice()
+                    : item.getPrice();
+            BigDecimal lineOriginal = unitOriginal.multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
+            subtotal = subtotal.add(lineSubtotal);
+            originalSubtotal = originalSubtotal.add(lineOriginal);
+
+            boolean itemFreeShipping = Boolean.TRUE.equals(product.getFreeShipping())
+                    || (product.getFreeShippingThreshold() != null
+                    && product.getFreeShippingThreshold().compareTo(BigDecimal.ZERO) > 0
+                    && lineSubtotal.compareTo(product.getFreeShippingThreshold()) >= 0);
+            if (!itemFreeShipping) {
+                allInStockFreeShipping = false;
+            }
+        }
+
+        BigDecimal productSavings = originalSubtotal.subtract(subtotal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        boolean freeShippingQualified = inStockLineCount > 0
+                && (subtotal.compareTo(threshold) >= 0 || allInStockFreeShipping);
+        BigDecimal amountToFreeShipping = freeShippingQualified
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : threshold.subtract(subtotal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        return new CartSummaryResponse(
+                itemCount,
+                lineCount,
+                inStockLineCount,
+                unavailableLineCount,
+                subtotal,
+                originalSubtotal,
+                productSavings,
+                threshold,
+                freeShippingQualified,
+                amountToFreeShipping
+        );
     }
 
     public CartItem getCartItem(Long cartItemId) {

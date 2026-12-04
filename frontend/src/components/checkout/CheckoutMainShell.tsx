@@ -130,11 +130,13 @@ export type CheckoutMainShellProps = {
   editingAddressIsDefault?: boolean;
   savingEditedAddress?: boolean;
   deletingAddressId?: number | null;
+  settingDefaultAddressId?: number | null;
   onStartEditAddress?: (address: UserAddress) => void;
   onCancelEditAddress?: () => void;
   onSaveEditedAddress?: () => void | Promise<void>;
   onToggleEditingAddressIsDefault?: (checked: boolean) => void;
   onDeleteAddress?: (addressId: number) => void | Promise<void>;
+  onSetDefaultAddress?: (addressId: number) => void | Promise<void>;
   saveNewAddressToBook?: boolean;
   setNewAddressAsDefault?: boolean;
   onToggleSaveNewAddressToBook?: (checked: boolean) => void;
@@ -273,11 +275,13 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     editingAddressIsDefault = false,
     savingEditedAddress = false,
     deletingAddressId = null,
+    settingDefaultAddressId = null,
     onStartEditAddress,
     onCancelEditAddress,
     onSaveEditedAddress,
     onToggleEditingAddressIsDefault,
     onDeleteAddress,
+    onSetDefaultAddress,
     saveNewAddressToBook = false,
     setNewAddressAsDefault = false,
     onToggleSaveNewAddressToBook,
@@ -465,11 +469,13 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
             editingAddressIsDefault={editingAddressIsDefault}
             savingEditedAddress={savingEditedAddress}
             deletingAddressId={deletingAddressId}
+            settingDefaultAddressId={settingDefaultAddressId}
             onStartEditAddress={onStartEditAddress}
             onCancelEditAddress={onCancelEditAddress}
             onSaveEditedAddress={onSaveEditedAddress}
             onToggleEditingAddressIsDefault={onToggleEditingAddressIsDefault}
             onDeleteAddress={onDeleteAddress}
+            onSetDefaultAddress={onSetDefaultAddress}
             saveNewAddressToBook={saveNewAddressToBook}
             setNewAddressAsDefault={setNewAddressAsDefault}
             onToggleSaveNewAddressToBook={onToggleSaveNewAddressToBook}

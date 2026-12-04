@@ -661,6 +661,10 @@ class CommerceSchemaContractTest {
         assertTrue(round10Migration.contains("information_schema.columns"),
                 "V23 should guard helpful_count addition idempotently");
         assertTrue(round10Migration.contains("CREATE TABLE IF NOT EXISTS product_question_helpful_votes"));
+
+        String round11Migration = readResource("db/migration/V24__round11_user_browsing_history.sql");
+        assertTrue(round11Migration.contains("CREATE TABLE IF NOT EXISTS user_browsing_history"));
+        assertTrue(schema.contains("CREATE TABLE IF NOT EXISTS user_browsing_history"));
     }
 
     @Test

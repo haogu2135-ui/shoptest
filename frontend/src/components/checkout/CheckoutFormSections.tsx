@@ -473,11 +473,13 @@ export type CheckoutAddressSectionProps = {
   editingAddressIsDefault?: boolean;
   savingEditedAddress?: boolean;
   deletingAddressId?: number | null;
+  settingDefaultAddressId?: number | null;
   onStartEditAddress?: (address: UserAddress) => void;
   onCancelEditAddress?: () => void;
   onSaveEditedAddress?: () => void | Promise<void>;
   onToggleEditingAddressIsDefault?: (checked: boolean) => void;
   onDeleteAddress?: (addressId: number) => void | Promise<void>;
+  onSetDefaultAddress?: (addressId: number) => void | Promise<void>;
   saveNewAddressToBook?: boolean;
   setNewAddressAsDefault?: boolean;
   onToggleSaveNewAddressToBook?: (checked: boolean) => void;
@@ -506,11 +508,13 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
   editingAddressIsDefault = false,
   savingEditedAddress = false,
   deletingAddressId = null,
+  settingDefaultAddressId = null,
   onStartEditAddress,
   onCancelEditAddress,
   onSaveEditedAddress,
   onToggleEditingAddressIsDefault,
   onDeleteAddress,
+  onSetDefaultAddress,
   saveNewAddressToBook = false,
   setNewAddressAsDefault = false,
   onToggleSaveNewAddressToBook,
@@ -536,7 +540,7 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
   );
   const isEditingSavedAddress = editingAddressId !== null;
   const showAddressFormFields = selectedAddressId === 'new' || addresses.length === 0 || isEditingSavedAddress;
-  const canManageSavedAddresses = !isGuestCheckout && Boolean(onStartEditAddress || onDeleteAddress);
+  const canManageSavedAddresses = !isGuestCheckout && Boolean(onStartEditAddress || onDeleteAddress || onSetDefaultAddress);
 
   return (
   <section className="checkout-page__sectionCard" id="checkout-address-card" aria-label={t('pages.checkout.address')}>
@@ -604,7 +608,9 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
           const selected = String(selectedAddressId) === String(address.id);
           const isEditingThis = editingAddressId === address.id;
           const isDeletingThis = deletingAddressId === address.id;
-          const actionsBusy = Boolean(deletingAddressId) || savingEditedAddress;
+          const isSettingDefaultThis = settingDefaultAddressId === address.id;
+          const actionsBusy = Boolean(deletingAddressId) || Boolean(settingDefaultAddressId) || savingEditedAddress;
+          const setDefaultLabel = `${t('pages.profile.setDefault')}: ${addressChoiceLabel}`;
           const editLabel = `${incomplete ? t('pages.checkout.completeAddressAction') : t('pages.checkout.editAddress')}: ${addressChoiceLabel}`;
           const deleteLabel = `${t('common.delete')}: ${addressChoiceLabel}`;
           return (
@@ -635,6 +641,19 @@ export const CheckoutAddressSection: React.FC<CheckoutAddressSectionProps> = ({
               </button>
               {canManageSavedAddresses ? (
                 <div className="checkout-page__addressCardActions" data-checkout-address-actions={String(address.id)}>
+                  {!address.isDefault && onSetDefaultAddress ? (
+                    <ShopButton
+                      size="small"
+                      aria-label={setDefaultLabel}
+                      title={setDefaultLabel}
+                      loading={isSettingDefaultThis}
+                      disabled={actionsBusy}
+                      data-checkout-set-default-address={String(address.id)}
+                      onClick={() => onSetDefaultAddress(address.id)}
+                    >
+                      {t('pages.profile.setDefault')}
+                    </ShopButton>
+                  ) : null}
                   {onStartEditAddress ? (
                     <ShopButton
                       size="small"

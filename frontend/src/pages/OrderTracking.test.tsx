@@ -27,6 +27,7 @@ jest.mock('../api', () => ({
     cancelOrder: jest.fn(),
     cancelGuestOrder: jest.fn(),
     cancelReturn: jest.fn(),
+    claimGuestOrder: jest.fn(),
     confirm: jest.fn(),
     fetchGuestReturnImageBlob: jest.fn(),
     fetchReturnImageBlob: jest.fn(),
@@ -1808,6 +1809,56 @@ describe('OrderTracking after-sales return and refund polish', () => {
         guestAccessToken: undefined,
       });
     });
+    unmount();
+  });
+
+  it('lets a signed-in shopper claim a tracked guest order directly from OrderTracking', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
+    (orderApi.track as jest.Mock).mockResolvedValue({
+      data: {
+        restricted: false,
+        order: makeTrackedOrder({
+          id: 240,
+          orderNo: 'SO202606080240',
+          status: 'PAID',
+          totalAmount: 199,
+          guestOrder: true,
+        }),
+        items: [{ id: 1, productId: 10, productName: 'Cat Tree', price: 199, quantity: 1 }],
+      },
+    });
+    (orderApi.claimGuestOrder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        claimedCount: 1,
+        claimedOrderNos: ['SO202606080240'],
+        totalPointsAwarded: 199,
+        newPointsBalance: 499,
+        tier: 'SILVER',
+      },
+    });
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/track-order']}>
+        <OrderTracking />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080240' } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    const claimBtn = await waitFor(() => {
+      const btn = container.querySelector('[data-order-tracking-claim-guest-btn="true"]') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn as HTMLButtonElement;
+    });
+    fireEvent.click(claimBtn);
+
+    await waitFor(() => {
+      expect(orderApi.claimGuestOrder).toHaveBeenCalledWith({ orderNo: 'SO202606080240' });
+    });
+    (hasStoredValue as jest.Mock).mockImplementation(() => false);
     unmount();
   });
 });

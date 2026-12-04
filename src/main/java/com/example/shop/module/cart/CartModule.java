@@ -1,5 +1,6 @@
 package com.example.shop.module.cart;
 
+import com.example.shop.dto.CartSummaryResponse;
 import com.example.shop.entity.CartItem;
 import org.springframework.security.core.Authentication;
 
@@ -24,4 +25,8 @@ public interface CartModule {
     void removeFromCart(List<Long> cartItemIds, Authentication authentication);
 
     void clearCart(Long userId);
+
+    default CartSummaryResponse getCartSummary(Long userId) {
+        return CartSummaryResponse.empty(null);
+    }
 }

@@ -111,6 +111,7 @@ const OrderTracking: React.FC = () => {
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
   const [pendingPaymentMethod, setPendingPaymentMethod] = useState('');
   const [switchingPaymentMethod, setSwitchingPaymentMethod] = useState(false);
+  const [claimingGuestOrder, setClaimingGuestOrder] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [trackedEmail, setTrackedEmail] = useState('');
   const [trackedGuestAccessToken, setTrackedGuestAccessToken] = useState('');
@@ -1177,6 +1178,38 @@ const OrderTracking: React.FC = () => {
     }
   };
 
+  const handleClaimGuestOrder = async () => {
+    if (!order?.orderNo || claimingGuestOrder || typeof orderApi?.claimGuestOrder !== 'function') return;
+    setClaimingGuestOrder(true);
+    try {
+      const response = await orderApi.claimGuestOrder({ orderNo: order.orderNo });
+      if (!mountedRef.current) return;
+      const claimedCount = Number(response?.data?.claimedCount ?? 0);
+      if (claimedCount > 0) {
+        setOrder((current) => (current ? { ...current, guestOrder: false } : current));
+        announceAccessibleMessage(
+          t('pages.profile.guestClaimSuccess', {
+            count: claimedCount,
+            points: Number(response?.data?.totalPointsAwarded ?? 0),
+          }),
+          'success',
+        );
+        dispatchDomEvent('shop:loyalty-updated', {
+          pointsBalance: response?.data?.newPointsBalance,
+        });
+        void refreshTrackedOrder();
+      } else {
+        announceAccessibleMessage(t('pages.profile.guestClaimFailed'), 'warning');
+      }
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.guestClaimFailed'), language), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setClaimingGuestOrder(false);
+    }
+  };
+
   useEffect(() => {
     const orderId = Number(order?.id || 0);
     if (!orderId || !canShowFullTrackingDetails || detailsRestricted || typeof orderApi?.getTimeline !== 'function') {
@@ -1432,6 +1465,13 @@ const OrderTracking: React.FC = () => {
           && isGuestTrackedOrder(order)
           && order?.status !== 'CANCELLED'
           && order?.status !== 'REFUNDED';
+        const showSignedInGuestClaimCard = isSignedIn
+          && Boolean(order)
+          && !detailsRestricted
+          && isGuestTrackedOrder(order)
+          && Boolean(order?.orderNo)
+          && order?.status !== 'CANCELLED'
+          && order?.status !== 'REFUNDED';
         return (
           <>
             <OrderTrackingMainPanels {...panelProps} />
@@ -1456,6 +1496,33 @@ const OrderTracking: React.FC = () => {
                   onClick={() => navigate(buildGuestOrderRegisterUrl(order.orderNo, trackedEmail))}
                 >
                   {t('pages.orderTracking.guestJoinCta')}
+                </ShopButton>
+              </section>
+            ) : null}
+            {showSignedInGuestClaimCard && order ? (
+              <section
+                className="order-tracking-page__guestJoinCard"
+                data-order-tracking-guest-claim="true"
+                aria-label={t('pages.orderTracking.guestJoinTitle')}
+              >
+                <div className="order-tracking-page__guestJoinCopy">
+                  <span className="order-tracking-page__guestJoinIcon" aria-hidden="true">
+                    <ShopIcon path={SI.gift} />
+                  </span>
+                  <div className="order-tracking-page__guestJoinText">
+                    <h2 className="order-tracking-page__guestJoinTitle">{t('pages.orderTracking.guestJoinTitle')}</h2>
+                    <p className="order-tracking-page__guestJoinSubtitle">{t('pages.orderTracking.guestJoinSubtitle')}</p>
+                  </div>
+                </div>
+                <ShopButton
+                  type="primary"
+                  className="order-tracking-page__guestJoinBtn"
+                  loading={claimingGuestOrder}
+                  disabled={claimingGuestOrder}
+                  data-order-tracking-claim-guest-btn="true"
+                  onClick={() => { void handleClaimGuestOrder(); }}
+                >
+                  {t('pages.profile.guestClaimSingleAction')}
                 </ShopButton>
               </section>
             ) : null}

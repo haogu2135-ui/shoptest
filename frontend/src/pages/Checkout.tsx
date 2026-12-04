@@ -198,8 +198,10 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [editingAddressIsDefault, setEditingAddressIsDefault] = useState(false);
   const [savingEditedAddress, setSavingEditedAddress] = useState(false);
   const [deletingAddressId, setDeletingAddressId] = useState<number | null>(null);
+  const [settingDefaultAddressId, setSettingDefaultAddressId] = useState<number | null>(null);
   const savingEditedAddressRef = React.useRef(false);
   const deletingAddressIdsRef = React.useRef(new Set<number>());
+  const settingDefaultAddressIdsRef = React.useRef(new Set<number>());
   const [saveNewAddressToBook, setSaveNewAddressToBook] = useState(false);
   const [setNewAddressAsDefault, setSetNewAddressAsDefault] = useState(false);
   const initialPendingOrderRef = React.useRef<CheckoutPendingOrderSnapshot | null>(null);
@@ -740,6 +742,36 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
       }
     }
   }, [addresses, editingAddressId, language, selectedAddressId, showCheckoutMessage, t]);
+
+  const handleSetDefaultSavedAddress = useCallback(async (addressId: number) => {
+    if (!mountedRef.current || settingDefaultAddressIdsRef.current.has(addressId)) return;
+    if (typeof addressApi?.setDefault !== 'function') {
+      showCheckoutMessage('error', t('pages.profile.setFailed'));
+      return;
+    }
+    settingDefaultAddressIdsRef.current.add(addressId);
+    setSettingDefaultAddressId(addressId);
+    try {
+      await addressApi.setDefault(addressId);
+      if (!mountedRef.current) return;
+      setAddresses((current) => current.map((item) => ({
+        ...item,
+        isDefault: item.id === addressId,
+      })));
+      if (editingAddressId === addressId) {
+        setEditingAddressIsDefault(true);
+      }
+      showCheckoutMessage('success', t('pages.profile.defaultSet'));
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      showCheckoutMessage('error', getApiErrorMessage(error, t('pages.profile.setFailed'), language));
+    } finally {
+      settingDefaultAddressIdsRef.current.delete(addressId);
+      if (mountedRef.current) {
+        setSettingDefaultAddressId((current) => (current === addressId ? null : current));
+      }
+    }
+  }, [editingAddressId, language, showCheckoutMessage, t]);
 
   useCheckoutGuestDraft({
     checkoutFormSnapshotRef,
@@ -1963,11 +1995,13 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     editingAddressIsDefault,
     savingEditedAddress,
     deletingAddressId,
+    settingDefaultAddressId,
     onStartEditAddress: handleStartEditAddress,
     onCancelEditAddress: handleCancelEditAddress,
     onSaveEditedAddress: handleSaveEditedAddress,
     onToggleEditingAddressIsDefault: setEditingAddressIsDefault,
     onDeleteAddress: handleDeleteSavedAddress,
+    onSetDefaultAddress: handleSetDefaultSavedAddress,
     saveNewAddressToBook,
     setNewAddressAsDefault,
     onToggleSaveNewAddressToBook: (checked: boolean) => {
