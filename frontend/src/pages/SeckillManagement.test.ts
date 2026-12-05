@@ -7,7 +7,8 @@ const styleSource = fs.readFileSync(path.resolve(__dirname, 'SeckillManagement.c
 describe('SeckillManagement', () => {
   it('keeps campaign controls and validation in the admin surface', () => {
     expect(pageSource).toContain('adminApi.getSeckillCampaigns({ signal: abortController.signal })');
-    expect(pageSource).toContain('const [campaignsResult, productsResult] = await Promise.allSettled([');
+    expect(pageSource).toContain('const [campaignsResult, productsResult, summaryResult] = await Promise.allSettled([');
+    expect(pageSource).toContain('adminApi.getSeckillSummary({ signal: abortController.signal })');
     expect(pageSource).toContain("reportNonBlockingError('SeckillManagement.loadProducts', productsResult.reason);");
     expect(pageSource).toContain('adminApi.createSeckillCampaign(payload)');
     expect(pageSource).toContain('adminApi.updateSeckillCampaign(editing.id, payload)');
