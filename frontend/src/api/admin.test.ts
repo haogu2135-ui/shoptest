@@ -403,5 +403,16 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
       params: { report: 'returns', days: 30 },
       responseType: 'blob',
     });
+
+    mockGet.mockResolvedValueOnce({
+      data: new Blob(['id,rating\n1,5\n'], { type: 'text/csv' }),
+      headers: { 'x-export-truncated': 'false', 'x-export-returned': '1', 'x-export-limit': '5000' },
+    });
+    const reviewsCsvRes = await adminApi.exportReviewsCsv({ status: 'approved', search: 'cat', quick: 'reported' });
+    expect(reviewsCsvRes.returnedCount).toBe(1);
+    expect(mockGet).toHaveBeenCalledWith('/admin/reviews/export', {
+      params: { status: 'APPROVED', search: 'cat', quick: 'REPORTED' },
+      responseType: 'blob',
+    });
   });
 });

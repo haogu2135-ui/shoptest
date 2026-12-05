@@ -1275,6 +1275,17 @@ export const adminApi = {
         return cachedGet(adminReviewCache, adminReviewRequests, cacheKey, ADMIN_REVIEW_CACHE_MS, () =>
             api.get<AdminReviewPage | Review[]>('/admin/reviews', withRequestOptions({ params: normalizedParams }, cacheLoaderOptions(options))).then(normalizeAdminReviewPageResponse), options);
     },
+    exportReviewsCsv: (params?: { status?: string; search?: string; quick?: string }, options?: ApiRequestOptions) => {
+        const normalizedParams = {
+            status: normalizeTextParam(params?.status, 40).toUpperCase() || undefined,
+            search: normalizeTextParam(params?.search, 120) || undefined,
+            quick: normalizeTextParam(params?.quick, 40).toUpperCase() || undefined,
+        };
+        return api.get<Blob>('/admin/reviews/export', withRequestOptions({
+            params: normalizedParams,
+            responseType: 'blob',
+        }, options)).then(withCsvExportMeta);
+    },
     getReviewSummary: (options?: ApiRequestOptions) =>
         api.get<Record<string, number>>('/admin/reviews/summary', withRequestOptions({}, options)),
     deleteReview: (id: number, options?: ApiRequestOptions) => deleteWithOptions(`/admin/reviews/${toPathId(id)}`, options).finally(() => {

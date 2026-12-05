@@ -4982,7 +4982,18 @@ public class OrderService implements OrderModule {
      * (clamping qty to live available stock & line cap), and returns a structured diff summary.
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> reorderOrder(Long orderId, Long userId) {
+        return executeOrPreviewReorder(orderId, userId, true);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Object> previewReorderOrder(Long orderId, Long userId) {
+        return executeOrPreviewReorder(orderId, userId, false);
+    }
+
+    private Map<String, Object> executeOrPreviewReorder(Long orderId, Long userId, boolean mutateCart) {
         if (orderId == null || orderId <= 0) {
             throw new IllegalArgumentException("orderId is required");
         }
@@ -5001,9 +5012,11 @@ public class OrderService implements OrderModule {
         int maxLinesPerUser = reorderMaxCartLines();
         int maxQtyPerLine = reorderMaxQtyPerLine();
 
+        List<Map<String, Object>> purchasableItems = new ArrayList<>();
         List<Map<String, Object>> adjustedItems = new ArrayList<>();
         List<Map<String, Object>> unavailableItems = new ArrayList<>();
         List<Map<String, Object>> priceChanges = new ArrayList<>();
+        BigDecimal currentSubtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         int addedCount = 0;
 
         if (orderItems != null && !orderItems.isEmpty()) {
@@ -5101,20 +5114,35 @@ public class OrderService implements OrderModule {
                 }
 
                 int qtyToAdd = Math.min(requestedQty, maxAddable);
-                try {
-                    addReorderedItemToCart(userId, productId, qtyToAdd, targetCartSpecs, currentPrice);
-                } catch (IllegalArgumentException | IllegalStateException ex) {
-                    log.warn("Reorder skipped item due to cart constraint: orderId={}, productId={}, reason={}",
-                            orderId, productId, ex.getMessage());
-                    unavailableItems.add(reorderUnavailableEntry(
-                            productId,
-                            productName,
-                            trimToNull(ex.getMessage()) != null ? ex.getMessage() : "CART_UNAVAILABLE"));
-                    continue;
+                if (mutateCart) {
+                    try {
+                        addReorderedItemToCart(userId, productId, qtyToAdd, targetCartSpecs, currentPrice);
+                    } catch (IllegalArgumentException | IllegalStateException ex) {
+                        log.warn("Reorder skipped item due to cart constraint: orderId={}, productId={}, reason={}",
+                                orderId, productId, ex.getMessage());
+                        unavailableItems.add(reorderUnavailableEntry(
+                                productId,
+                                productName,
+                                trimToNull(ex.getMessage()) != null ? ex.getMessage() : "CART_UNAVAILABLE"));
+                        continue;
+                    }
                 }
 
                 existingQtyByKey.put(cartKey, existingCartQty + qtyToAdd);
                 addedCount++;
+
+                BigDecimal lineTotal = currentPrice.multiply(BigDecimal.valueOf(qtyToAdd)).setScale(2, RoundingMode.HALF_UP);
+                currentSubtotal = currentSubtotal.add(lineTotal);
+                Map<String, Object> purchasable = new LinkedHashMap<>();
+                purchasable.put("productId", productId);
+                purchasable.put("productName", productName);
+                purchasable.put("selectedSpecs", targetCartSpecs);
+                purchasable.put("requestedQty", requestedQty);
+                purchasable.put("addableQty", qtyToAdd);
+                purchasable.put("unitPrice", currentPrice);
+                purchasable.put("lineTotal", lineTotal);
+                purchasable.put("adjusted", qtyToAdd < requestedQty);
+                purchasableItems.add(purchasable);
 
                 if (qtyToAdd < requestedQty) {
                     Map<String, Object> adjusted = new LinkedHashMap<>();
@@ -5137,6 +5165,21 @@ public class OrderService implements OrderModule {
                     }
                 }
             }
+        }
+
+        if (!mutateCart) {
+            Map<String, Object> preview = new LinkedHashMap<>();
+            preview.put("orderId", order.getId());
+            preview.put("orderNo", order.getOrderNo());
+            preview.put("totalItems", orderItems == null ? 0 : orderItems.size());
+            preview.put("purchasableCount", addedCount);
+            preview.put("purchasableItems", purchasableItems);
+            preview.put("adjustedItems", adjustedItems);
+            preview.put("unavailableItems", unavailableItems);
+            preview.put("priceChanges", priceChanges);
+            preview.put("currentSubtotal", currentSubtotal.setScale(2, RoundingMode.HALF_UP));
+            preview.put("canReorder", addedCount > 0);
+            return preview;
         }
 
         List<CartItem> latestCart = loadUserCartItems(userId, maxLinesPerUser);

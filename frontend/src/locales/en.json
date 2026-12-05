@@ -575,6 +575,8 @@
       "soldProgress": "Sold {sold} of {quota}",
       "remaining": "{count} left",
       "limit": "Limit {count}",
+      "userQuotaLeft": "You can buy {count} more",
+      "quotaReached": "Limit reached",
       "soldOut": "Sold out",
       "buyNow": "Buy now",
       "notStarted": "Not started",
@@ -2829,7 +2831,11 @@
       "batchHide": "Hide Selected",
       "photoPreviewTitle": "Review Photo Preview",
       "batchUpdateSuccess": "Updated {updated} of {requested} reviews",
-      "batchUpdateFailed": "Failed to update selected reviews"
+      "batchUpdateFailed": "Failed to update selected reviews",
+      "exportCsv": "Export CSV",
+      "exportSuccess": "Reviews CSV exported",
+      "exportFailed": "Failed to export reviews CSV",
+      "exportTruncated": "Exported first {count} reviews (limit reached)"
     },
     "adminQuestions": {
       "title": "Product questions",
@@ -4631,7 +4637,10 @@
       "exportTruncated": "Exported the first {count} products (limit reached). Narrow filters to export remaining items.",
       "exportFailed": "Failed to export products CSV",
       "exportQualityFilterNotice": "Quality chip filter is client-side only; CSV export uses server catalog filters.",
-      "mxnPricingHint": "All product prices and thresholds are stored and settled in base currency (MXN)."
+      "mxnPricingHint": "All product prices and thresholds are stored and settled in base currency (MXN).",
+      "catalogSummaryTitle": "Catalog summary",
+      "catalogSummaryTotal": "All products",
+      "catalogSummaryLowStock": "Low stock"
     },
     "productList": {
       "title": "Categories",

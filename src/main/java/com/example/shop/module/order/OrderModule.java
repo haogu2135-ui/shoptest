@@ -120,6 +120,11 @@ public interface OrderModule extends CheckoutModule {
         throw new UnsupportedOperationException("Reorder is not supported");
     }
 
+    /** Evaluates stock/price availability for reordering a prior order without mutating the cart. */
+    default Map<String, Object> previewReorderOrder(Long orderId, Long userId) {
+        throw new UnsupportedOperationException("Reorder preview is not supported");
+    }
+
     /** Updates the selected payment channel while an order is still awaiting payment. */
     default boolean updateOrderPaymentMethod(Long id, String paymentMethod) {
         return false;

@@ -24,4 +24,9 @@ public interface SeckillClaimRepository extends JpaRepository<SeckillClaim, Long
     Optional<SeckillClaim> findByOrderIdForUpdate(@Param("orderId") Long orderId);
 
     boolean existsByCampaignId(Long campaignId);
+
+    @Query("select c.itemId, coalesce(sum(c.quantity), 0) from SeckillClaim c"
+            + " where c.userId = :userId and c.campaignId in :campaignIds group by c.itemId")
+    List<Object[]> sumClaimedQuantitiesByUserAndCampaignIds(@Param("userId") Long userId,
+                                                            @Param("campaignIds") List<Long> campaignIds);
 }

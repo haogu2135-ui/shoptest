@@ -4423,4 +4423,33 @@ const { adminApi } = require('./admin');
     expect(clearedWishlist.data.deleted).toBe(4);
     expect(mockDelete).toHaveBeenLastCalledWith('/wishlist/me/clear');
   });
+
+  it('wires Round 7 categoryApi.getTree, brandApi.getById, and orderApi.previewReorder', async () => {
+    const {
+      brandApi,
+      categoryApi,
+      orderApi,
+    } = require('./storefront');
+
+    mockGet.mockResolvedValueOnce({
+      data: [{ id: 1, name: 'Dogs', productCount: 12, children: [{ id: 2, name: 'Food', parentId: 1, productCount: 8, children: [] }] }],
+    });
+    const treeRes = await categoryApi.getTree({ bypassCache: true });
+    expect(treeRes.data[0].children).toHaveLength(1);
+    expect(mockGet).toHaveBeenLastCalledWith('/categories/tree', {});
+
+    mockGet.mockResolvedValueOnce({
+      data: { id: 5, name: 'PawPrime', productCount: 18 },
+    });
+    const brandRes = await brandApi.getById(5);
+    expect(brandRes.data.productCount).toBe(18);
+    expect(mockGet).toHaveBeenLastCalledWith('/brands/5', {});
+
+    mockPost.mockResolvedValueOnce({
+      data: { orderId: 90, orderNo: 'ORD-90', totalItems: 2, purchasableCount: 1, purchasableItems: [], adjustedItems: [], unavailableItems: [], priceChanges: [], currentSubtotal: 120, canReorder: true },
+    });
+    const previewRes = await orderApi.previewReorder(90);
+    expect(previewRes.data.canReorder).toBe(true);
+    expect(mockPost).toHaveBeenLastCalledWith('/orders/90/reorder-preview', null, {});
+  });
 });

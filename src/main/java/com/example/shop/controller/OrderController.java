@@ -885,6 +885,13 @@ public class OrderController {
         }
     }
 
+    @PostMapping("/{id}/reorder-preview")
+    public ResponseEntity<Map<String, Object>> previewReorderOrder(@PathVariable Long id,
+                                                                   Authentication authentication) {
+        UserDetailsImpl currentUser = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(orderService.previewReorderOrder(id, currentUser.getId()));
+    }
+
     @PostMapping("/{id}/return-preview")
     public ResponseEntity<ReturnPreviewResponse> previewReturn(@PathVariable Long id,
                                                                @RequestBody(required = false) Map<String, ?> body,

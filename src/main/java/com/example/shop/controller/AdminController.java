@@ -4485,6 +4485,97 @@ public class AdminController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/reviews/export")
+    public ResponseEntity<StreamingResponseBody> exportReviews(@RequestParam(required = false) String status,
+                                                               @RequestParam(required = false) String search,
+                                                               @RequestParam(required = false) String quick,
+                                                               Authentication authentication,
+                                                               HttpServletRequest request) {
+        String safeStatus = normalizeAdminFilter(status, 40);
+        String safeSearch = normalizeAdminFilter(search, 120);
+        String safeQuick = normalizeAdminFilter(quick, 40);
+        String metadata = "status=" + safeAuditFilter(safeStatus)
+                + ",quick=" + safeAuditFilter(safeQuick)
+                + ",search=" + safeAuditFilter(safeSearch);
+        requireAnyAdminPermission(authentication,
+                List.of("reviews", AdminRoleService.REVIEWS_MODERATE_PERMISSION),
+                "REVIEW_EXPORT", "REVIEW", null, request, metadata,
+                "Missing admin action permission");
+        try {
+            int exportLimit = resolveAdminExportLimit("admin.reviews.export-max-rows", 5000);
+            long total = safeQuick == null
+                    ? reviewService.countAdminReviews(safeStatus, safeSearch)
+                    : reviewService.countAdminReviews(safeStatus, safeSearch, safeQuick);
+            int expectedReturned = (int) Math.min(Math.max(0L, total), exportLimit);
+            boolean truncated = total > expectedReturned;
+            auditLogService.record("REVIEW_EXPORT", "SUCCESS", authentication, "REVIEW", null, request,
+                    "Reviews exported", metadata + ",count=" + expectedReturned + ",total=" + total);
+
+            StreamingResponseBody body = outputStream -> {
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+                writer.write('\uFEFF');
+                writer.write(CsvUtils.row(Arrays.asList(
+                        "id", "createdAt", "productId", "productName", "userId", "username",
+                        "rating", "status", "helpfulCount", "orderId", "comment", "adminReply", "repliedAt"
+                )));
+                writer.write("\r\n");
+                int remaining = exportLimit;
+                int page = 1;
+                int pageSize = Math.min(500, Math.max(1, exportLimit));
+                while (remaining > 0) {
+                    int fetchSize = Math.min(pageSize, remaining);
+                    List<AdminReviewResponse> batch = safeQuick == null
+                            ? reviewService.searchAdminReviewResponses(safeStatus, safeSearch, page, fetchSize)
+                            : reviewService.searchAdminReviewResponses(safeStatus, safeSearch, safeQuick, page, fetchSize);
+                    if (batch == null || batch.isEmpty()) {
+                        break;
+                    }
+                    for (AdminReviewResponse review : batch) {
+                        writer.write(CsvUtils.row(Arrays.asList(
+                                review.getId(),
+                                review.getCreatedAt(),
+                                review.getProductId(),
+                                review.getProductName(),
+                                review.getUserId(),
+                                review.getUsername(),
+                                review.getRating(),
+                                review.getStatus(),
+                                review.getHelpfulCount(),
+                                review.getOrderId(),
+                                review.getComment(),
+                                review.getAdminReply(),
+                                review.getRepliedAt()
+                        )));
+                        writer.write("\r\n");
+                    }
+                    writer.flush();
+                    remaining -= batch.size();
+                    if (batch.size() < fetchSize) {
+                        break;
+                    }
+                    page++;
+                }
+                writer.flush();
+            };
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=reviews-export.csv")
+                    .header("X-Export-Row-Count", String.valueOf(expectedReturned))
+                    .header("X-Export-Total", String.valueOf(total))
+                    .header("X-Export-Returned", String.valueOf(expectedReturned))
+                    .header("X-Export-Truncated", String.valueOf(truncated))
+                    .header("X-Export-Limit", String.valueOf(exportLimit))
+                    .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                            "Content-Disposition,X-Export-Row-Count,X-Export-Truncated,X-Export-Total,X-Export-Returned,X-Export-Limit")
+                    .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                    .body(body);
+        } catch (RuntimeException e) {
+            auditLogService.record("REVIEW_EXPORT", "FAILURE", authentication, "REVIEW", null, request,
+                    e.getMessage(), metadata);
+            throw e;
+        }
+    }
+
     @DeleteMapping("/reviews/{id}")
     public ResponseEntity<?> deleteReview(@PathVariable Long id,
                                           Authentication authentication,

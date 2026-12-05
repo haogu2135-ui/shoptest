@@ -12,6 +12,7 @@ const mockMessageError = jest.fn();
 jest.mock('../api/admin', () => ({
   adminApi: {
     getProducts: jest.fn(),
+    getProductCatalogSummary: jest.fn(),
     getProductCategories: jest.fn(),
     getProductBrands: jest.fn(),
     getMyPermissions: jest.fn(),
@@ -125,6 +126,17 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     });
     (adminApi.getProducts as jest.Mock).mockResolvedValue({
       data: { items: [SAMPLE_PRODUCT], total: 1, page: 0, size: 50, totalPages: 1 },
+    });
+    (adminApi.getProductCatalogSummary as jest.Mock).mockResolvedValue({
+      data: {
+        totalProducts: 12,
+        activeProducts: 8,
+        inactiveProducts: 2,
+        pendingProducts: 2,
+        featuredProducts: 3,
+        lowStockProducts: 2,
+        outOfStockProducts: 1,
+      },
     });
     (adminApi.getProductCategories as jest.Mock).mockResolvedValue({
       data: [{ id: 1, name: 'Dog Food', level: 1 }],
@@ -245,5 +257,25 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
       expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
     });
     expect(await screen.findByRole('button', { name: 'Edit: Salmon Kibble 5kg' })).toBeInTheDocument();
+  });
+
+  it('renders catalog health summary KPI strip from adminApi.getProductCatalogSummary and filters by pending review', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/products']}>
+        <ProductManagement />
+      </MemoryRouter>,
+    );
+
+    const summary = await screen.findByTestId('product-catalog-summary');
+    expect(summary).toHaveTextContent('8/12');
+    const pendingChip = screen.getByRole('button', { name: 'Catalog summary: Pending (2)' });
+    fireEvent.click(pendingChip);
+
+    await waitFor(() => {
+      expect(adminApi.getProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'PENDING_REVIEW' }),
+        expect.anything(),
+      );
+    });
   });
 });

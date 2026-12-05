@@ -1797,7 +1797,10 @@
       "exportTruncated": "Se exportaron los primeros {count} productos (límite alcanzado). Refina los filtros para exportar el resto.",
       "exportFailed": "Error al exportar productos en CSV",
       "exportQualityFilterNotice": "El filtro de calidad es solo local; la exportación CSV utiliza los filtros del catálogo del servidor.",
-      "mxnPricingHint": "Todos los precios y umbrales del producto se guardan y liquidan en moneda base (MXN)."
+      "mxnPricingHint": "Todos los precios y umbrales del producto se guardan y liquidan en moneda base (MXN).",
+      "catalogSummaryTitle": "Resumen del catálogo",
+      "catalogSummaryTotal": "Todos",
+      "catalogSummaryLowStock": "Bajo inventario"
     },
     "registryAdmin": {
       "title": "Registro de servicios",
@@ -2352,7 +2355,11 @@
       "batchHide": "Ocultar seleccionadas",
       "photoPreviewTitle": "Vista previa de foto de reseña",
       "batchUpdateSuccess": "Se actualizaron {updated} de {requested} reseñas",
-      "batchUpdateFailed": "Error al actualizar las reseñas seleccionadas"
+      "batchUpdateFailed": "Error al actualizar las reseñas seleccionadas",
+      "exportCsv": "Exportar CSV",
+      "exportSuccess": "CSV de reseñas exportado",
+      "exportFailed": "No se pudo exportar el CSV de reseñas",
+      "exportTruncated": "Se exportaron las primeras {count} reseñas (límite alcanzado)"
     },
     "dockerAdmin": {
       "eyebrow": "Operaciones de contenedores",

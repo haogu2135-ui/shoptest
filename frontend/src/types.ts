@@ -916,6 +916,9 @@ export interface SeckillItem {
     sold: number;
     remaining: number;
     limitPerUser: number;
+    userClaimedQuantity?: number;
+    remainingUserQuota?: number;
+    canPurchase?: boolean;
     productStock?: number;
     optionGroups?: Array<{ name: string; values?: string[]; options?: string[] }>;
     variants?: ProductVariant[];
@@ -1100,6 +1103,10 @@ export interface CategoryPublic {
     localizedContent?: Record<string, { name?: string; description?: string }> | null;
 }
 
+export interface CategoryTreeNode extends CategoryPublic {
+    children: CategoryTreeNode[];
+}
+
 export interface Brand {
     id: number;
     name: string;
@@ -1118,6 +1125,7 @@ export interface BrandPublic {
     description?: string;
     logoUrl?: string;
     websiteUrl?: string;
+    productCount?: number;
 }
 
 export interface CartItem {
@@ -1392,6 +1400,30 @@ export interface OrderReorderResponse {
     unavailableItems: OrderReorderUnavailableItem[];
     priceChanges: OrderReorderPriceChangeItem[];
     cartItems: CartItem[];
+}
+
+export interface OrderReorderPreviewItem {
+    productId: number;
+    productName: string;
+    selectedSpecs?: Record<string, string> | string | null;
+    requestedQty: number;
+    addableQty: number;
+    unitPrice: number;
+    lineTotal: number;
+    adjusted?: boolean;
+}
+
+export interface OrderReorderPreviewResponse {
+    orderId: number;
+    orderNo: string;
+    totalItems: number;
+    purchasableCount: number;
+    purchasableItems: OrderReorderPreviewItem[];
+    adjustedItems: OrderReorderAdjustedItem[];
+    unavailableItems: OrderReorderUnavailableItem[];
+    priceChanges: OrderReorderPriceChangeItem[];
+    currentSubtotal: number;
+    canReorder: boolean;
 }
 
 export interface LogisticsTrackEvent {

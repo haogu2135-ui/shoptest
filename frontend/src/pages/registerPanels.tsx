@@ -9,6 +9,7 @@ import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
 import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { useCapsLockWarning } from '../hooks/useCapsLockWarning';
 import {
   STRONG_PASSWORD_MAX_LENGTH,
   STRONG_PASSWORD_MIN_LENGTH,
@@ -97,12 +98,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
   isGuestOrderOnboarding = false,
   loginUrl = '/login',
 }) => {
-  const [capsLockOn, setCapsLockOn] = React.useState(false);
-  const syncCapsLockState = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (typeof event.getModifierState === 'function') {
-      setCapsLockOn(event.getModifierState('CapsLock'));
-    }
-  };
+  const { capsLockOn, syncCapsLockState, clearCapsLockState } = useCapsLockWarning();
   const navigateToLogin = () => (loginUrl !== '/login' ? navigate(loginUrl) : navigate('/login'));
   return (
     <div className="register-page">
@@ -265,7 +261,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
               title={passwordInputLabel}
               onKeyDown={syncCapsLockState}
               onKeyUp={syncCapsLockState}
-              onBlur={() => setCapsLockOn(false)}
+              onBlur={clearCapsLockState}
               iconRender={(visible) => (
                 <button
                   type="button"
@@ -314,7 +310,7 @@ export const RegisterMainPanels: React.FC<RegisterPanelsProps> = ({
               title={confirmPasswordInputLabel}
               onKeyDown={syncCapsLockState}
               onKeyUp={syncCapsLockState}
-              onBlur={() => setCapsLockOn(false)}
+              onBlur={clearCapsLockState}
               iconRender={(visible) => (
                 <button
                   type="button"

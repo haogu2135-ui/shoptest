@@ -575,6 +575,8 @@
       "soldProgress": "已售 {sold}/{quota}",
       "remaining": "剩余 {count}",
       "limit": "每人限购 {count}",
+      "userQuotaLeft": "您还可抢 {count} 件",
+      "quotaReached": "已达限购",
       "soldOut": "已售罄",
       "buyNow": "立即秒杀",
       "notStarted": "尚未开始",
@@ -3406,7 +3408,11 @@
       "batchHide": "批量隐藏",
       "photoPreviewTitle": "评价图片预览",
       "batchUpdateSuccess": "已更新 {updated}/{requested} 条评价",
-      "batchUpdateFailed": "批量更新评价失败"
+      "batchUpdateFailed": "批量更新评价失败",
+      "exportCsv": "导出 CSV",
+      "exportSuccess": "评价 CSV 已导出",
+      "exportFailed": "导出评价 CSV 失败",
+      "exportTruncated": "已导出前 {count} 条评价（已达上限）"
     },
     "adminQuestions": {
       "title": "商品问答",
@@ -4003,7 +4009,10 @@
       "exportTruncated": "已导出前 {count} 件商品（已达上限），请缩小筛选范围导出其余商品。",
       "exportFailed": "导出商品 CSV 失败",
       "exportQualityFilterNotice": "商品质量筛选标签仅在当前列表生效，CSV 导出将按服务端目录条件导出。",
-      "mxnPricingHint": "所有商品价格与门槛均以基础结算货币 MXN 存储与结算。"
+      "mxnPricingHint": "所有商品价格与门槛均以基础结算货币 MXN 存储与结算。",
+      "catalogSummaryTitle": "商品目录概览",
+      "catalogSummaryTotal": "全部商品",
+      "catalogSummaryLowStock": "低库存"
     },
     "productDetail": {
       "notFound": "商品不存在",

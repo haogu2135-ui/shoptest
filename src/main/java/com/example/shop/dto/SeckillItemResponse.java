@@ -23,6 +23,9 @@ public class SeckillItemResponse {
     private Integer productStock;
     private List<Map<String, Object>> optionGroups;
     private List<Map<String, Object>> variants;
+    private Integer userClaimedQuantity;
+    private Integer remainingUserQuota;
+    private Boolean canPurchase;
 
     public static SeckillItemResponse from(SeckillItem item, Product product) {
         SeckillItemResponse response = new SeckillItemResponse();
@@ -39,6 +42,18 @@ public class SeckillItemResponse {
         response.setProductStock(product == null ? null : product.getStock());
         response.setOptionGroups(product == null ? List.of() : product.getOptionGroupsList());
         response.setVariants(product == null ? List.of() : product.getVariantsList());
+        response.applyUserQuota(null, 0);
         return response;
+    }
+
+    public void applyUserQuota(String campaignState, int claimedQty) {
+        int limit = limitPerUser == null || limitPerUser < 1 ? 1 : limitPerUser;
+        int safeClaimed = Math.max(0, claimedQty);
+        int remainingQuota = Math.max(0, limit - safeClaimed);
+        boolean stockOk = remaining != null && remaining > 0 && (productStock == null || productStock > 0);
+        boolean active = "ACTIVE".equalsIgnoreCase(campaignState);
+        this.userClaimedQuantity = safeClaimed;
+        this.remainingUserQuota = remainingQuota;
+        this.canPurchase = active && stockOk && remainingQuota > 0;
     }
 }

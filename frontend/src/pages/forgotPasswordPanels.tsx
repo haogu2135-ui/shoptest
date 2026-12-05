@@ -9,6 +9,7 @@ import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
 import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import { dispatchDomEvent } from '../utils/domEvents';
+import { useCapsLockWarning } from '../hooks/useCapsLockWarning';
 import {
   STRONG_PASSWORD_MAX_LENGTH,
   STRONG_PASSWORD_MIN_LENGTH,
@@ -81,6 +82,7 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
   sendResetCode,
   loginUrl = '/login',
 }) => {
+  const { capsLockOn, syncCapsLockState, clearCapsLockState } = useCapsLockWarning();
   const navigateToLogin = () => (loginUrl !== '/login' ? navigate(loginUrl) : navigate('/login'));
   return (
     <div className="shopee-login-root shopee-login-root--reset">
@@ -279,6 +281,9 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
               aria-label={resetNewPasswordInputLabel}
               aria-describedby="forgot-password-strength"
               title={resetNewPasswordInputLabel}
+              onKeyDown={syncCapsLockState}
+              onKeyUp={syncCapsLockState}
+              onBlur={clearCapsLockState}
               iconRender={(visible) => (
                 <button
                   type="button"
@@ -293,6 +298,14 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
             />
           </Form.Item>
           <PasswordStrengthMeter id="forgot-password-strength" password={newPasswordValue} />
+          <div
+            className={capsLockOn ? 'shopee-login-capsWarning is-visible' : 'shopee-login-capsWarning'}
+            role="status"
+            aria-live="polite"
+            data-forgot-password-capslock-warning={capsLockOn ? 'true' : 'false'}
+          >
+            {capsLockOn ? t('pages.auth.capsLockWarning') : null}
+          </div>
           <Form.Item
             name="confirmPassword"
             label={t('pages.auth.confirmPassword')}
@@ -317,6 +330,9 @@ export const ForgotPasswordMainPanels: React.FC<ForgotPasswordPanelsProps> = ({
               maxLength={STRONG_PASSWORD_MAX_LENGTH}
               aria-label={resetConfirmPasswordInputLabel}
               title={resetConfirmPasswordInputLabel}
+              onKeyDown={syncCapsLockState}
+              onKeyUp={syncCapsLockState}
+              onBlur={clearCapsLockState}
               iconRender={(visible) => (
                 <button
                   type="button"

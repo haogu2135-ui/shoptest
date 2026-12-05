@@ -15,6 +15,7 @@ import type {
   CatalogFacetsResponse,
   Category,
   CategoryPublic,
+  CategoryTreeNode,
   ClaimableGuestOrdersResponse,
   CouponPublic,
   CouponQuote,
@@ -39,6 +40,7 @@ import type {
   OrderItemCustomer,
   OrderMySummary,
   OrderReceiptResponse,
+  OrderReorderPreviewResponse,
   OrderReorderResponse,
   OrderReturnItemSelection,
   OrderReturnRequestPayload,
@@ -1121,6 +1123,8 @@ export const orderApi = {
     },
     reorder: (id: number, options?: ApiRequestOptions) =>
         api.post<OrderReorderResponse>(`/orders/${toPathId(id)}/reorder`, null, withRequestOptions({}, options)),
+    previewReorder: (id: number, options?: ApiRequestOptions) =>
+        api.post<OrderReorderPreviewResponse>(`/orders/${toPathId(id)}/reorder-preview`, null, withRequestOptions({}, options)),
     previewReturn: (
         orderId: number,
         items?: OrderReturnItemSelection[],
@@ -1699,6 +1703,7 @@ export const categoryApi = {
         return cachedGet(categoryCache, categoryRequests, cacheKey, CATEGORY_CACHE_MS, () => api.get<CategoryPublic[]>('/categories', anonymousGetConfig({ params: normalizedParams }, cacheLoaderOptions(options))).then(withArrayData), options);
     },
     getTopLevel: (options?: ApiRequestOptions) => cachedGet(categoryCache, categoryRequests, 'top', CATEGORY_CACHE_MS, () => api.get<CategoryPublic[]>('/categories', anonymousGetConfig({ params: { level: 1 } }, cacheLoaderOptions(options))).then(withArrayData), options),
+    getTree: (options?: ApiRequestOptions) => cachedGet(categoryCache, categoryRequests, 'tree', CATEGORY_CACHE_MS, () => api.get<CategoryTreeNode[]>('/categories/tree', anonymousGetConfig(undefined, cacheLoaderOptions(options))).then(withArrayData), options),
     getChildren: (parentId: number, options?: ApiRequestOptions) => {
         const normalizedParentId = normalizePositiveInt(parentId);
         if (!normalizedParentId) return withAbortSignal(Promise.resolve({ data: [] } as unknown as AxiosResponse<CategoryPublic[]>), options?.signal);
@@ -1729,6 +1734,8 @@ export const brandApi = {
                 params: activeOnly === undefined ? undefined : { activeOnly: Boolean(activeOnly) },
             }, cacheLoaderOptions(options))).then(withArrayData), options);
     },
+    getById: (id: number, options?: ApiRequestOptions) =>
+        api.get<BrandPublic>(`/brands/${toPathId(id)}`, anonymousGetConfig(undefined, options)),
     create: (brand: Partial<Brand>, options?: ApiRequestOptions) => api.post<Brand>('/brands', normalizeBrandPayload(brand), withRequestOptions({}, options)).finally(() => {
         clearBrandCache();
         clearProductCache();

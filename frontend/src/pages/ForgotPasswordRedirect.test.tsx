@@ -47,6 +47,7 @@ jest.mock('../i18n', () => ({
         'nav.trackOrder': 'Track order',
         'pages.auth.backToLogin': 'Back to login',
         'pages.auth.backToPasswordLogin': 'Back to password login',
+        'pages.auth.capsLockWarning': 'Caps Lock is on',
         'pages.auth.confirmPassword': 'Confirm password',
         'pages.auth.confirmRequired': 'Confirm password',
         'pages.auth.email': 'Email',
@@ -140,5 +141,25 @@ describe('ForgotPassword ?redirect= preservation', () => {
     fireEvent.click(backBtn);
 
     expect(await screen.findByTestId('login-target')).toHaveTextContent('/login?redirect=%2Fprofile%3Ftab%3Dorders');
+  });
+
+  it('announces a Caps Lock warning when typing in reset password fields', () => {
+    render(
+      <MemoryRouter initialEntries={['/forgot-password']}>
+        <Routes>
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/login" element={<LoginProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const newPwdInput = screen.getByLabelText('Reset password: New password');
+    fireEvent.keyDown(newPwdInput, { key: 'A', modifierCapsLock: true });
+
+    const warning = document.querySelector('[data-forgot-password-capslock-warning="true"]');
+    expect(warning).toHaveTextContent('Caps Lock is on');
+
+    fireEvent.blur(newPwdInput);
+    expect(document.querySelector('[data-forgot-password-capslock-warning="false"]')).toBeInTheDocument();
   });
 });

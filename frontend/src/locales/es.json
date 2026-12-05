@@ -447,6 +447,8 @@
       "soldProgress": "Vendidos {sold} de {quota}",
       "remaining": "Quedan {count}",
       "limit": "Límite {count}",
+      "userQuotaLeft": "Puedes comprar {count} más",
+      "quotaReached": "Límite alcanzado",
       "soldOut": "Agotado",
       "buyNow": "Comprar ahora",
       "notStarted": "Aún no comienza",

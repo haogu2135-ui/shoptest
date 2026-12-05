@@ -20,6 +20,7 @@ import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type {
   AdminProductBatchUpdateMode,
+  AdminProductCatalogSummary,
   BoughtTogetherProduct,
   Product,
   CategoryPublic,
@@ -827,6 +828,7 @@ const ProductManagement: React.FC = () => {
   const debouncedSearchKeyword = useDebounce(searchKeyword.trim(), PRODUCT_SEARCH_DEBOUNCE_MS, resetProductPageForSearch);
   const [productPageSize, setProductPageSize] = useState(DEFAULT_ADMIN_PRODUCT_PAGE_SIZE);
   const [productTotal, setProductTotal] = useState(0);
+  const [catalogSummary, setCatalogSummary] = useState<AdminProductCatalogSummary | null>(null);
   const [exportingProducts, setExportingProducts] = useState(false);
   const exportingProductsRef = useRef(false);
   const productFetchSeqRef = useRef(0);
@@ -953,18 +955,27 @@ const ProductManagement: React.FC = () => {
       && !abortController.signal.aborted;
     try {
       setLoading(true);
-      const response = await adminApi.getProducts({
-        keyword: debouncedSearchKeyword || undefined,
-        categoryId: filterCategory,
-        status: filterStatus,
-        page: Math.max(0, productPage - 1),
-        size: productPageSize,
-        sort: listingQualityFilter === 'stock' ? 'lowstock' : ADMIN_PRODUCT_DEFAULT_SORT,
-      }, { signal: abortController.signal });
+      const summaryPromise = typeof adminApi?.getProductCatalogSummary === 'function'
+        ? adminApi.getProductCatalogSummary({ signal: abortController.signal }).catch(() => null)
+        : Promise.resolve(null);
+      const [response, summaryRes] = await Promise.all([
+        adminApi.getProducts({
+          keyword: debouncedSearchKeyword || undefined,
+          categoryId: filterCategory,
+          status: filterStatus,
+          page: Math.max(0, productPage - 1),
+          size: productPageSize,
+          sort: listingQualityFilter === 'stock' ? 'lowstock' : ADMIN_PRODUCT_DEFAULT_SORT,
+        }, { signal: abortController.signal }),
+        summaryPromise,
+      ]);
       if (!isCurrentRequest()) return;
       const productPageData = response.data;
       setProducts(productPageData.items);
       setProductTotal(productPageData.total);
+      if (summaryRes?.data) {
+        setCatalogSummary(summaryRes.data);
+      }
       setProductLoadError(null);
       setProductSnapshotLoaded(true);
       const nextPage = productPageData.totalPages > 0
@@ -2700,6 +2711,89 @@ const ProductManagement: React.FC = () => {
 
       {canRenderProductSnapshot ? (
         <>
+      {catalogSummary ? (
+        <section
+          className="product-listing-quality product-catalog-summary"
+          data-testid="product-catalog-summary"
+          aria-label={t('pages.productAdmin.catalogSummaryTitle')}
+        >
+          <div className="product-listing-quality__summary">
+            <div className="product-listing-quality__titleRow">
+              <h3>{t('pages.productAdmin.catalogSummaryTitle')}</h3>
+            </div>
+            <div className="product-listing-quality__score">
+              <strong>{catalogSummary.activeProducts}/{catalogSummary.totalProducts}</strong>
+              <span>{t('pages.productAdmin.approved')}</span>
+            </div>
+          </div>
+          <div className="product-listing-quality__metrics">
+            {[
+              {
+                key: 'all',
+                count: catalogSummary.totalProducts,
+                label: t('pages.productAdmin.catalogSummaryTotal'),
+                active: !filterStatus && !listingQualityFilter,
+                onClick: () => { setFilterStatus(undefined); applyListingQualityFilter(undefined); setProductPage(1); },
+              },
+              {
+                key: 'active',
+                count: catalogSummary.activeProducts,
+                label: t('pages.productAdmin.approved'),
+                active: filterStatus === 'ACTIVE',
+                onClick: () => { setFilterStatus(filterStatus === 'ACTIVE' ? undefined : 'ACTIVE'); setProductPage(1); },
+              },
+              {
+                key: 'pending',
+                count: catalogSummary.pendingProducts,
+                label: t('pages.productAdmin.pending'),
+                active: filterStatus === 'PENDING_REVIEW',
+                onClick: () => { setFilterStatus(filterStatus === 'PENDING_REVIEW' ? undefined : 'PENDING_REVIEW'); setProductPage(1); },
+              },
+              {
+                key: 'inactive',
+                count: catalogSummary.inactiveProducts,
+                label: t('status.INACTIVE'),
+                active: filterStatus === 'INACTIVE',
+                onClick: () => { setFilterStatus(filterStatus === 'INACTIVE' ? undefined : 'INACTIVE'); setProductPage(1); },
+              },
+              {
+                key: 'featured',
+                count: catalogSummary.featuredProducts,
+                label: t('pages.productAdmin.featuredColumn'),
+                active: false,
+                onClick: () => { setFilterStatus(undefined); applyListingQualityFilter(undefined); setProductPage(1); },
+              },
+              {
+                key: 'lowStock',
+                count: catalogSummary.lowStockProducts,
+                label: t('pages.productAdmin.catalogSummaryLowStock'),
+                active: listingQualityFilter === 'stock',
+                onClick: () => { setFilterStatus(undefined); applyListingQualityFilter(listingQualityFilter === 'stock' ? undefined : 'stock'); },
+              },
+              {
+                key: 'outOfStock',
+                count: catalogSummary.outOfStockProducts,
+                label: t('pages.productAdmin.outOfStock'),
+                active: false,
+                onClick: () => { setFilterStatus(undefined); applyListingQualityFilter('stock'); },
+              },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={item.active ? 'is-active' : ''}
+                aria-pressed={item.active}
+                aria-label={`${t('pages.productAdmin.catalogSummaryTitle')}: ${item.label} (${item.count})`}
+                disabled={productActionDisabled}
+                onClick={item.onClick}
+              >
+                <span>{item.count}</span>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <div className="product-management-page__toolbar">
         <ShopSpace className="product-management-page__filters">
           <ShopInput

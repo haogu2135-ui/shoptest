@@ -105,6 +105,8 @@ jest.mock('../i18n', () => {
     'pages.seckill.paymentUnavailableDescription': 'Payment channel unavailable.',
     'pages.seckill.paymentUnavailableEmpty': 'No payment method available.',
     'pages.seckill.product': 'Product',
+    'pages.seckill.quotaReached': 'Limit reached',
+    'pages.seckill.userQuotaLeft': 'You can buy {count} more',
     'pages.seckill.purchaseEyebrow': 'Confirm flash-sale purchase',
     'pages.seckill.purchaseFailed': 'Could not complete the purchase',
     'pages.seckill.quantity': 'Quantity',
@@ -846,5 +848,41 @@ describe('Seckill page', () => {
     const regularLink = document.querySelector('[data-seckill-regular-link="888"]') as HTMLAnchorElement | null;
     expect(regularLink).not.toBeNull();
     expect(regularLink?.getAttribute('href')).toBe('/products/888');
+  });
+
+  it('displays per-user remaining quota and disables purchase when user quota is reached', async () => {
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValueOnce({
+      data: [
+        {
+          id: 100,
+          title: 'Quota Drop',
+          state: 'ONGOING',
+          startAt: '2026-01-01T00:00:00Z',
+          endAt: '2099-01-01T00:00:00Z',
+          items: [
+            {
+              id: 502,
+              productId: 889,
+              productName: 'Smart Feeder Mini',
+              seckillPrice: 299,
+              originalPrice: 399,
+              quota: 20,
+              sold: 5,
+              remaining: 15,
+              limitPerUser: 2,
+              userClaimedQuantity: 2,
+              remainingUserQuota: 0,
+              canPurchase: false,
+            },
+          ],
+        },
+      ],
+    });
+
+    renderSeckill();
+
+    const limitReachedBtn = await screen.findByRole('button', { name: 'Limit reached: Smart Feeder Mini' });
+    expect(limitReachedBtn).toBeDisabled();
+    expect(document.querySelector('[data-seckill-user-quota="0"]')).toHaveTextContent('Limit reached');
   });
 });

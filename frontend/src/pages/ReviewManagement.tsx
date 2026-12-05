@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
-import { DeleteOutlined, EyeInvisibleOutlined, CheckOutlined, MessageOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EyeInvisibleOutlined, CheckOutlined, MessageOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { Review } from '../types';
@@ -13,6 +13,7 @@ import { useLanguage } from '../i18n';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { useDebounce } from '../hooks/useDebounce';
 import PageError from '../components/PageError';
+import { downloadBlob } from '../utils/adminDownload';
 import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
@@ -51,6 +52,8 @@ const ReviewManagement: React.FC = () => {
   const [previewPhoto, setPreviewPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [selectedReviewIds, setSelectedReviewIds] = useState<React.Key[]>([]);
   const [batchModerating, setBatchModerating] = useState<'APPROVED' | 'HIDDEN' | null>(null);
+  const [exportingReviews, setExportingReviews] = useState(false);
+  const exportingReviewsRef = useRef(false);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [quickFilter, setQuickFilter] = useState<ReviewQuickFilterState | undefined>();
   const [keyword, setKeyword] = useState('');
@@ -358,6 +361,38 @@ const ReviewManagement: React.FC = () => {
         setBatchModerating(null);
         setMutationPending(false);
       }
+    }
+  };
+
+  const handleExportReviewsCsv = async () => {
+    if (!mountedRef.current || exportingReviewsRef.current || typeof adminApi?.exportReviewsCsv !== 'function') return;
+    if (actionsDisabledByStaleData) {
+      message.warning(t('pages.adminReviews.staleActionBlocked'));
+      return;
+    }
+    exportingReviewsRef.current = true;
+    setExportingReviews(true);
+    try {
+      const response = await adminApi.exportReviewsCsv({
+        status: statusFilter,
+        search: keyword.trim() || undefined,
+        quick: quickFilter,
+      });
+      if (!mountedRef.current) return;
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        downloadBlob(response.data, `reviews-export-${new Date().toISOString().slice(0, 10)}.csv`);
+      }
+      if (response.truncated) {
+        message.warning(t('pages.adminReviews.exportTruncated', { count: response.returnedCount || 0 }));
+      } else {
+        message.success(t('pages.adminReviews.exportSuccess'));
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(err, t('pages.adminReviews.exportFailed'), language));
+    } finally {
+      exportingReviewsRef.current = false;
+      if (mountedRef.current) setExportingReviews(false);
     }
   };
 
@@ -704,6 +739,17 @@ const ReviewManagement: React.FC = () => {
         />
         <ShopButton icon={<SearchOutlined />} aria-label={reviewSearchActionLabel} title={reviewSearchActionLabel} onClick={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}>
           {t('common.search')}
+        </ShopButton>
+        <ShopButton
+          icon={<DownloadOutlined />}
+          loading={exportingReviews}
+          disabled={actionsDisabledByStaleData || loading}
+          data-testid="admin-reviews-export-csv"
+          aria-label={t('pages.adminReviews.exportCsv')}
+          title={t('pages.adminReviews.exportCsv')}
+          onClick={() => { void handleExportReviewsCsv(); }}
+        >
+          {t('pages.adminReviews.exportCsv')}
         </ShopButton>
         {canModerateReviews ? (
           <>

@@ -121,6 +121,12 @@ public class SeckillService implements SeckillModule {
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public List<SeckillCampaignResponse> findPublicCampaigns() {
+        return findPublicCampaigns(null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public List<SeckillCampaignResponse> findPublicCampaigns(Long userId) {
         LocalDateTime now = LocalDateTime.now();
         List<SeckillCampaignResponse> responses = toResponses(campaignRepository.findByStatus(
                 "PUBLISHED", PageRequest.of(0, publicCampaignLimit(), Sort.by(Sort.Direction.ASC, "startAt", "id"))), true, now);
@@ -133,16 +139,68 @@ public class SeckillService implements SeckillModule {
                 visible.add(response);
             }
         }
-        return visible.isEmpty() ? List.of() : visible;
+        if (visible.isEmpty()) {
+            return List.of();
+        }
+        enrichUserQuotas(visible, userId);
+        return visible;
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public SeckillCampaignResponse findPublicCampaign(Long campaignId) {
+        return findPublicCampaign(campaignId, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public SeckillCampaignResponse findPublicCampaign(Long campaignId, Long userId) {
         SeckillCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
         if (campaign == null || !"PUBLISHED".equalsIgnoreCase(campaign.getStatus())) {
             return null;
         }
-        return toResponse(campaign, true, LocalDateTime.now());
+        SeckillCampaignResponse response = toResponse(campaign, true, LocalDateTime.now());
+        if (response != null) {
+            enrichUserQuotas(List.of(response), userId);
+        }
+        return response;
+    }
+
+    private void enrichUserQuotas(List<SeckillCampaignResponse> campaigns, Long userId) {
+        if (campaigns == null || campaigns.isEmpty()) {
+            return;
+        }
+        Map<Long, Integer> claimedByItemId = Map.of();
+        if (userId != null && userId > 0 && claimRepository != null) {
+            List<Long> campaignIds = new ArrayList<>(campaigns.size());
+            for (SeckillCampaignResponse campaign : campaigns) {
+                if (campaign != null && campaign.getId() != null && campaign.getId() > 0) {
+                    campaignIds.add(campaign.getId());
+                }
+            }
+            if (!campaignIds.isEmpty()) {
+                List<Object[]> rows = claimRepository.sumClaimedQuantitiesByUserAndCampaignIds(userId, campaignIds);
+                if (rows != null && !rows.isEmpty()) {
+                    Map<Long, Integer> counts = new LinkedHashMap<>(rows.size());
+                    for (Object[] row : rows) {
+                        if (row != null && row.length >= 2 && row[0] instanceof Number && row[1] instanceof Number) {
+                            counts.put(((Number) row[0]).longValue(), Math.max(0, ((Number) row[1]).intValue()));
+                        }
+                    }
+                    claimedByItemId = counts;
+                }
+            }
+        }
+        for (SeckillCampaignResponse campaign : campaigns) {
+            if (campaign == null || campaign.getItems() == null) {
+                continue;
+            }
+            for (SeckillItemResponse item : campaign.getItems()) {
+                if (item != null) {
+                    int claimed = item.getId() == null ? 0 : claimedByItemId.getOrDefault(item.getId(), 0);
+                    item.applyUserQuota(campaign.getState(), claimed);
+                }
+            }
+        }
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
@@ -615,7 +673,9 @@ public class SeckillService implements SeckillModule {
         for (SeckillItem item : items) {
             Product product = productsById.get(item.getProductId());
             if (product != null) {
-                itemResponses.add(SeckillItemResponse.from(item, product));
+                SeckillItemResponse itemResponse = SeckillItemResponse.from(item, product);
+                itemResponse.applyUserQuota(response.getState(), 0);
+                itemResponses.add(itemResponse);
             }
         }
         response.setItems(itemResponses);

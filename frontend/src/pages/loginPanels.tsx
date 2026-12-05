@@ -10,6 +10,7 @@ import ShopAlert from '../components/ShopAlert';
 import { getPostLoginRedirectTarget } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
+import { useCapsLockWarning } from '../hooks/useCapsLockWarning';
 
 const LOGIN_TAB_KEYS = ['password', 'email'] as const;
 import {
@@ -109,15 +110,10 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
   sendEmailCode,
 }) => {
   const location = useLocation();
-  const [capsLockOn, setCapsLockOn] = React.useState(false);
+  const { capsLockOn, syncCapsLockState, clearCapsLockState } = useCapsLockWarning();
   const postLoginRedirect = getPostLoginRedirectTarget(location.search, '');
   const showReturnCheckoutHint = postLoginRedirect.startsWith('/checkout');
   const showReturnTrackOrderHint = postLoginRedirect.startsWith('/track-order');
-  const syncCapsLockState = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (typeof event.getModifierState === 'function') {
-      setCapsLockOn(event.getModifierState('CapsLock'));
-    }
-  };
   const registerUrl = postLoginRedirect
     ? `/register?redirect=${encodeURIComponent(postLoginRedirect)}`
     : '/register';
@@ -352,7 +348,7 @@ export const LoginMainPanels: React.FC<LoginPanelsProps> = ({
                         title={passwordLoginPasswordInputLabel}
                         onKeyDown={syncCapsLockState}
                         onKeyUp={syncCapsLockState}
-                        onBlur={() => setCapsLockOn(false)}
+                        onBlur={clearCapsLockState}
                         iconRender={(visible) => (
                           <button
                             type="button"

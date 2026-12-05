@@ -10,7 +10,15 @@ import java.util.List;
 public interface SeckillModule {
     List<SeckillCampaignResponse> findPublicCampaigns();
 
+    default List<SeckillCampaignResponse> findPublicCampaigns(Long userId) {
+        return findPublicCampaigns();
+    }
+
     SeckillCampaignResponse findPublicCampaign(Long campaignId);
+
+    default SeckillCampaignResponse findPublicCampaign(Long campaignId, Long userId) {
+        return findPublicCampaign(campaignId);
+    }
 
     Order purchase(Long userId, Long campaignId, SeckillPurchaseRequest request, String idempotencyKey);
 }

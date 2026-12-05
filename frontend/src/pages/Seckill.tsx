@@ -610,8 +610,22 @@ const Seckill: React.FC = () => {
     return t('pages.seckill.windowClosed');
   }, [formatCountdownDays, now, resolveCampaignState, t]);
 
+  const getEffectiveUserQuotaLimit = (item: SeckillItem): number => {
+    if (!token || item.remainingUserQuota === undefined || item.remainingUserQuota === null) {
+      return item.limitPerUser;
+    }
+    return Math.max(0, Math.min(item.limitPerUser, Number(item.remainingUserQuota)));
+  };
+
+  const isUserQuotaExhausted = (item: SeckillItem): boolean => Boolean(
+    token && (
+      (item.remainingUserQuota !== undefined && item.remainingUserQuota !== null && Number(item.remainingUserQuota) <= 0)
+      || item.canPurchase === false
+    ),
+  );
+
   const maxPurchaseQuantity = selected
-    ? Math.max(1, Math.min(selected.item.limitPerUser, selected.item.remaining))
+    ? Math.max(1, Math.min(getEffectiveUserQuotaLimit(selected.item), selected.item.remaining))
     : 1;
 
   const reloadCampaigns = useCallback(() => {
@@ -636,7 +650,10 @@ const Seckill: React.FC = () => {
             ? { campaign: refreshedCampaign, item: refreshedItem }
             : current
         ));
-        const refreshedMax = Math.max(1, Math.min(refreshedItem.limitPerUser, Math.max(1, refreshedItem.remaining)));
+        const refreshedUserLimit = token && refreshedItem.remainingUserQuota !== undefined && refreshedItem.remainingUserQuota !== null
+          ? Math.max(0, Math.min(refreshedItem.limitPerUser, Number(refreshedItem.remainingUserQuota)))
+          : refreshedItem.limitPerUser;
+        const refreshedMax = Math.max(1, Math.min(refreshedUserLimit, Math.max(1, refreshedItem.remaining)));
         setForm((current) => ({
           ...current,
           quantity: Math.min(refreshedMax, Math.max(1, current.quantity)),
@@ -661,7 +678,7 @@ const Seckill: React.FC = () => {
       navigate(buildLoginUrlFromWindow());
       return;
     }
-    if (resolveCampaignState(campaign) !== 'ONGOING' || item.remaining <= 0) return;
+    if (resolveCampaignState(campaign) !== 'ONGOING' || item.remaining <= 0 || isUserQuotaExhausted(item)) return;
     purchaseIdempotencyKeysRef.current.clear();
     setPurchaseError('');
     setSelected({ campaign, item });
@@ -675,7 +692,7 @@ const Seckill: React.FC = () => {
     if (!hasAddressInput && defaultAddress) {
       setSelectedAddressId(String(defaultAddress.id));
     }
-    const nextQuantity = Math.max(1, Math.min(Math.max(1, form.quantity), item.limitPerUser, item.remaining));
+    const nextQuantity = Math.max(1, Math.min(Math.max(1, form.quantity), getEffectiveUserQuotaLimit(item), item.remaining));
     setQuantityDraft(String(nextQuantity));
     setForm((current) => ({
       ...current,
@@ -877,7 +894,7 @@ const Seckill: React.FC = () => {
       return;
     }
     const committedQuantity = commitQuantityDraft(quantityDraft);
-    const quantity = Math.min(committedQuantity, selected.item.limitPerUser, selected.item.remaining);
+    const quantity = Math.min(committedQuantity, getEffectiveUserQuotaLimit(selected.item), selected.item.remaining);
     if (quantity < 1) {
       const message = t('pages.seckill.soldOut');
       setPurchaseError(message);
@@ -1166,6 +1183,7 @@ const Seckill: React.FC = () => {
               <div className="seckill-campaign__items">
                 {campaign.items.map((item) => {
                   const soldOut = item.remaining <= 0;
+                  const quotaExhausted = !soldOut && isUserQuotaExhausted(item);
                   const progress = item.quota > 0 ? Math.min(100, Math.round((item.sold / item.quota) * 100)) : 100;
                   const discountPercent = item.originalPrice && item.originalPrice > item.seckillPrice
                     ? Math.round(((item.originalPrice - item.seckillPrice) / item.originalPrice) * 100)
@@ -1181,11 +1199,13 @@ const Seckill: React.FC = () => {
                   const itemProductName = item.productName || t('pages.seckill.product');
                   const itemActionLabel = soldOut
                     ? t('pages.seckill.soldOut')
-                    : state === 'UPCOMING'
-                      ? t('pages.seckill.notStarted')
-                      : state === 'ENDED'
-                        ? t('pages.seckill.ended')
-                        : t('pages.seckill.buyNow');
+                    : quotaExhausted
+                      ? t('pages.seckill.quotaReached')
+                      : state === 'UPCOMING'
+                        ? t('pages.seckill.notStarted')
+                        : state === 'ENDED'
+                          ? t('pages.seckill.ended')
+                          : t('pages.seckill.buyNow');
                   const itemActionAriaLabel = `${itemActionLabel}: ${itemProductName}`;
                   return (
                     <article className={`seckill-item${soldOut ? ' seckill-item--soldOut' : ''}`} key={item.id}>
@@ -1224,6 +1244,13 @@ const Seckill: React.FC = () => {
                         <div className="seckill-item__meta">
                           <span>{t('pages.seckill.remaining', { count: item.remaining })}</span>
                           <span>{t('pages.seckill.limit', { count: item.limitPerUser })}</span>
+                          {token && item.remainingUserQuota !== undefined && item.remainingUserQuota !== null ? (
+                            <span data-seckill-user-quota={item.remainingUserQuota}>
+                              {item.remainingUserQuota > 0
+                                ? t('pages.seckill.userQuotaLeft', { count: item.remainingUserQuota })
+                                : t('pages.seckill.quotaReached')}
+                            </span>
+                          ) : null}
                         </div>
                         <ShopButton
                           type="primary"
@@ -1231,7 +1258,7 @@ const Seckill: React.FC = () => {
                           icon={<ShopIcon path={SI.thunder} />}
                           aria-label={itemActionAriaLabel}
                           title={itemActionAriaLabel}
-                          disabled={soldOut || state !== 'ONGOING'}
+                          disabled={soldOut || quotaExhausted || state !== 'ONGOING'}
                           onClick={() => openPurchase(campaign, item)}
                         >
                           {itemActionLabel}
@@ -1281,7 +1308,7 @@ const Seckill: React.FC = () => {
           <>
             <div className="seckill-purchase__summary">
               <strong>{formatMoney(selected.item.seckillPrice)}</strong>
-              <span>{t('pages.seckill.remaining', { count: selected.item.remaining })} · {t('pages.seckill.limit', { count: selected.item.limitPerUser })}</span>
+              <span>{t('pages.seckill.remaining', { count: selected.item.remaining })} · {t('pages.seckill.limit', { count: getEffectiveUserQuotaLimit(selected.item) })}</span>
             </div>
             {purchaseError ? (
               <ShopAlert

@@ -26,8 +26,10 @@ jest.mock('../api', () => ({
   productApi: { getById: jest.fn() },
   wishlistApi: {
     getByUser: jest.fn(),
+    getSummary: jest.fn(),
     moveToCart: jest.fn(),
     remove: jest.fn(),
+    clear: jest.fn(),
   },
 }));
 
@@ -165,6 +167,8 @@ describe('Wishlist async lifecycle', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (hasStoredValue as jest.Mock).mockReturnValue(true);
+    (wishlistApi.getSummary as jest.Mock).mockResolvedValue({ data: null });
+    (wishlistApi.clear as jest.Mock).mockResolvedValue({ data: { deleted: 0 } });
   });
 
   it('guards wishlist fetches against stale responses and unmount updates', () => {
@@ -259,6 +263,8 @@ describe('Wishlist add-all guard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (hasStoredValue as jest.Mock).mockReturnValue(true);
+    (wishlistApi.getSummary as jest.Mock).mockResolvedValue({ data: null });
+    (wishlistApi.clear as jest.Mock).mockResolvedValue({ data: { deleted: 0 } });
   });
 
   it('guards Add all to cart with a synchronous pending ref and shared loading state', () => {
@@ -356,6 +362,8 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
   beforeEach(() => {
     jest.clearAllMocks();
     (hasStoredValue as jest.Mock).mockReturnValue(true);
+    (wishlistApi.getSummary as jest.Mock).mockResolvedValue({ data: null });
+    (wishlistApi.clear as jest.Mock).mockResolvedValue({ data: { deleted: 0 } });
   });
 
   it('does not drop UI deletion or Navbar wishlist sync when remove and add-to-cart run concurrently', async () => {
@@ -613,6 +621,52 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
     expect(announceAccessibleMessage).toHaveBeenCalledWith(
       'pages.wishlist.addedAllWithSkipped:{"added":1,"skipped":1}',
       'info',
+    );
+  });
+
+  it('wires wishlistApi.getSummary metrics and confirms 1-click Clear all via wishlistApi.clear', async () => {
+    const items = [
+      {
+        id: 51,
+        productId: 501,
+        productName: 'Orthopedic Bed',
+        productPrice: 120,
+        effectivePrice: 95,
+        discount: 21,
+        inStock: true,
+        stock: 6,
+        productStatus: 'ACTIVE',
+        requiresSelection: false,
+      },
+    ];
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: items });
+    (wishlistApi.getSummary as jest.Mock).mockResolvedValue({
+      data: {
+        totalCount: 1,
+        inStockCount: 1,
+        outOfStockCount: 0,
+        onSaleCount: 1,
+        totalSavings: 35,
+      },
+    });
+    (wishlistApi.clear as jest.Mock).mockResolvedValue({ data: { deleted: 1 } });
+
+    renderWishlist();
+    await screen.findByText('Orthopedic Bed');
+
+    expect(wishlistApi.getSummary).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('wishlist-total-savings')).toHaveTextContent('$35.00');
+
+    const clearAllBtn = screen.getByTestId('wishlist-clear-all-btn');
+    fireEvent.click(clearAllBtn);
+    const confirmBtn = await screen.findByRole('button', { name: 'common.confirm' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => expect(wishlistApi.clear).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Orthopedic Bed')).not.toBeInTheDocument());
+    expect(announceAccessibleMessage).toHaveBeenCalledWith(
+      'pages.wishlist.clearedAll:{"count":1}',
+      'success',
     );
   });
 });
