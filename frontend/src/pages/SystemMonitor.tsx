@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudServerOutlined, DatabaseOutlined, HddOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
+import { CloudServerOutlined, DatabaseOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminSystemStatus } from '../types';
@@ -617,7 +617,7 @@ const SystemMonitor: React.FC = () => {
 
             <ShopCard title={t('pages.systemMonitor.opsTips')} className="system-monitor__card">
               <ShopSpace direction="vertical">
-                <Text><HddOutlined /> {t('pages.systemMonitor.diskTip')}</Text>
+                <Text><ShopIcon path={SI.settings} /> {t('pages.systemMonitor.diskTip')}</Text>
                 <Text><CloudServerOutlined /> {t('pages.systemMonitor.nacosTip')}</Text>
                 <Text><DatabaseOutlined /> {t('pages.systemMonitor.databaseTip')}</Text>
                 <ShopSpace wrap className="system-monitor__quickNav" data-system-monitor-quick-nav="true">

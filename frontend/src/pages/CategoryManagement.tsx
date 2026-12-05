@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { BranchesOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -687,12 +687,12 @@ const CategoryManagement: React.FC = () => {
         </div>
         <div className="category-management-page__healthGrid">
           <div className="category-management-page__healthItem is-ok" role="group" aria-label={categoryHealthLabels.roots} title={categoryHealthLabels.roots}>
-            <BranchesOutlined />
+            <ShopIcon path={SI.swap} />
             <strong>{categoryHealth.rootCategories}</strong>
             <span>{t('pages.categoryAdmin.rootCount')}</span>
           </div>
           <div className="category-management-page__healthItem is-ok" role="group" aria-label={categoryHealthLabels.leaves} title={categoryHealthLabels.leaves}>
-            <BranchesOutlined />
+            <ShopIcon path={SI.swap} />
             <strong>{categoryHealth.leafCategories}</strong>
             <span>{t('pages.categoryAdmin.leafCount')}</span>
           </div>

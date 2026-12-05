@@ -6,7 +6,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
 import type { TablePaginationConfig } from 'antd/es/table';
-import { CameraOutlined, CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, HeartOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
+import { CameraOutlined, CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminPetGalleryPhoto } from '../types';
@@ -351,7 +352,7 @@ const PetGalleryManagement: React.FC = () => {
       key: 'likeCount',
       width: 90,
       onCell: () => galleryTableCell(t('pages.petGalleryAdmin.likes')),
-      render: (value?: number) => <span><HeartOutlined /> {Number(value || 0)}</span>,
+      render: (value?: number) => <span><ShopIcon path={SI.heart} /> {Number(value || 0)}</span>,
     },
     {
       title: t('pages.petGalleryAdmin.ipAddress'),

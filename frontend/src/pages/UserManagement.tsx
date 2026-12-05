@@ -6,7 +6,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
-import { DeleteOutlined, StopOutlined, CheckCircleOutlined, SafetyCertificateOutlined, TeamOutlined, MailOutlined, PhoneOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
+import { DeleteOutlined, StopOutlined, CheckCircleOutlined, SafetyCertificateOutlined, TeamOutlined, MailOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
 import type {
@@ -1030,7 +1031,7 @@ const UserManagement: React.FC = () => {
             <span>{t('pages.adminUsers.missingEmail')}</span>
           </div>
           <div className={`user-management-page__healthItem ${userHealth.missingPhone ? 'is-risk' : ''}`} role="group" aria-label={userHealthLabels.missingPhone} title={userHealthLabels.missingPhone}>
-            <PhoneOutlined />
+            <ShopIcon path={SI.phone} />
             <strong>{userHealth.missingPhone}</strong>
             <span>{t('pages.adminUsers.missingPhone')}</span>
           </div>

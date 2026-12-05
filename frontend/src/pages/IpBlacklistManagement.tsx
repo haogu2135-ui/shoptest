@@ -7,7 +7,8 @@ import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import type { ColumnsType } from 'antd/es/table';
-import { PlusOutlined, ReloadOutlined, SearchOutlined, StopOutlined, UnlockOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { IpBlacklistEntry, IpBlacklistStatus } from '../types';
@@ -524,7 +525,7 @@ const IpBlacklistManagement: React.FC = () => {
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${releaseActionLabel}`, title: `${t('common.cancel')}: ${releaseActionLabel}` }}
               onConfirm={() => releaseEntry(record)}
             >
-              <ShopButton size="small" icon={<UnlockOutlined />} disabled={blacklistActionDisabled} aria-label={releaseActionLabel} title={releaseActionLabel} loading={acting === record.id}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.lock} />} disabled={blacklistActionDisabled} aria-label={releaseActionLabel} title={releaseActionLabel} loading={acting === record.id}>
                 {t('pages.ipBlacklistAdmin.release')}
               </ShopButton>
             </ShopPopconfirm>
@@ -684,7 +685,7 @@ const IpBlacklistManagement: React.FC = () => {
                 onConfirm={releaseSelectedEntries}
               >
                 <ShopButton
-                  icon={<UnlockOutlined />}
+                  icon={<ShopIcon path={SI.lock} />}
                   loading={batchActing}
                   disabled={blacklistActionDisabled || !selectedReleasableIds.length}
                   aria-label={batchReleaseActionLabel}

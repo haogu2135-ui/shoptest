@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Table } from 'antd';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import type { ColumnsType } from 'antd/es/table';
-import { ClearOutlined, DashboardOutlined, ReloadOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
+import { DashboardOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { AdminTrafficControlStatus } from '../types';
@@ -226,7 +227,7 @@ const TrafficControl: React.FC = () => {
             >
               <ShopButton
                 size="small"
-                icon={<UndoOutlined />}
+                icon={<ShopIcon path={SI.rollback} />}
                 aria-label={resetActionLabel}
                 title={resetActionLabel}
                 loading={acting === row.name}
@@ -272,7 +273,7 @@ const TrafficControl: React.FC = () => {
               onConfirm={clearRateLimit}
               disabled={actionDisabled}
             >
-              <ShopButton icon={<ClearOutlined />} loading={acting === 'rate-limit'} disabled={actionDisabled} aria-label={clearRateLimitActionLabel} title={clearRateLimitActionLabel}>
+              <ShopButton icon={<ShopIcon path={SI.close} />} loading={acting === 'rate-limit'} disabled={actionDisabled} aria-label={clearRateLimitActionLabel} title={clearRateLimitActionLabel}>
                 {t('pages.trafficControl.clearRateLimit')}
               </ShopButton>
             </ShopPopconfirm>
@@ -288,7 +289,7 @@ const TrafficControl: React.FC = () => {
               onConfirm={() => resetCircuit()}
               disabled={actionDisabled}
             >
-              <ShopButton type="primary" icon={<UndoOutlined />} loading={acting === 'all'} disabled={actionDisabled} aria-label={resetAllCircuitsActionLabel} title={resetAllCircuitsActionLabel}>
+              <ShopButton type="primary" icon={<ShopIcon path={SI.rollback} />} loading={acting === 'all'} disabled={actionDisabled} aria-label={resetAllCircuitsActionLabel} title={resetAllCircuitsActionLabel}>
                 {t('pages.trafficControl.resetAllCircuits')}
               </ShopButton>
             </ShopPopconfirm>

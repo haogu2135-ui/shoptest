@@ -6,13 +6,12 @@ import {
   CheckCircleOutlined,
   DatabaseOutlined,
   DownloadOutlined,
-  HistoryOutlined,
   ReloadOutlined,
   SearchOutlined,
-  SlidersOutlined,
   StopOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type {
@@ -1144,7 +1143,7 @@ const InventoryManagement: React.FC = () => {
               {canAdjustStock ? (
                 <ShopButton
                   type="primary"
-                  icon={<SlidersOutlined />}
+                  icon={<ShopIcon path={SI.settings} />}
                   disabled={batchActionsDisabled || rawSelectedCount === 0}
                   onClick={openBatchModal}
                   data-inventory-batch-trigger="true"
@@ -1182,7 +1181,7 @@ const InventoryManagement: React.FC = () => {
                   <ShopButton
                     size="small"
                     type="primary"
-                    icon={<SlidersOutlined />}
+                    icon={<ShopIcon path={SI.settings} />}
                     disabled={batchActionsDisabled}
                     onClick={openBatchModal}
                   >
@@ -1282,7 +1281,7 @@ const InventoryManagement: React.FC = () => {
                       ) : null}
                       <ShopButton
                         size="small"
-                        icon={<HistoryOutlined />}
+                        icon={<ShopIcon path={SI.history} />}
                         aria-label={ledgerLabel}
                         title={ledgerLabel}
                         onClick={() => openLedgerModal(product)}
