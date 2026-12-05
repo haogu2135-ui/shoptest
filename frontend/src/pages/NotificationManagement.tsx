@@ -437,7 +437,7 @@ const NotificationManagement: React.FC = () => {
             form={form}
             layout="vertical"
             disabled={permissionGateActive}
-            initialValues={{ type: 'PROMOTION', contentFormat: 'HTML' }}
+            initialValues={{ type: 'PROMOTION', contentFormat: 'HTML', title: '', message: '' }}
           >
             <Form.Item label={t('pages.notificationAdmin.deliveryMode')}>
               <ShopSegmented

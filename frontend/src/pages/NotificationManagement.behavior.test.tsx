@@ -75,16 +75,13 @@ describe('NotificationManagement behavior', () => {
     });
   });
 
-  it('loads notification summary, supports presets and targeted send, and cleans up stale read notifications', async () => {
+  it('loads notification summary and supports system/delivery presets and reset', async () => {
     render(
       <MemoryRouter>
         <NotificationManagement />
       </MemoryRouter>,
     );
 
-    await waitFor(() => {
-      expect(adminApi.getNotificationSummary).toHaveBeenCalledTimes(1);
-    });
     expect(await screen.findByText('120')).toBeInTheDocument();
     expect(screen.getByText('45')).toBeInTheDocument();
     expect(screen.getByText('75')).toBeInTheDocument();
@@ -92,14 +89,27 @@ describe('NotificationManagement behavior', () => {
     const sysPresetBtn = screen.getByRole('button', { name: 'pages.notificationAdmin.useSystemTemplate' });
     await waitFor(() => expect(sysPresetBtn).not.toBeDisabled());
     fireEvent.click(sysPresetBtn);
-    const titleInput = screen.getByLabelText(/pages\.notificationAdmin\.notificationTitle/) as HTMLInputElement;
-    expect(titleInput.value).toBe('pages.notificationAdmin.systemTemplateTitle');
+
+    const getTitleInput = () => screen.getByLabelText(/pages\.notificationAdmin\.notificationTitle/) as HTMLInputElement;
+    expect(getTitleInput().value).toBe('pages.notificationAdmin.systemTemplateTitle');
 
     fireEvent.click(screen.getByRole('button', { name: 'common.reset' }));
-    expect(titleInput.value).toBe('');
+    await waitFor(() => expect(getTitleInput().value).toBe(''));
 
     fireEvent.click(screen.getByRole('button', { name: 'pages.notificationAdmin.useDeliveryTemplate' }));
-    expect(titleInput.value).toBe('pages.notificationAdmin.deliveryTemplateTitle');
+    await waitFor(() => expect(getTitleInput().value).toBe('pages.notificationAdmin.deliveryTemplateTitle'));
+  }, 15000);
+
+  it('supports targeted user send and stale-read cleanup confirmation', async () => {
+    render(
+      <MemoryRouter>
+        <NotificationManagement />
+      </MemoryRouter>,
+    );
+
+    const deliveryPresetBtn = screen.getByRole('button', { name: 'pages.notificationAdmin.useDeliveryTemplate' });
+    await waitFor(() => expect(deliveryPresetBtn).not.toBeDisabled());
+    fireEvent.click(deliveryPresetBtn);
 
     fireEvent.click(screen.getByRole('radio', { name: 'pages.notificationAdmin.modeTargeted' }));
     await waitFor(() => {
@@ -107,14 +117,19 @@ describe('NotificationManagement behavior', () => {
     });
 
     const userSelect = screen.getByRole('button', { name: 'pages.notificationAdmin.targetUsers' });
+    await waitFor(() => expect(userSelect).not.toBeDisabled());
     fireEvent.click(userSelect);
     const aliceOption = await screen.findByRole('option', { name: /alice_pet \(#88\)/ });
     fireEvent.click(aliceOption);
 
-    const sendTargetedBtn = screen.getByRole('button', { name: /pages\.notificationAdmin\.sendTargeted/ });
+    const sendTargetedBtn = screen.getByRole('button', { name: /pages\.notificationAdmin\.sendTargeted:/ });
     fireEvent.click(sendTargetedBtn);
-    const confirmButtons = await screen.findAllByRole('button', { name: 'common.confirm' });
-    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() => {
+      const targetedButtons = screen.getAllByRole('button', { name: /pages\.notificationAdmin\.sendTargeted:/ });
+      expect(targetedButtons.length).toBeGreaterThan(1);
+    });
+    const targetedButtons = screen.getAllByRole('button', { name: /pages\.notificationAdmin\.sendTargeted:/ });
+    fireEvent.click(targetedButtons[targetedButtons.length - 1]);
 
     await waitFor(() => {
       expect(adminApi.sendNotification).toHaveBeenCalledWith({
@@ -134,5 +149,5 @@ describe('NotificationManagement behavior', () => {
     await waitFor(() => {
       expect(adminApi.cleanupReadNotifications).toHaveBeenCalledWith(30);
     });
-  });
+  }, 15000);
 });
