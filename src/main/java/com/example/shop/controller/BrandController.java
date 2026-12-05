@@ -49,11 +49,35 @@ public class BrandController {
         if (brands.isEmpty()) {
             return ResponseEntity.ok(List.of());
         }
+        Map<String, Long> productCounts = brandService.findPublicProductCountsByBrand();
         List<BrandPublicResponse> responses = new ArrayList<>(brands.size());
         for (Brand brand : brands) {
-            responses.add(BrandPublicResponse.from(brand));
+            long count = resolveBrandProductCount(brand, productCounts);
+            responses.add(BrandPublicResponse.from(brand, count));
         }
         return ResponseEntity.ok(responses);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getById(@PathVariable Long id) {
+        Optional<Brand> brandOpt = brandService.findById(id);
+        if (brandOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Brand not found"));
+        }
+        Brand brand = brandOpt.get();
+        if (brand.getStatus() != null && !"ACTIVE".equalsIgnoreCase(brand.getStatus())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Brand not found"));
+        }
+        Map<String, Long> productCounts = brandService.findPublicProductCountsByBrand();
+        return ResponseEntity.ok(BrandPublicResponse.from(brand, resolveBrandProductCount(brand, productCounts)));
+    }
+
+    private long resolveBrandProductCount(Brand brand, Map<String, Long> productCounts) {
+        if (brand == null || brand.getName() == null || productCounts == null || productCounts.isEmpty()) {
+            return 0L;
+        }
+        String key = brand.getName().trim().toLowerCase(java.util.Locale.ROOT);
+        return Math.max(0L, productCounts.getOrDefault(key, 0L));
     }
 
     @PostMapping

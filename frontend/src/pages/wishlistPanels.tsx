@@ -5,7 +5,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopSelect from '../components/ShopSelect';
 import ShopSkeleton from '../components/ShopSkeleton';
-import type { ProductPublic, ProductVariant, WishlistItem } from '../types';
+import type { ProductPublic, ProductVariant, WishlistItem, WishlistSummaryResponse } from '../types';
 import { buildLoginUrl } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getOptionValueStockState, type ProductOptionGroup } from '../utils/productOptions';
@@ -61,16 +61,19 @@ export type WishlistPanelsProps = {
   loadError: string | null;
   directAddItems: WishlistItem[];
   wishlistStats: WishlistStats;
+  wishlistSummary?: WishlistSummaryResponse | null;
   featuredWishlistItem?: WishlistItem;
   recoveryText: string;
   recoveryAction: WishlistAction;
   wishlistNextAction: WishlistAction;
   addAllToCartActionLabel: string;
   clearUnavailableActionLabel: string;
+  clearAllActionLabel: string;
   recoveryActionLabel: string;
   wishlistNextActionLabel: string;
   wishlistBrowseActionLabel: string;
   addingAllToCart: boolean;
+  clearingAll: boolean;
   actionsDisabledByStaleData: boolean;
   removingProductIds: number[];
   wishlistProductName: (item: WishlistItem) => string;
@@ -79,6 +82,7 @@ export type WishlistPanelsProps = {
   handleAddToCart: (productId: number) => void;
   handleRemove: (productId: number) => void;
   clearUnavailableItems: () => void;
+  handleClearWishlist: () => void;
   variantPickerItem: WishlistItem | null;
   variantPickerProduct: ProductPublic | null;
   variantPickerLoading: boolean;
@@ -342,12 +346,15 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   loadError,
   directAddItems,
   wishlistStats,
+  wishlistSummary = null,
   featuredWishlistItem,
   wishlistNextAction,
   addAllToCartActionLabel,
   clearUnavailableActionLabel,
+  clearAllActionLabel,
   wishlistNextActionLabel,
   addingAllToCart,
+  clearingAll,
   actionsDisabledByStaleData,
   removingProductIds,
   wishlistProductName,
@@ -356,6 +363,7 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   handleAddToCart,
   handleRemove,
   clearUnavailableItems,
+  handleClearWishlist,
   variantPickerItem,
   variantPickerProduct,
   variantPickerLoading,
@@ -372,6 +380,12 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   handleSelectVariantDirect,
   handleConfirmVariantPicker,
 }) => {
+  const displaySavings = wishlistSummary && Number.isFinite(Number(wishlistSummary.totalSavings)) && Number(wishlistSummary.totalSavings) > 0
+    ? Number(wishlistSummary.totalSavings)
+    : wishlistStats.totalSavings;
+  const onSaleDisplayCount = wishlistSummary && Number.isFinite(Number(wishlistSummary.onSaleCount))
+    ? Number(wishlistSummary.onSaleCount)
+    : wishlistStats.onSaleCount;
   const filterPills: Array<{
     key: WishlistStatusFilter;
     label: string;
@@ -404,9 +418,9 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
     },
     {
       key: 'onSale',
-      label: t('pages.wishlist.filterOnSale', { count: wishlistStats.onSaleCount }),
+      label: t('pages.wishlist.filterOnSale', { count: onSaleDisplayCount }),
       tone: 'orange',
-      visible: wishlistStats.onSaleCount > 0 || statusFilter === 'onSale',
+      visible: onSaleDisplayCount > 0 || statusFilter === 'onSale',
     },
     {
       key: 'unavailable',
@@ -459,7 +473,12 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
           <ShopIcon path={SI.heartFill} className="wishlist-page__headerIcon" aria-hidden="true" />
           <h1 className="wishlist-page__title">{t('pages.wishlist.title', { count: items.length })}</h1>
         </div>
-        <div className="wishlist-page__insightStats" role="group" aria-label={t('pages.wishlist.insightTitle')}>
+        <div
+          className="wishlist-page__insightStats"
+          role="group"
+          aria-label={t('pages.wishlist.insightTitle')}
+          data-wishlist-server-summary={wishlistSummary ? 'true' : 'false'}
+        >
           {filterPills.filter((pill) => pill.visible).map((pill) => {
             const active = statusFilter === pill.key;
             return (
@@ -475,8 +494,8 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
             );
           })}
           <ShopTag color="green"><span className="commerce-atomic">{t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}</span></ShopTag>
-          {wishlistStats.totalSavings > 0 ? (
-            <ShopTag color="volcano"><span className="commerce-atomic">{t('pages.wishlist.totalSavings', { amount: formatMoney(wishlistStats.totalSavings) })}</span></ShopTag>
+          {displaySavings > 0 ? (
+            <ShopTag color="volcano" data-testid="wishlist-total-savings"><span className="commerce-atomic">{t('pages.wishlist.totalSavings', { amount: formatMoney(displaySavings) })}</span></ShopTag>
           ) : null}
         </div>
       </div>
@@ -524,6 +543,27 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
             </ShopButton>
           </ShopPopconfirm>
         ) : null}
+        <ShopPopconfirm
+          rootClassName="shop-mobile-popup-layer wishlist-clear-all-popconfirm"
+          title={t('pages.wishlist.clearAllConfirm', { count: items.length })}
+          onConfirm={handleClearWishlist}
+          okText={t('common.confirm')}
+          cancelText={t('common.cancel')}
+          okButtonProps={{ danger: true, disabled: actionsDisabledByStaleData || clearingAll, 'aria-label': clearAllActionLabel, title: clearAllActionLabel }}
+          cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${clearAllActionLabel}`, title: `${t('common.cancel')}: ${clearAllActionLabel}` }}
+        >
+          <ShopButton
+            danger
+            icon={<ShopIcon path={SI.delete} />}
+            loading={clearingAll}
+            data-testid="wishlist-clear-all-btn"
+            aria-label={clearAllActionLabel}
+            title={clearAllActionLabel}
+            disabled={actionsDisabledByStaleData || items.length === 0 || clearingAll}
+          >
+            {t('pages.wishlist.clearAll')}
+          </ShopButton>
+        </ShopPopconfirm>
       </div>
     </div>
     {filteredItems.length === 0 ? (

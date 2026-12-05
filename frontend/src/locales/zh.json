@@ -1256,7 +1256,10 @@
       "filterOnSale": "折扣降价 ({count})",
       "totalSavings": "已省 {amount}",
       "discountBadge": "-{percent}%",
-      "addedAllWithSkipped": "已将 {added} 件心愿商品加入购物车（{skipped} 件跳过）"
+      "addedAllWithSkipped": "已将 {added} 件心愿商品加入购物车（{skipped} 件跳过）",
+      "clearAll": "清空收藏",
+      "clearAllConfirm": "确定清空全部 {count} 件收藏商品？",
+      "clearedAll": "已清空收藏（移除 {count} 件）"
     },
     "notifications": {
       "title": "通知",

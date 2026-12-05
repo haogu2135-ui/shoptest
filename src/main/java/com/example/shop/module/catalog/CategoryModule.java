@@ -1,5 +1,6 @@
 package com.example.shop.module.catalog;
 
+import com.example.shop.dto.CategoryTreeNodeResponse;
 import com.example.shop.entity.Category;
 
 import java.util.List;
@@ -20,4 +21,8 @@ public interface CategoryModule {
     Category save(Category category);
 
     void deleteById(Long id);
+
+    default List<CategoryTreeNodeResponse> findTree() {
+        return List.of();
+    }
 }

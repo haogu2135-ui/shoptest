@@ -978,7 +978,10 @@
       "filterOnSale": "En oferta ({count})",
       "totalSavings": "Ahorra {amount}",
       "discountBadge": "-{percent}%",
-      "addedAllWithSkipped": "Se añadieron {added} artículo(s) al carrito ({skipped} omitido(s))"
+      "addedAllWithSkipped": "Se añadieron {added} artículo(s) al carrito ({skipped} omitido(s))",
+      "clearAll": "Vaciar favoritos",
+      "clearAllConfirm": "¿Eliminar los {count} artículos de favoritos?",
+      "clearedAll": "Favoritos vaciados ({count} eliminados)"
     },
     "notifications": {
       "title": "Notificaciones",

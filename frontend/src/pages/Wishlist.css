@@ -1336,6 +1336,10 @@
   .wishlist-page__headerCtas {
     width: 100%;
   }
+
+  .wishlist-page__headerCtas .ant-btn {
+    min-height: 44px;
+  }
 }
 
 /* Round 8 U3: interactive status filter pills, sort control, and quick-add variant picker */

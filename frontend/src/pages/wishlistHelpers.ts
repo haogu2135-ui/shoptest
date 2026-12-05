@@ -238,6 +238,7 @@ export const buildWishlistActionLabels = (params: {
   t: WishlistTranslate;
   directAddCount: number;
   unavailableCount: number;
+  totalCount?: number;
   recoveryActionLabelText: string;
   recoveryText: string;
   nextActionLabel: string;
@@ -247,6 +248,7 @@ export const buildWishlistActionLabels = (params: {
     t,
     directAddCount,
     unavailableCount,
+    totalCount = 0,
     recoveryActionLabelText,
     recoveryText,
     nextActionLabel,
@@ -255,6 +257,7 @@ export const buildWishlistActionLabels = (params: {
   return {
     addAllToCartActionLabel: `${t('pages.wishlist.addAllToCart')}: ${directAddCount}`,
     clearUnavailableActionLabel: `${t('pages.cart.clearUnavailable')}: ${unavailableCount}`,
+    clearAllActionLabel: `${t('pages.wishlist.clearAll')}: ${totalCount}`,
     recoveryActionLabel: `${recoveryActionLabelText}: ${recoveryText}`,
     wishlistNextActionLabel: `${nextActionLabel}: ${nextActionTitle}`,
     wishlistBrowseActionLabel: t('pages.wishlist.browse'),

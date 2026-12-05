@@ -93,6 +93,15 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
             + " and p.categoryId is not null and p.categoryId > 0"
             + " group by p.categoryId")
     List<Object[]> countPublicProductsByCategoryIds(@Param("categoryIds") List<Long> categoryIds);
+
+    @Query("select lower(trim(p.brand)), count(p) from Product p"
+            + " where (p.status is null or upper(p.status) = 'ACTIVE')"
+            + " and p.brand is not null and trim(p.brand) <> ''"
+            + " and p.name is not null and p.name <> ''"
+            + " and p.price is not null and p.price > 0"
+            + " and p.categoryId is not null and p.categoryId > 0"
+            + " group by lower(trim(p.brand))")
+    List<Object[]> countPublicProductsGroupedByBrand();
     @Query("select count(p) from Product p where upper(coalesce(p.status, '')) = 'PENDING_REVIEW'")
     long countPendingReviewProducts();
     @Query("select count(p) from Product p where p.stock is not null and p.stock < 10")

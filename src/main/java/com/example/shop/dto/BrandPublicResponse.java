@@ -8,8 +8,13 @@ public class BrandPublicResponse {
     private String description;
     private String logoUrl;
     private String websiteUrl;
+    private Long productCount;
 
     public static BrandPublicResponse from(Brand brand) {
+        return from(brand, 0L);
+    }
+
+    public static BrandPublicResponse from(Brand brand, long productCount) {
         if (brand == null) {
             return null;
         }
@@ -19,6 +24,7 @@ public class BrandPublicResponse {
         response.setDescription(brand.getDescription());
         response.setLogoUrl(brand.getLogoUrl());
         response.setWebsiteUrl(brand.getWebsiteUrl());
+        response.setProductCount(Math.max(0L, productCount));
         return response;
     }
 
@@ -60,5 +66,13 @@ public class BrandPublicResponse {
 
     public void setWebsiteUrl(String websiteUrl) {
         this.websiteUrl = websiteUrl;
+    }
+
+    public Long getProductCount() {
+        return productCount;
+    }
+
+    public void setProductCount(Long productCount) {
+        this.productCount = productCount;
     }
 }

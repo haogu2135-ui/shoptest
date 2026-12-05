@@ -2,6 +2,7 @@ package com.example.shop.service.impl;
 
 import lombok.extern.slf4j.Slf4j;
 
+import com.example.shop.dto.CategoryTreeNodeResponse;
 import com.example.shop.entity.Category;
 import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.ProductRepository;
@@ -84,6 +85,69 @@ public class CategoryServiceImpl implements CategoryService {
     public List<Category> findTopLevel() {
         return withProductCounts(categoryRepository.findByParentIdIsNullOrderByNameAscIdAsc(
                 PUBLIC_CATEGORY_PAGE));
+    }
+
+    @Override
+    @Cacheable(cacheNames = "categoryReferenceData", key = "'tree'")
+    public List<CategoryTreeNodeResponse> findTree() {
+        List<Category> allCategories = categoryRepository.findAllByOrderByLevelAscParentIdAscNameAscIdAsc(PUBLIC_CATEGORY_PAGE);
+        if (allCategories == null || allCategories.isEmpty()) {
+            return List.of();
+        }
+        List<Long> categoryIds = new ArrayList<>(allCategories.size());
+        for (Category category : allCategories) {
+            if (category != null && category.getId() != null && category.getId() > 0) {
+                categoryIds.add(category.getId());
+            }
+        }
+        Map<Long, Long> directCounts = new LinkedHashMap<>();
+        if (!categoryIds.isEmpty()) {
+            List<Object[]> countRows = productRepository.countPublicProductsByCategoryIds(categoryIds);
+            if (countRows != null) {
+                for (Object[] row : countRows) {
+                    if (row != null && row.length >= 2 && row[0] instanceof Number && row[1] instanceof Number) {
+                        directCounts.merge(((Number) row[0]).longValue(), ((Number) row[1]).longValue(), Long::sum);
+                    }
+                }
+            }
+        }
+        Map<Long, CategoryTreeNodeResponse> nodesById = new LinkedHashMap<>(allCategories.size());
+        for (Category category : allCategories) {
+            if (category == null || category.getId() == null) {
+                continue;
+            }
+            nodesById.put(category.getId(), CategoryTreeNodeResponse.from(
+                    category, directCounts.getOrDefault(category.getId(), 0L)));
+        }
+        List<CategoryTreeNodeResponse> roots = new ArrayList<>();
+        for (CategoryTreeNodeResponse node : nodesById.values()) {
+            Long parentId = node.getParentId();
+            CategoryTreeNodeResponse parent = parentId == null ? null : nodesById.get(parentId);
+            if (parent != null && !parent.getId().equals(node.getId())) {
+                parent.getChildren().add(node);
+            } else {
+                roots.add(node);
+            }
+        }
+        Set<Long> visited = new LinkedHashSet<>();
+        for (CategoryTreeNodeResponse root : roots) {
+            rollUpTreeCounts(root, visited);
+        }
+        return roots;
+    }
+
+    private long rollUpTreeCounts(CategoryTreeNodeResponse node, Set<Long> visited) {
+        if (node == null || node.getId() == null || !visited.add(node.getId())) {
+            return 0L;
+        }
+        long total = node.getProductCount() == null ? 0L : Math.max(0L, node.getProductCount());
+        if (node.getChildren() != null) {
+            for (CategoryTreeNodeResponse child : node.getChildren()) {
+                total += rollUpTreeCounts(child, visited);
+            }
+        }
+        node.setProductCount(total);
+        return total;
     }
 
     @Override

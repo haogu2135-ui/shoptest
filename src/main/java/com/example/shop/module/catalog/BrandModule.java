@@ -3,6 +3,7 @@ package com.example.shop.module.catalog;
 import com.example.shop.entity.Brand;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Catalog brand boundary used by the public and administration facade. */
@@ -14,4 +15,8 @@ public interface BrandModule {
     Brand save(Brand brand);
 
     void deleteById(Long id);
+
+    default Map<String, Long> findPublicProductCountsByBrand() {
+        return Map.of();
+    }
 }

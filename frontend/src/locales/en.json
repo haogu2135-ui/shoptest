@@ -1348,7 +1348,10 @@
       "filterOnSale": "On sale ({count})",
       "totalSavings": "Save {amount}",
       "discountBadge": "-{percent}%",
-      "addedAllWithSkipped": "Added {added} item(s) to cart ({skipped} skipped)"
+      "addedAllWithSkipped": "Added {added} item(s) to cart ({skipped} skipped)",
+      "clearAll": "Clear all",
+      "clearAllConfirm": "Remove all {count} wishlist items?",
+      "clearedAll": "Wishlist cleared ({count} removed)"
     },
     "notifications": {
       "title": "Notifications",

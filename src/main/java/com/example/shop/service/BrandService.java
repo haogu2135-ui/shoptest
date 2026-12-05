@@ -5,7 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import com.example.shop.entity.Brand;
 import com.example.shop.module.catalog.BrandModule;
 import com.example.shop.repository.BrandRepository;
+import com.example.shop.repository.ProductRepository;
 import com.example.shop.util.ImageUrlValidator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
@@ -13,8 +15,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -27,7 +31,10 @@ public class BrandService implements BrandModule {
     private static final Pageable DEFAULT_BRAND_PAGE = PageRequest.of(0, DEFAULT_LEGACY_BRAND_LIST_LIMIT);
 
     private final BrandRepository brandRepository;
+    @Autowired(required = false)
+    private ProductRepository productRepository;
 
+    @Autowired
     public BrandService(BrandRepository brandRepository) {
         this.brandRepository = brandRepository;
     }
@@ -51,6 +58,28 @@ public class BrandService implements BrandModule {
 
     public Optional<Brand> findById(Long id) {
         return brandRepository.findById(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Long> findPublicProductCountsByBrand() {
+        if (productRepository == null) {
+            return Map.of();
+        }
+        List<Object[]> rows = productRepository.countPublicProductsGroupedByBrand();
+        if (rows == null || rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Long> counts = new LinkedHashMap<>(rows.size());
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] instanceof Number) {
+                String normalizedName = String.valueOf(row[0]).trim().toLowerCase(Locale.ROOT);
+                if (!normalizedName.isEmpty()) {
+                    counts.merge(normalizedName, ((Number) row[1]).longValue(), Long::sum);
+                }
+            }
+        }
+        return counts;
     }
 
     @Transactional(rollbackFor = Exception.class)

@@ -1,6 +1,7 @@
 package com.example.shop.controller;
 
 import com.example.shop.dto.CategoryPublicResponse;
+import com.example.shop.dto.CategoryTreeNodeResponse;
 import com.example.shop.entity.Category;
 import com.example.shop.module.catalog.CategoryModule;
 import com.example.shop.security.SecurityUtils;
@@ -46,6 +47,11 @@ public class CategoryController {
             return ResponseEntity.ok(publicCategories(categoryService.findByLevel(level)));
         }
         return ResponseEntity.ok(publicCategories(categoryService.findTopLevel()));
+    }
+
+    @GetMapping("/tree")
+    public ResponseEntity<List<CategoryTreeNodeResponse>> getTree() {
+        return ResponseEntity.ok(categoryService.findTree());
     }
 
     @GetMapping("/{id}")

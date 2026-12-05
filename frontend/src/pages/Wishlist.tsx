@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController, wishlistApi, cartApi, productApi } from '../api';
-import type { ProductPublic, ProductVariant, WishlistItem } from '../types';
+import type { ProductPublic, ProductVariant, WishlistItem, WishlistSummaryResponse } from '../types';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -62,6 +62,8 @@ const Wishlist: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [removingProductIds, setRemovingProductIds] = useState<number[]>([]);
   const [addingAllToCart, setAddingAllToCart] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
+  const [wishlistSummary, setWishlistSummary] = useState<WishlistSummaryResponse | null>(null);
   const [statusFilter, setStatusFilter] = useState<WishlistStatusFilter>('all');
   const [sortBy, setSortBy] = useState<WishlistSortOption>('saved');
   const [variantPickerItem, setVariantPickerItem] = useState<WishlistItem | null>(null);
@@ -82,6 +84,7 @@ const Wishlist: React.FC = () => {
   const addingAllToCartRef = useRef(false);
   const addingProductIdsRef = useRef(new Set<number>());
   const clearingUnavailableRef = useRef(false);
+  const clearingAllRef = useRef(false);
   const suppressSelfWishlistEventRef = useRef(false);
   const dispatchWishlistUpdated = useCallback(() => {
     suppressSelfWishlistEventRef.current = true;
@@ -173,9 +176,16 @@ const Wishlist: React.FC = () => {
     wishlistFetchAbortRef.current = abortController;
     const isCurrentRequest = () => mountedRef.current && wishlistFetchSeqRef.current === requestSeq;
     try {
-      const res = await wishlistApi.getByUser(0, { signal: abortController.signal });
+      const summaryPromise = typeof wishlistApi?.getSummary === 'function'
+        ? wishlistApi.getSummary({ signal: abortController.signal }).catch(() => null)
+        : Promise.resolve(null);
+      const [res, summaryRes] = await Promise.all([
+        wishlistApi.getByUser(0, { signal: abortController.signal }),
+        summaryPromise,
+      ]);
       if (!isCurrentRequest()) return;
       setItems(res.data);
+      setWishlistSummary(summaryRes?.data ?? null);
       setLoadError(null);
     } catch (error) {
       if (abortController.signal.aborted) return;
@@ -207,6 +217,7 @@ const Wishlist: React.FC = () => {
       wishlistBulkCartAbortRef.current = null;
       addingProductIdsRef.current.clear();
       clearingUnavailableRef.current = false;
+      clearingAllRef.current = false;
     };
   }, []);
 
@@ -224,6 +235,7 @@ const Wishlist: React.FC = () => {
         setAuthRequired(true);
         setLoading(false);
         setItems([]);
+        setWishlistSummary(null);
         setLoadError(null);
         return;
       }
@@ -234,6 +246,7 @@ const Wishlist: React.FC = () => {
       setAuthRequired(true);
       setLoading(false);
       setItems([]);
+      setWishlistSummary(null);
       setLoadError(null);
     } else {
       setAuthRequired(false);
@@ -569,6 +582,34 @@ const Wishlist: React.FC = () => {
     }
   };
 
+  const handleClearWishlist = async () => {
+    if (actionsDisabledByStaleData) {
+      announceAccessibleMessage(t('pages.wishlist.staleActionBlocked'), 'warning');
+      return;
+    }
+    if (items.length === 0 || clearingAllRef.current || typeof wishlistApi?.clear !== 'function') return;
+    clearingAllRef.current = true;
+    setClearingAll(true);
+    wishlistFetchSeqRef.current += 1;
+    const mutationSeq = wishlistFetchSeqRef.current;
+    wishlistFetchAbortRef.current?.abort();
+    try {
+      const res = await wishlistApi.clear();
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
+      const deletedCount = Number(res?.data?.deleted ?? items.length);
+      setItems([]);
+      setWishlistSummary(null);
+      dispatchWishlistUpdated();
+      announceAccessibleMessage(t('pages.wishlist.clearedAll', { count: deletedCount }), 'success');
+    } catch (error: unknown) {
+      if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq) return;
+      announceAccessibleMessage(getApiErrorMessage(error, t('messages.operationFailed'), language), 'error');
+    } finally {
+      clearingAllRef.current = false;
+      if (mountedRef.current) setClearingAll(false);
+    }
+  };
+
   const recoveryDescriptor = resolveWishlistRecoveryActionDescriptor({
     t,
     directAddCount: directAddItems.length,
@@ -632,6 +673,7 @@ const Wishlist: React.FC = () => {
   const {
     addAllToCartActionLabel,
     clearUnavailableActionLabel,
+    clearAllActionLabel,
     recoveryActionLabel,
     wishlistNextActionLabel,
     wishlistBrowseActionLabel,
@@ -639,6 +681,7 @@ const Wishlist: React.FC = () => {
     t,
     directAddCount: directAddItems.length,
     unavailableCount: wishlistStats.unavailableCount,
+    totalCount: items.length,
     recoveryActionLabelText: recoveryAction.label,
     recoveryText,
     nextActionLabel: wishlistNextAction.label,
@@ -699,16 +742,19 @@ const Wishlist: React.FC = () => {
     loadError,
     directAddItems,
     wishlistStats,
+    wishlistSummary,
     featuredWishlistItem,
     recoveryText,
     recoveryAction,
     wishlistNextAction,
     addAllToCartActionLabel,
     clearUnavailableActionLabel,
+    clearAllActionLabel,
     recoveryActionLabel,
     wishlistNextActionLabel,
     wishlistBrowseActionLabel,
     addingAllToCart,
+    clearingAll,
     actionsDisabledByStaleData,
     removingProductIds,
     wishlistProductName,
@@ -717,6 +763,7 @@ const Wishlist: React.FC = () => {
     handleAddToCart,
     handleRemove,
     clearUnavailableItems,
+    handleClearWishlist,
     variantPickerItem,
     variantPickerProduct,
     variantPickerLoading,
