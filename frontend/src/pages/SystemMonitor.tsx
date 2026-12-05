@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudServerOutlined, CopyOutlined, DatabaseOutlined, HddOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
+import { CloudServerOutlined, DatabaseOutlined, HddOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminSystemStatus } from '../types';
@@ -8,6 +8,7 @@ import { useLanguage } from '../i18n';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
 import { paymentMethodLabel } from '../utils/paymentMethods';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
 import ShopSkeleton from '../components/ShopSkeleton';
 import ShopProgress from '../components/ShopProgress';
@@ -18,7 +19,6 @@ import ShopSpace from '../components/ShopSpace';
 import ShopTypography from '../components/ShopTypography';
 import ShopCard from '../components/ShopCard';
 import ShopDescriptions from '../components/ShopDescriptions';
-import ShopSelect from '../components/ShopSelect';
 import message from '../components/ShopMessage';
 import './SystemMonitor.css';
 
@@ -294,21 +294,23 @@ const SystemMonitor: React.FC = () => {
           <Text type="secondary">{t('pages.systemMonitor.description')}</Text>
         </div>
         <ShopSpace wrap className="system-monitor__heroActions">
-          <ShopSelect
-            value={autoRefreshSeconds}
-            onChange={(value) => setAutoRefreshSeconds(Number(value) || 0)}
-            ariaLabel={t('pages.systemMonitor.autoRefreshLabel')}
-            title={t('pages.systemMonitor.autoRefreshLabel')}
-            className="system-monitor__autoRefreshSelect"
-            popupClassName="shop-mobile-popup-layer"
-            options={[
-              { value: 0, label: t('pages.systemMonitor.autoRefreshOff') },
-              { value: 15, label: t('pages.systemMonitor.autoRefreshInterval', { seconds: 15 }) },
-              { value: 30, label: t('pages.systemMonitor.autoRefreshInterval', { seconds: 30 }) },
-            ]}
-          />
+          <ShopSpace size={4} role="group" aria-label={t('pages.systemMonitor.autoRefreshLabel')}>
+            {[0, 15, 30].map((seconds) => (
+              <ShopButton
+                key={seconds}
+                size="small"
+                type={autoRefreshSeconds === seconds ? 'primary' : 'default'}
+                aria-pressed={autoRefreshSeconds === seconds}
+                onClick={() => setAutoRefreshSeconds(seconds)}
+              >
+                {seconds === 0
+                  ? t('pages.systemMonitor.autoRefreshOff')
+                  : t('pages.systemMonitor.autoRefreshInterval', { seconds })}
+              </ShopButton>
+            ))}
+          </ShopSpace>
           <ShopButton
-            icon={<CopyOutlined />}
+            icon={<ShopIcon path={SI.copy} />}
             disabled={!status}
             aria-label={t('pages.systemMonitor.copyDiagnostics')}
             title={t('pages.systemMonitor.copyDiagnostics')}

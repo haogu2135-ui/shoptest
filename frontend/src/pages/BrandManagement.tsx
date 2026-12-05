@@ -6,7 +6,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminBrandSummary, Brand } from '../types';
@@ -604,7 +605,7 @@ const BrandManagement: React.FC = () => {
             </ShopTag>
           ) : null}
           <ShopButton
-            icon={<DownloadOutlined />}
+            icon={<ShopIcon path={SI.download} />}
             disabled={brandActionDisabled || filteredBrands.length === 0}
             aria-label={`${t('pages.brandAdmin.exportCsv')}: ${brandPageLabel}`}
             title={`${t('pages.brandAdmin.exportCsv')}: ${brandPageLabel}`}

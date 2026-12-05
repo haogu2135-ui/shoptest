@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { CategoryPublic, ProductPublic as Product } from '../types';
 import { categoryApi, createApiAbortController, productApi, wishlistApi } from '../api';
-import { flattenCategoryTree } from '../utils/categoryTree';
 import { localizeProduct } from '../utils/localizedProduct';
 import {
   buildProductCatalogFallbackCategories,
@@ -102,11 +101,22 @@ export const useHomeCatalog = ({
       }
       setLoadError(false);
       try {
+        const flattenNodes = (nodes: CategoryPublic[]): CategoryPublic[] => {
+          const flat: CategoryPublic[] = [];
+          const visit = (items: Array<CategoryPublic & { children?: CategoryPublic[] }>) => {
+            for (const item of items) {
+              flat.push(item);
+              if (Array.isArray(item.children) && item.children.length > 0) visit(item.children);
+            }
+          };
+          visit(nodes as Array<CategoryPublic & { children?: CategoryPublic[] }>);
+          return flat;
+        };
         const loadHomeCategories = async () => {
           if (typeof categoryApi?.getTree === 'function') {
             try {
               const treeRes = await categoryApi.getTree({ signal: abortController.signal });
-              const flattened = flattenCategoryTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
+              const flattened = flattenNodes(Array.isArray(treeRes?.data) ? treeRes.data : []);
               if (flattened.length > 0) return { data: flattened };
             } catch (treeError: unknown) {
               if (abortController.signal.aborted) throw treeError;

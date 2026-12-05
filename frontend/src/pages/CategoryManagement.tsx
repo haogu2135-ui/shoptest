@@ -5,7 +5,8 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { BranchesOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { BranchesOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { AdminCategorySummary, Category } from '../types';
@@ -652,7 +653,7 @@ const CategoryManagement: React.FC = () => {
             </ShopTag>
           ) : null}
           <ShopButton
-            icon={<DownloadOutlined />}
+            icon={<ShopIcon path={SI.download} />}
             disabled={categoryActionDisabled || displayCategoryTree.length === 0}
             aria-label={`${t('pages.categoryAdmin.exportCsv')}: ${categoryPageLabel}`}
             title={`${t('pages.categoryAdmin.exportCsv')}: ${categoryPageLabel}`}
