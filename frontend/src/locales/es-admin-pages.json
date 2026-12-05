@@ -509,7 +509,12 @@
       "placeholderContentBlocked": "Los anuncios activos no pueden usar textos de prueba, marcadores o contenido sin sentido.",
       "livePreviewTitle": "Vista previa del banner en tienda",
       "duplicateAnnouncement": "Duplicar",
-      "duplicateLoaded": "Anuncio copiado al editor como nuevo borrador."
+      "duplicateLoaded": "Anuncio copiado al editor como nuevo borrador.",
+      "batchEnable": "Activar seleccionados",
+      "batchDisable": "Pausar seleccionados",
+      "batchEnableConfirm": "¿Activar {count} anuncio(s) seleccionado(s)?",
+      "batchDisableConfirm": "¿Pausar {count} anuncio(s) seleccionado(s)?",
+      "batchStatusResult": "Se actualizaron {updated} de {requested} anuncio(s)"
     },
     "auditLogs": {
       "title": "Registros de auditoría de seguridad",
@@ -1264,6 +1269,11 @@
       "deleteDescription": "La foto se ocultará de la galería pública.",
       "deleteDescriptionTarget": "{photo} de {owner}, ID #{id}, se ocultará de la galería pública.",
       "remove": "Retirar",
+      "hide": "Ocultar",
+      "restore": "Restaurar",
+      "hiddenSuccess": "Foto ocultada de la galería pública",
+      "restoredSuccess": "Foto restaurada a la galería pública",
+      "statusUpdateFailed": "No se pudo actualizar la visibilidad de la foto",
       "photo": "Foto",
       "uploader": "Usuario",
       "createdAt": "Creado",
@@ -1279,6 +1289,7 @@
       "status": {
         "ALL": "Todos los estados",
         "ACTIVE": "Activa",
+        "HIDDEN": "Oculta",
         "DELETED": "Eliminada",
         "UNKNOWN": "Desconocido"
       },

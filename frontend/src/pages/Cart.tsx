@@ -795,7 +795,37 @@ const Cart: React.FC = () => {
   ]);
 
   const clearUnavailableItems = () => {
-    if (hasStaleCartData) return;
+    if (hasStaleCartData || unavailableItems.length === 0) return;
+    if (hasAuthenticatedCartSession() && typeof cartApi?.clearUnavailable === 'function') {
+      const targetIds = new Set(unavailableItems.map((item) => item.id));
+      const fallbackCount = unavailableItems.length;
+      const mutationRequestId = invalidateCartSnapshotRequests();
+      setRemovingItemIds((ids) => Array.from(new Set([...ids, ...Array.from(targetIds)])));
+      void cartApi.clearUnavailable()
+        .then((response) => {
+          if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
+          const removedProductIds = new Set(response?.data?.removedProductIds || []);
+          const nextItems = cartItemsRef.current.filter(
+            (item) => !targetIds.has(item.id) && !removedProductIds.has(item.productId),
+          );
+          cartItemsRef.current = nextItems;
+          setCartItems(nextItems);
+          setSelectedIds((ids) => ids.filter((id) => !targetIds.has(id)));
+          resetCheckoutStateAfterCartMutation();
+          const removedCount = Number(response?.data?.removedCount ?? fallbackCount);
+          announceAccessibleMessage(t('pages.cart.clearedUnavailable', { count: removedCount }), 'success');
+          dispatchDomEvent('shop:cart-updated', { items: nextItems });
+        })
+        .catch((err: unknown) => {
+          if (!mountedRef.current || !isCurrentCartSnapshotRequest(mutationRequestId)) return;
+          announceAccessibleMessage(getApiErrorMessage(err, t('messages.operationFailed'), language), 'error');
+        })
+        .finally(() => {
+          if (!mountedRef.current) return;
+          setRemovingItemIds((ids) => ids.filter((id) => !targetIds.has(id)));
+        });
+      return;
+    }
     removeItems(unavailableItems.map((item) => item.id), t('pages.cart.clearedUnavailable', { count: unavailableItems.length }));
   };
 

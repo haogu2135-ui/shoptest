@@ -2,6 +2,7 @@ import { stockAlertApi } from '../api';
 import {
   STOCK_ALERTS_UPDATED_EVENT,
   addStockAlert,
+  checkProductStockAlert,
   clearStockAlerts,
   getActiveStockAlertCount,
   hasActiveStockAlert,
@@ -18,6 +19,7 @@ import {
 jest.mock('../api', () => ({
   stockAlertApi: {
     list: jest.fn(),
+    check: jest.fn(),
     create: jest.fn(),
     remove: jest.fn(),
     sync: jest.fn(),
@@ -182,5 +184,15 @@ describe('stockAlerts', () => {
     } as never);
     const idsB = await loadActiveStockAlertIds();
     expect(Array.from(idsB)).toEqual([77]);
+  });
+
+  it('uses stockAlertApi.check for O(1) authenticated product alert lookup', async () => {
+    localStorage.setItem('token', 'jwt-user-c');
+    mockedStockAlertApi.check.mockResolvedValueOnce({
+      data: { productId: 88, subscribed: true, status: 'ACTIVE' },
+    } as never);
+    const result = await checkProductStockAlert(88);
+    expect(mockedStockAlertApi.check).toHaveBeenCalledWith(88, undefined);
+    expect(result).toEqual({ productId: 88, subscribed: true, status: 'ACTIVE' });
   });
 });

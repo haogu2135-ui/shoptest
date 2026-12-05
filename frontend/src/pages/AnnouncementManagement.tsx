@@ -106,6 +106,8 @@ const AnnouncementManagement: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [kpiFilter, setKpiFilter] = useState<AnnouncementKpiFilter>(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
+  const [selectedAnnouncementIds, setSelectedAnnouncementIds] = useState<React.Key[]>([]);
+  const [batchStatusUpdating, setBatchStatusUpdating] = useState<'ACTIVE' | 'INACTIVE' | null>(null);
   const [pageState, setPageState] = useState({
     page: 1,
     size: DEFAULT_PAGE_SIZE,
@@ -389,10 +391,14 @@ const AnnouncementManagement: React.FC = () => {
     setMutationPending(true);
     setStatusUpdatingId(announcement.id);
     try {
-      await adminApi.updateAnnouncement(announcement.id, {
-        ...announcement,
-        status: active ? 'ACTIVE' : 'INACTIVE',
-      });
+      if (typeof adminApi?.updateAnnouncementStatus === 'function') {
+        await adminApi.updateAnnouncementStatus(announcement.id, active ? 'ACTIVE' : 'INACTIVE');
+      } else {
+        await adminApi.updateAnnouncement(announcement.id, {
+          ...announcement,
+          status: active ? 'ACTIVE' : 'INACTIVE',
+        });
+      }
       if (!mountedRef.current) return;
       message.success(active ? t('pages.announcementAdmin.enabled') : t('pages.announcementAdmin.disabled'));
       if (mountedRef.current) await Promise.all([loadAnnouncements(pageState.page, pageState.size), loadSummary()]);
@@ -403,6 +409,42 @@ const AnnouncementManagement: React.FC = () => {
       mutationRef.current = false;
       if (mountedRef.current) {
         setStatusUpdatingId(null);
+        setMutationPending(false);
+      }
+    }
+  };
+
+  const handleBatchStatus = async (status: 'ACTIVE' | 'INACTIVE') => {
+    const ids = selectedAnnouncementIds
+      .map((item) => Number(item))
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+    if (!mountedRef.current || mutationRef.current || ids.length === 0 || typeof adminApi?.batchUpdateAnnouncementStatus !== 'function') return;
+    if (!canWriteAnnouncements) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (announcementActionDisabled) {
+      message.warning(announcementActionUnavailableMessage);
+      return;
+    }
+    mutationRef.current = true;
+    setMutationPending(true);
+    setBatchStatusUpdating(status);
+    try {
+      const response = await adminApi.batchUpdateAnnouncementStatus(ids, status);
+      if (!mountedRef.current) return;
+      const updated = Number(response?.data?.updated ?? ids.length);
+      const requested = Number(response?.data?.requested ?? ids.length);
+      message.success(t('pages.announcementAdmin.batchStatusResult', { updated, requested }));
+      setSelectedAnnouncementIds([]);
+      if (mountedRef.current) await Promise.all([loadAnnouncements(pageState.page, pageState.size), loadSummary()]);
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.announcementAdmin.statusUpdateFailed'), language));
+    } finally {
+      mutationRef.current = false;
+      if (mountedRef.current) {
+        setBatchStatusUpdating(null);
         setMutationPending(false);
       }
     }
@@ -604,10 +646,54 @@ const AnnouncementManagement: React.FC = () => {
               { value: 'INACTIVE', label: t('pages.announcementAdmin.disable') },
             ]}
           />
+          {canWriteAnnouncements ? (
+            <>
+              <ShopPopconfirm
+                rootClassName="shop-mobile-popup-layer"
+                title={t('pages.announcementAdmin.batchEnableConfirm', { count: selectedAnnouncementIds.length })}
+                onConfirm={() => { void handleBatchStatus('ACTIVE'); }}
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
+                disabled={announcementActionDisabled || selectedAnnouncementIds.length === 0 || Boolean(batchStatusUpdating)}
+              >
+                <ShopButton
+                  size="small"
+                  data-testid="announcement-batch-enable"
+                  loading={batchStatusUpdating === 'ACTIVE'}
+                  disabled={announcementActionDisabled || selectedAnnouncementIds.length === 0 || Boolean(batchStatusUpdating)}
+                >
+                  {t('pages.announcementAdmin.batchEnable')}
+                </ShopButton>
+              </ShopPopconfirm>
+              <ShopPopconfirm
+                rootClassName="shop-mobile-popup-layer"
+                title={t('pages.announcementAdmin.batchDisableConfirm', { count: selectedAnnouncementIds.length })}
+                onConfirm={() => { void handleBatchStatus('INACTIVE'); }}
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
+                disabled={announcementActionDisabled || selectedAnnouncementIds.length === 0 || Boolean(batchStatusUpdating)}
+                okButtonProps={{ danger: true }}
+              >
+                <ShopButton
+                  size="small"
+                  danger
+                  data-testid="announcement-batch-disable"
+                  loading={batchStatusUpdating === 'INACTIVE'}
+                  disabled={announcementActionDisabled || selectedAnnouncementIds.length === 0 || Boolean(batchStatusUpdating)}
+                >
+                  {t('pages.announcementAdmin.batchDisable')}
+                </ShopButton>
+              </ShopPopconfirm>
+            </>
+          ) : null}
         </ShopSpace>
         <Table<SiteAnnouncement>
           className="admin-shared-card-table"
           rowKey={(record) => String(record.id)}
+          rowSelection={canWriteAnnouncements ? {
+            selectedRowKeys: selectedAnnouncementIds,
+            onChange: setSelectedAnnouncementIds,
+          } : undefined}
           dataSource={visibleAnnouncements}
           loading={loading}
           locale={{

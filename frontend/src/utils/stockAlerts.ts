@@ -1,4 +1,4 @@
-import type { ProductPublic, StockAlert } from '../types';
+import type { ProductPublic, StockAlert, StockAlertCheckResponse } from '../types';
 import { dispatchDomEvent } from './domEvents';
 import { reportNonBlockingError } from './nonBlockingError';
 import { getLocalStorageItem, setLocalStorageItem } from './safeStorage';
@@ -397,4 +397,29 @@ export const unsubscribeStockAlert = async (
     return { removed: true, count: nextIds.size };
   }
   return { removed: true, count: getActiveStockAlertCount() };
+};
+
+export const checkProductStockAlert = async (
+  productId: number,
+  options?: { signal?: AbortSignal },
+): Promise<StockAlertCheckResponse> => {
+  const normalizedProductId = normalizePositiveId(productId);
+  if (normalizedProductId === null) {
+    return { productId: 0, subscribed: false, status: null };
+  }
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    const subscribed = hasStockAlert(normalizedProductId);
+    return { productId: normalizedProductId, subscribed, status: subscribed ? 'ACTIVE' : null };
+  }
+  const stockAlertApi = await loadStockAlertApi();
+  if (typeof stockAlertApi?.check !== 'function') {
+    const subscribed = hasActiveStockAlert(normalizedProductId);
+    return { productId: normalizedProductId, subscribed, status: subscribed ? 'ACTIVE' : null };
+  }
+  const response = await stockAlertApi.check(
+    normalizedProductId,
+    options?.signal ? { signal: options.signal } : undefined,
+  );
+  return response?.data ?? { productId: normalizedProductId, subscribed: false, status: null };
 };

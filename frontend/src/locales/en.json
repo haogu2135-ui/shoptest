@@ -2315,7 +2315,12 @@
       "placeholderContentBlocked": "Active announcements cannot use test, placeholder, or gibberish copy.",
       "livePreviewTitle": "Storefront banner preview",
       "duplicateAnnouncement": "Duplicate",
-      "duplicateLoaded": "Announcement copied into the editor as a new draft."
+      "duplicateLoaded": "Announcement copied into the editor as a new draft.",
+      "batchEnable": "Activate selected",
+      "batchDisable": "Pause selected",
+      "batchEnableConfirm": "Activate {count} selected announcement(s)?",
+      "batchDisableConfirm": "Pause {count} selected announcement(s)?",
+      "batchStatusResult": "Updated {updated} of {requested} announcement(s)"
     },
     "alertAdmin": {
       "title": "Alert Center",
@@ -3678,6 +3683,11 @@
       "deleteDescription": "The photo will be hidden from the storefront gallery.",
       "deleteDescriptionTarget": "{photo} from {owner}, ID #{id}, will be hidden from the storefront gallery.",
       "remove": "Remove",
+      "hide": "Hide",
+      "restore": "Restore",
+      "hiddenSuccess": "Photo hidden from the public gallery",
+      "restoredSuccess": "Photo restored to the public gallery",
+      "statusUpdateFailed": "Failed to update photo visibility",
       "photo": "Photo",
       "uploader": "Uploader",
       "createdAt": "Created at",
@@ -3693,6 +3703,7 @@
       "status": {
         "ALL": "All statuses",
         "ACTIVE": "Active",
+        "HIDDEN": "Hidden",
         "DELETED": "Deleted",
         "UNKNOWN": "Unknown"
       },

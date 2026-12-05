@@ -4460,4 +4460,25 @@ const { adminApi } = require('./admin');
     expect(previewRes.data.canReorder).toBe(true);
     expect(mockPost).toHaveBeenLastCalledWith('/orders/90/reorder-preview', null, {});
   });
+
+  it('wires Round 8 cartApi.clearUnavailable and stockAlertApi.check', async () => {
+    const {
+      cartApi,
+      stockAlertApi,
+    } = require('./storefront');
+
+    mockDelete.mockResolvedValueOnce({
+      data: { message: 'Removed 2 unavailable items', removedCount: 2, removedProductIds: [11, 22] },
+    });
+    const clearRes = await cartApi.clearUnavailable();
+    expect(clearRes.data.removedCount).toBe(2);
+    expect(mockDelete).toHaveBeenLastCalledWith('/cart/me/unavailable', {});
+
+    mockGet.mockResolvedValueOnce({
+      data: { productId: 55, subscribed: true, status: 'ACTIVE' },
+    });
+    const checkRes = await stockAlertApi.check(55);
+    expect(checkRes.data.subscribed).toBe(true);
+    expect(mockGet).toHaveBeenLastCalledWith('/stock-alerts/me/check', { params: { productId: 55 } });
+  });
 });

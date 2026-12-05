@@ -1688,6 +1688,12 @@ export interface CartSummaryResponse {
     amountToFreeShipping: number;
 }
 
+export interface CartUnavailableClearResponse {
+    message?: string;
+    removedCount: number;
+    removedProductIds: number[];
+}
+
 export interface BrowsingHistoryItemResponse {
     id?: number;
     productId: number;
@@ -2220,9 +2226,23 @@ export interface StockAlertSummaryResponse {
     maxAlerts?: number;
 }
 
+export interface StockAlertCheckResponse {
+    productId: number;
+    subscribed: boolean;
+    status: 'ACTIVE' | 'NOTIFIED' | string | null;
+}
+
 export interface StockAlertClearNotifiedResponse {
     deleted: number;
     message?: string;
+}
+
+export interface SiteAnnouncementBatchStatusResponse {
+    requested: number;
+    updated: number;
+    failed: number;
+    max: number;
+    status: string;
 }
 
 export interface ReviewUpdatePayload {

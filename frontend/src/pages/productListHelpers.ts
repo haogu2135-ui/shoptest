@@ -1197,6 +1197,7 @@ export const buildProductListMainShellProps = <T extends Record<string, unknown>
 export type ProductListFilterOption = {
   label: string;
   value: string;
+  count?: number;
   swatch?: string;
 };
 

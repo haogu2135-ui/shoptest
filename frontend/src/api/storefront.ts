@@ -12,6 +12,7 @@ import type {
   CartMergeResponse,
   CartSpecsUpdateResponse,
   CartSummaryResponse,
+  CartUnavailableClearResponse,
   CatalogFacetsResponse,
   Category,
   CategoryPublic,
@@ -70,6 +71,7 @@ import type {
   SearchTrendingResponse,
   SeckillCampaign,
   StockAlert,
+  StockAlertCheckResponse,
   StockAlertClearNotifiedResponse,
   StockAlertSummaryResponse,
   StockAlertSyncResponse,
@@ -677,6 +679,8 @@ export const cartApi = {
         normalizePositiveIntList(cartItemIds, 100).forEach((id) => params.append('cartItemIds', String(id)));
         return api.delete('/cart/remove', withRequestOptions({ params }, options));
     },
+    clearUnavailable: (options?: ApiRequestOptions) =>
+        api.delete<CartUnavailableClearResponse>('/cart/me/unavailable', withRequestOptions({}, options)),
     clear: (_userId: number, options?: ApiRequestOptions) => options
         ? api.delete('/cart/me/clear', withRequestOptions({}, options))
         : api.delete('/cart/me/clear'),
@@ -1627,6 +1631,10 @@ export const reviewApi = {
 export const stockAlertApi = {
     list: (options?: ApiRequestOptions) =>
         api.get<StockAlert[]>('/stock-alerts/me', withRequestOptions({}, options)).then(withArrayData),
+    check: (productId: number, options?: ApiRequestOptions) =>
+        api.get<StockAlertCheckResponse>('/stock-alerts/me/check', withRequestOptions({
+            params: { productId: toPathId(productId) },
+        }, options)),
     create: (productId: number, options?: ApiRequestOptions) =>
         api.post<StockAlert>('/stock-alerts/me', { productId: toPathId(productId) }, withRequestOptions({}, options)),
     remove: (productId: number, options?: ApiRequestOptions) => (options

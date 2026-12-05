@@ -119,7 +119,7 @@ class Round8BackendFeaturesTest {
         when(photoRepo.save(any(PetGalleryPhoto.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PetGalleryService galleryService = new PetGalleryService(
-                photoRepo, likeRepo, null, "/tmp/pet-gallery-test", 5_000_000L, 10, 20, null);
+                photoRepo, likeRepo, mock(RuntimeConfigService.class), null);
         AdminController adminController = new AdminController(
                 mock(UserService.class),
                 mock(OrderService.class),

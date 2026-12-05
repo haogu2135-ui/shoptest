@@ -474,7 +474,7 @@ export const ProductListFilterPanel: React.FC<{
         options={[
           { value: '', label: t('pages.productList.allBrands') },
           ...brandOptions.map((option) => {
-            const count = brandFacetMap.get(option.value.toLowerCase());
+            const count = brandFacetMap.get(option.value.toLowerCase()) ?? option.count;
             return {
               value: option.value,
               label: count !== undefined ? `${option.label} (${count})` : option.label,

@@ -101,6 +101,7 @@ import type {
   SiteAnnouncement,
   SiteAnnouncementAdminPage,
   SiteAnnouncementAdminSummary,
+  SiteAnnouncementBatchStatusResponse,
   ProductMutationPayload,
   SeckillCampaign,
   SeckillCampaignWritePayload,
@@ -601,6 +602,12 @@ export const adminApi = {
             .then(normalizeAdminPetGalleryPageResponse);
     },
     deletePetGalleryPhoto: (id: number, options?: ApiRequestOptions) => deleteWithOptions(`/admin/pet-gallery/${toPathId(id)}`, options).finally(clearPetGalleryCache),
+    updatePetGalleryStatus: (id: number, status: 'ACTIVE' | 'HIDDEN' | string, options?: ApiRequestOptions) =>
+        putWithOptions<AdminPetGalleryPhoto>(
+            `/admin/pet-gallery/${toPathId(id)}/status`,
+            { status: normalizeTextParam(status, 24).toUpperCase() },
+            options,
+        ).finally(clearPetGalleryCache),
     getUsersPage: (params?: { keyword?: string; role?: string; status?: string; page?: number; size?: number }, options?: ApiRequestOptions) => {
         const normalizedParams = {
             keyword: normalizeTextParam(params?.keyword, 120) || undefined,
@@ -804,6 +811,12 @@ export const adminApi = {
             }),
             loaderOptions,
         );
+    },
+    getOrderSummary: (search?: string, options?: ApiRequestOptions) => {
+        const normalizedSearch = normalizeTextParam(search, 120) || undefined;
+        return api.get<Record<string, number>>('/admin/orders/summary', withRequestOptions({
+            params: normalizedSearch ? { search: normalizedSearch } : undefined,
+        }, options));
     },
     getOrdersPage: (
         params?: { status?: string; search?: string; quick?: string; invoiceRequested?: boolean; userId?: number; page?: number; size?: number },
@@ -1419,6 +1432,21 @@ export const adminApi = {
         postWithOptions<SiteAnnouncement>('/admin/announcements', normalizeAnnouncementPayload(announcement), options).finally(clearAnnouncementCache),
     updateAnnouncement: (id: number, announcement: Partial<SiteAnnouncement>, options?: ApiRequestOptions) =>
         putWithOptions<SiteAnnouncement>(`/admin/announcements/${toPathId(id)}`, normalizeAnnouncementPayload(announcement), options).finally(clearAnnouncementCache),
+    updateAnnouncementStatus: (id: number, status: 'ACTIVE' | 'INACTIVE' | string, options?: ApiRequestOptions) =>
+        putWithOptions<SiteAnnouncement>(
+            `/admin/announcements/${toPathId(id)}/status`,
+            { status: normalizeTextParam(status, 24).toUpperCase() },
+            options,
+        ).finally(clearAnnouncementCache),
+    batchUpdateAnnouncementStatus: (ids: number[], status: 'ACTIVE' | 'INACTIVE' | string, options?: ApiRequestOptions) =>
+        postWithOptions<SiteAnnouncementBatchStatusResponse>(
+            '/admin/announcements/batch-status',
+            {
+                ids: normalizePositiveIntList(ids, 100),
+                status: normalizeTextParam(status, 24).toUpperCase(),
+            },
+            options,
+        ).finally(clearAnnouncementCache),
     deleteAnnouncement: (id: number, options?: ApiRequestOptions) => deleteWithOptions(`/admin/announcements/${toPathId(id)}`, options).finally(clearAnnouncementCache),
     getSeckillCampaigns: (options?: ApiRequestOptions) => api.get<SeckillCampaign[]>('/admin/seckill/campaigns', withRequestOptions({}, options)),
     createSeckillCampaign: (payload: SeckillCampaignWritePayload, options?: ApiRequestOptions) =>

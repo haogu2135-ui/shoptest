@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
 import type { TablePaginationConfig } from 'antd/es/table';
-import { CameraOutlined, DeleteOutlined, HeartOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
+import { CameraOutlined, CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, HeartOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminPetGalleryPhoto } from '../types';
@@ -33,7 +33,7 @@ import './PetGalleryManagement.css';
 const Text = ShopTypography.Text;
 const Title = ShopTypography.Title;
 
-const STATUS_OPTIONS = ['ALL', 'ACTIVE', 'DELETED'];
+const STATUS_OPTIONS = ['ALL', 'ACTIVE', 'HIDDEN', 'DELETED'];
 const SOURCE_OPTIONS = ['ALL', 'USER_UPLOAD', 'SEED'];
 const DEFAULT_PAGE_SIZE = 12;
 
@@ -74,6 +74,7 @@ const PetGalleryManagement: React.FC = () => {
   const [galleryLoadError, setGalleryLoadError] = useState<string | null>(null);
   const [gallerySnapshotLoaded, setGallerySnapshotLoaded] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebounce(keyword.trim(), 300);
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -92,7 +93,7 @@ const PetGalleryManagement: React.FC = () => {
   const mountedRef = useRef(true);
   const deletingLockRef = useRef(false);
   const canDeletePhotos = hasPermission(PET_GALLERY_DELETE_PERMISSION);
-  const galleryActionDisabled = loading || Boolean(galleryLoadError) || !gallerySnapshotLoaded || deletingId !== null;
+  const galleryActionDisabled = loading || Boolean(galleryLoadError) || !gallerySnapshotLoaded || deletingId !== null || statusUpdatingId !== null;
   const galleryActionUnavailableMessage = galleryLoadError || (loading ? t('common.loading') : t('pages.petGalleryAdmin.fetchFailed'));
 
   const formatTime = useCallback((value?: string) => {
@@ -241,6 +242,40 @@ const PetGalleryManagement: React.FC = () => {
     }
   }, [canDeletePhotos, fetchPhotos, galleryActionDisabled, galleryActionUnavailableMessage, language, pageState.page, pageState.size, t]);
 
+  const handleToggleStatus = useCallback(async (photo: AdminPetGalleryPhoto) => {
+    if (!mountedRef.current || deletingLockRef.current || typeof adminApi?.updatePetGalleryStatus !== 'function') return;
+    if (!canDeletePhotos) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (galleryActionDisabled) {
+      message.warning(galleryActionUnavailableMessage);
+      return;
+    }
+    const nextStatus = String(photo.status || '').toUpperCase() === 'HIDDEN' ? 'ACTIVE' : 'HIDDEN';
+    deletingLockRef.current = true;
+    setStatusUpdatingId(photo.id);
+    try {
+      await adminApi.updatePetGalleryStatus(photo.id, nextStatus);
+      if (!mountedRef.current) return;
+      await fetchPhotos(pageState.page, pageState.size);
+      if (!mountedRef.current) return;
+      message.success(
+        nextStatus === 'HIDDEN'
+          ? t('pages.petGalleryAdmin.hiddenSuccess')
+          : t('pages.petGalleryAdmin.restoredSuccess'),
+      );
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.petGalleryAdmin.statusUpdateFailed'), language));
+    } finally {
+      deletingLockRef.current = false;
+      if (mountedRef.current) {
+        setStatusUpdatingId(null);
+      }
+    }
+  }, [canDeletePhotos, fetchPhotos, galleryActionDisabled, galleryActionUnavailableMessage, language, pageState.page, pageState.size, t]);
+
   const handleTableChange = useCallback((pagination: TablePaginationConfig) => {
     const nextPage = pagination.current || 1;
     const nextSize = pagination.pageSize || pageSizeRef.current;
@@ -340,39 +375,59 @@ const PetGalleryManagement: React.FC = () => {
       baseColumns.push({
         title: t('common.actions'),
         key: 'actions',
-        width: 130,
+        width: 210,
         fixed: 'right',
         onCell: () => galleryTableCell(t('common.actions')),
         render: (_, record) => {
           const photoLabel = record.originalFilename || record.username || `#${record.id}`;
+          const normalizedStatus = String(record.status || 'ACTIVE').toUpperCase();
+          const isHidden = normalizedStatus === 'HIDDEN';
+          const isDeleted = normalizedStatus === 'DELETED';
+          const statusActionLabel = `${isHidden ? t('pages.petGalleryAdmin.restore') : t('pages.petGalleryAdmin.hide')}: ${photoLabel}`;
           const removeActionLabel = `${t('pages.petGalleryAdmin.remove')}: ${photoLabel}`;
           return (
-            <ShopPopconfirm
-              title={t('pages.petGalleryAdmin.deleteConfirmTarget', { photo: photoLabel })}
-              description={t('pages.petGalleryAdmin.deleteDescriptionTarget', {
-                photo: photoLabel,
-                id: record.id,
-                owner: record.username || t('common.unknown'),
-              })}
-              okText={t('common.delete')}
-              cancelText={t('common.cancel')}
-              rootClassName="shop-mobile-popup-layer pet-gallery-management-page__deletePopconfirm"
-              cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${removeActionLabel}`, title: `${t('common.cancel')}: ${removeActionLabel}` }}
-              disabled={galleryActionDisabled}
-              okButtonProps={{ danger: true, disabled: galleryActionDisabled, 'aria-label': removeActionLabel, title: removeActionLabel }}
-              onConfirm={() => handleDelete(record)}
-            >
-              <ShopButton danger size="small" icon={<DeleteOutlined />} disabled={galleryActionDisabled} aria-label={removeActionLabel} title={removeActionLabel} loading={deletingId === record.id}>
-                {t('pages.petGalleryAdmin.remove')}
-              </ShopButton>
-            </ShopPopconfirm>
+            <ShopSpace size="small" wrap>
+              {!isDeleted ? (
+                <ShopButton
+                  size="small"
+                  icon={isHidden ? <CheckOutlined /> : <EyeInvisibleOutlined />}
+                  disabled={galleryActionDisabled}
+                  loading={statusUpdatingId === record.id}
+                  data-testid={`pet-gallery-status-toggle-${record.id}`}
+                  aria-label={statusActionLabel}
+                  title={statusActionLabel}
+                  onClick={() => { void handleToggleStatus(record); }}
+                >
+                  {isHidden ? t('pages.petGalleryAdmin.restore') : t('pages.petGalleryAdmin.hide')}
+                </ShopButton>
+              ) : null}
+              <ShopPopconfirm
+                title={t('pages.petGalleryAdmin.deleteConfirmTarget', { photo: photoLabel })}
+                description={t('pages.petGalleryAdmin.deleteDescriptionTarget', {
+                  photo: photoLabel,
+                  id: record.id,
+                  owner: record.username || t('common.unknown'),
+                })}
+                okText={t('common.delete')}
+                cancelText={t('common.cancel')}
+                rootClassName="shop-mobile-popup-layer pet-gallery-management-page__deletePopconfirm"
+                cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${removeActionLabel}`, title: `${t('common.cancel')}: ${removeActionLabel}` }}
+                disabled={galleryActionDisabled}
+                okButtonProps={{ danger: true, disabled: galleryActionDisabled, 'aria-label': removeActionLabel, title: removeActionLabel }}
+                onConfirm={() => handleDelete(record)}
+              >
+                <ShopButton danger size="small" icon={<DeleteOutlined />} disabled={galleryActionDisabled} aria-label={removeActionLabel} title={removeActionLabel} loading={deletingId === record.id}>
+                  {t('pages.petGalleryAdmin.remove')}
+                </ShopButton>
+              </ShopPopconfirm>
+            </ShopSpace>
           );
         },
       });
     }
 
     return baseColumns;
-  }, [canDeletePhotos, deletingId, formatTime, galleryActionDisabled, getSourceLabel, getStatusLabel, handleDelete, t]);
+  }, [canDeletePhotos, deletingId, formatTime, galleryActionDisabled, getSourceLabel, getStatusLabel, handleDelete, handleToggleStatus, statusUpdatingId, t]);
 
   const showInitialGalleryLoading = loading && !gallerySnapshotLoaded;
   const gallerySnapshotUnavailable = Boolean(galleryLoadError) && !gallerySnapshotLoaded;

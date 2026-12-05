@@ -2589,7 +2589,12 @@
       "placeholderContentBlocked": "启用中的公告不能使用测试、占位或无意义文案。",
       "livePreviewTitle": "前台公告条实时预览",
       "duplicateAnnouncement": "复制公告",
-      "duplicateLoaded": "已复制为新公告草稿，可在确认后保存发布。"
+      "duplicateLoaded": "已复制为新公告草稿，可在确认后保存发布。",
+      "batchEnable": "批量启用",
+      "batchDisable": "批量停用",
+      "batchEnableConfirm": "确定启用所选 {count} 条公告？",
+      "batchDisableConfirm": "确定停用所选 {count} 条公告？",
+      "batchStatusResult": "已更新 {updated}/{requested} 条公告"
     },
     "alertAdmin": {
       "title": "告警中心",
@@ -3343,6 +3348,11 @@
       "deleteDescription": "该照片会从前台社区图库隐藏。",
       "deleteDescriptionTarget": "{owner} 上传的 {photo}（ID #{id}）会从前台社区图库隐藏。",
       "remove": "移除",
+      "hide": "隐藏",
+      "restore": "恢复展示",
+      "hiddenSuccess": "照片已从前台图库隐藏",
+      "restoredSuccess": "照片已恢复前台展示",
+      "statusUpdateFailed": "更新照片状态失败",
       "photo": "照片",
       "uploader": "上传人",
       "createdAt": "创建时间",
@@ -3358,6 +3368,7 @@
       "status": {
         "ALL": "全部状态",
         "ACTIVE": "启用",
+        "HIDDEN": "已隐藏",
         "DELETED": "已删除",
         "UNKNOWN": "未知"
       },

@@ -6,7 +6,7 @@ import ShopButton from './ShopButton';
 import ShopPopconfirm from './ShopPopconfirm';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { cartApi, couponApi, createApiAbortController, paymentApi, productApi } from '../api';
-import type { CartItem, PaymentChannel, ProductPublic as Product, ProductVariant, UserCoupon } from '../types';
+import type { CartItem, CartSummaryResponse, PaymentChannel, ProductPublic as Product, ProductVariant, UserCoupon } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
 import { formatMarketMoney, isNonBaseCurrency } from '../utils/market';
@@ -148,6 +148,7 @@ type CartDrawerProps = {
 const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) => {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CartItem[]>([]);
+  const [serverCartSummary, setServerCartSummary] = useState<CartSummaryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
@@ -263,6 +264,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       const guestItems = getGuestCartItems();
       if (mountedRef.current && loadCartRequestRef.current === requestId) {
         setItems(guestItems);
+        setServerCartSummary(null);
         setLoadError('');
         setLoading(false);
       }
@@ -287,9 +289,16 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     }
     if (mountedRef.current) setLoading(true);
     try {
-      const res = await cartApi.getItems(0, { signal: abortController.signal });
+      const summaryPromise = typeof cartApi?.getSummary === 'function'
+        ? cartApi.getSummary({ signal: abortController.signal }).catch(() => null)
+        : Promise.resolve(null);
+      const [res, summaryRes] = await Promise.all([
+        cartApi.getItems(0, { signal: abortController.signal }),
+        summaryPromise,
+      ]);
       if (!mountedRef.current || abortController.signal.aborted || loadCartRequestRef.current !== requestId) return;
       setItems(res.data);
+      setServerCartSummary(summaryRes?.data ?? null);
       setLoadError('');
     } catch (error: unknown) {
       if (abortController.signal.aborted) return;
@@ -545,10 +554,18 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     if (updatingQuantityIds[Number(itemId)]) pendingQuantityCount += 1;
   }
   const hasPendingQuantityUpdates = pendingQuantityCount > 0;
-  const freeShippingThreshold = market.freeShippingThreshold;
+  const freeShippingThreshold = serverCartSummary?.freeShippingThreshold || market.freeShippingThreshold;
   const shippingSummary = deriveCartShippingSummary(checkoutItems, freeShippingThreshold, subtotal);
-  const remaining = shippingSummary.remainingAmount;
-  const freeShippingUnlocked = shippingSummary.freeShippingUnlocked;
+  const serverSummaryMatchesSubtotal = Boolean(
+    serverCartSummary
+    && Math.abs(Number(serverCartSummary.subtotal || 0) - subtotal) < 0.01,
+  );
+  const remaining = serverSummaryMatchesSubtotal && serverCartSummary
+    ? Math.max(0, Number(serverCartSummary.amountToFreeShipping ?? 0))
+    : shippingSummary.remainingAmount;
+  const freeShippingUnlocked = serverSummaryMatchesSubtotal && serverCartSummary
+    ? Boolean(serverCartSummary.freeShippingQualified)
+    : shippingSummary.freeShippingUnlocked;
   const benefitTarget = getNearestCartBenefitTarget(subtotal, freeShippingUnlocked ? 0 : freeShippingThreshold, currency);
   const giftUnlocked = isGiftUnlocked(subtotal, currency);
   const progress = shippingSummary.progressPercent;
@@ -1437,6 +1454,21 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     try {
       const authenticated = hasAuthenticatedCartSession();
       if (authenticated) {
+        if (typeof cartApi?.clearUnavailable === 'function') {
+          const clearRes = await cartApi.clearUnavailable();
+          if (!mountedRef.current) return;
+          const removedProductIds = new Set(clearRes?.data?.removedProductIds || []);
+          const blockedIdSet = new Set(blockedItems.map((item) => item.id));
+          const removedCount = Number(clearRes?.data?.removedCount ?? blockedItems.length);
+          const nextItems = itemsRef.current.filter(
+            (item) => !removedProductIds.has(item.productId) && !blockedIdSet.has(item.id),
+          );
+          itemsRef.current = nextItems;
+          setItems(nextItems);
+          dispatchDomEvent('shop:cart-updated', { items: nextItems });
+          announceAccessibleMessage(t('pages.cart.drawerClearedBlocked', { count: removedCount }), 'success');
+          return;
+        }
         const results = await allSettledWithConcurrency(
           blockedItems,
           (item) => cartApi.removeItem(item.id),

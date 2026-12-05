@@ -276,17 +276,20 @@ const ProductList: React.FC = () => {
   const colorOptions = useMemo(() => buildProductListColorOptions(t), [t]);
   const brandOptions = useMemo(() => {
     const seen = new Set<string>();
-    const options: Array<{ value: string; label: string }> = [];
-    const addBrandName = (raw?: string | null) => {
+    const options: Array<{ value: string; label: string; count?: number }> = [];
+    const addBrandName = (raw?: string | null, productCount?: number) => {
       const name = normalizeBrandValue(raw);
       if (!name) return;
       const key = name.toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
-      options.push({ value: name, label: name });
+      const count = typeof productCount === 'number' && Number.isFinite(productCount) && productCount > 0
+        ? Math.floor(productCount)
+        : undefined;
+      options.push({ value: name, label: name, count });
     };
-    brands.forEach((item) => addBrandName(item.name));
-    catalogFacets?.brands?.forEach((item) => addBrandName(item.name));
+    brands.forEach((item) => addBrandName(item.name, item.productCount));
+    catalogFacets?.brands?.forEach((item) => addBrandName(item.name, item.count));
     if (options.length === 0) {
       products.forEach((product) => addBrandName(product.brand));
     }

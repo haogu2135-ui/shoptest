@@ -763,6 +763,12 @@ describe('ProductList active result context', () => {
   });
 
   it('hydrates Brand filter from /brands API and URL query param', async () => {
+    (brandApi.getAll as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 1, name: 'PawTech', productCount: 7 },
+        { id: 2, name: 'CozyTail', productCount: 3 },
+      ],
+    });
     renderProductList('/products?brand=PawTech&inStockOnly=true&minRating=3');
     await screen.findAllByText('Smart feeder bowl');
 
@@ -777,6 +783,8 @@ describe('ProductList active result context', () => {
 
     const contextBar = screen.getByLabelText('Selection');
     expect(within(contextBar).getByRole('button', { name: 'Reset: Brand: PawTech' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Brand' }));
+    expect(await screen.findByRole('option', { name: 'PawTech (7)' })).toBeInTheDocument();
   });
 
   it('switches between Grid and List views, persists preference, and renders horizontal list card details', async () => {

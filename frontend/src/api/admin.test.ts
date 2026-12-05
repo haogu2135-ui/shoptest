@@ -414,5 +414,22 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
       params: { status: 'APPROVED', search: 'cat', quick: 'REPORTED' },
       responseType: 'blob',
     });
+
+    mockPut.mockResolvedValueOnce({ data: { id: 12, status: 'INACTIVE' } });
+    await adminApi.updateAnnouncementStatus(12, 'inactive');
+    expect(mockPut).toHaveBeenCalledWith('/admin/announcements/12/status', { status: 'INACTIVE' });
+
+    mockPost.mockResolvedValueOnce({ data: { requested: 2, updated: 2, failed: 0, max: 100, status: 'ACTIVE' } });
+    await adminApi.batchUpdateAnnouncementStatus([12, 13], 'active');
+    expect(mockPost).toHaveBeenCalledWith('/admin/announcements/batch-status', { ids: [12, 13], status: 'ACTIVE' });
+
+    mockPut.mockResolvedValueOnce({ data: { id: 8, status: 'HIDDEN' } });
+    await adminApi.updatePetGalleryStatus(8, 'hidden');
+    expect(mockPut).toHaveBeenCalledWith('/admin/pet-gallery/8/status', { status: 'HIDDEN' });
+
+    mockGet.mockResolvedValueOnce({ data: { ALL: 10, PENDING_SHIPMENT: 3 } });
+    const orderSummaryRes = await adminApi.getOrderSummary('SO2026');
+    expect(orderSummaryRes.data.PENDING_SHIPMENT).toBe(3);
+    expect(mockGet).toHaveBeenCalledWith('/admin/orders/summary', { params: { search: 'SO2026' } });
   });
 });
