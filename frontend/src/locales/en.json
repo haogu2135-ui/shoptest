@@ -2705,7 +2705,13 @@
       "urlLabel": "URL",
       "dbLabel": "Database",
       "pingLabel": "PING",
-      "dataIdLabel": "Data ID"
+      "dataIdLabel": "Data ID",
+      "autoRefreshLabel": "Auto refresh interval",
+      "autoRefreshOff": "Auto: Off",
+      "autoRefreshInterval": "Auto: {seconds}s",
+      "copyDiagnostics": "Copy diagnostics",
+      "diagnosticsCopied": "Diagnostics snapshot copied",
+      "diagnosticsCopyFailed": "Clipboard unavailable"
     },
     "logAdmin": {
       "title": "Log Management",
@@ -3362,7 +3368,14 @@
       "weakDescription": "Weak descriptions",
       "readiness": "Readiness",
       "readySignals": "{count}/5 ready",
-      "viewBrandProducts": "View products"
+      "viewBrandProducts": "View products",
+      "enable": "Enable",
+      "disable": "Disable",
+      "enabledSuccess": "Brand enabled",
+      "disabledSuccess": "Brand disabled",
+      "exportCsv": "Export CSV",
+      "exportSuccess": "Brands exported to CSV",
+      "brandsWithProducts": "{count} with products"
     },
     "notificationAdmin": {
       "title": "Notification Broadcast",
@@ -4140,7 +4153,10 @@
       "missingImages": "Missing images",
       "localizationGaps": "i18n gaps",
       "readiness": "Readiness",
-      "readySignals": "{count}/5 ready"
+      "readySignals": "{count}/5 ready",
+      "exportCsv": "Export CSV",
+      "exportSuccess": "Categories exported to CSV",
+      "categoriesWithProducts": "{count} with products · depth {depth}"
     },
     "inventoryAdmin": {
       "title": "Inventory management",

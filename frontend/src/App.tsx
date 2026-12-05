@@ -1553,13 +1553,13 @@ const StorefrontLayout: React.FC = () => {
             ))}
           </div>
           <div className="shop-footer__columns">
-            <div>
+            <nav aria-label={t('footer.customerCare')}>
               <h2>{t('footer.customerCare')}</h2>
               <Link to="/track-order">{t('footer.tracking')}</Link>
               <Link to="/products">{t('footer.howToBuy')}</Link>
               <button type="button" onClick={openSupport}>{t('footer.helpCenter')}</button>
-            </div>
-            <div>
+            </nav>
+            <nav aria-label={t('footer.about')}>
               <h2>{t('footer.about')}</h2>
               <Link to="/products?discount=true">{t('footer.dailyDeals')}</Link>
               <Link to="/coupons">{t('pages.coupons.title')}</Link>
@@ -1574,13 +1574,13 @@ const StorefrontLayout: React.FC = () => {
               </button>
               <Link to="/pet-finder">{t('nav.petFinder')}</Link>
               <Link to="/pet-gallery">{t('nav.petGallery')}</Link>
-            </div>
-            <div>
+            </nav>
+            <nav aria-label={t('footer.payments')}>
               <h2>{t('footer.payments')}</h2>
               <Link to="/cart">{t('footer.methods')}</Link>
               <Link to="/track-order">{t('footer.shipping')}</Link>
               <Link to={isAuthenticated ? '/profile?tab=orders' : '/track-order'}>{t('footer.returns')}</Link>
-            </div>
+            </nav>
           </div>
           <div className="shop-footer__bottomBar">
             <div className="shop-footer__copy">{t('footer.rights')}</div>

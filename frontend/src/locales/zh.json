@@ -2982,7 +2982,13 @@
       "urlLabel": "连接地址",
       "dbLabel": "数据库",
       "pingLabel": "心跳检测",
-      "dataIdLabel": "配置 Data ID"
+      "dataIdLabel": "配置 Data ID",
+      "autoRefreshLabel": "自动刷新间隔",
+      "autoRefreshOff": "自动刷新：关",
+      "autoRefreshInterval": "每 {seconds} 秒",
+      "copyDiagnostics": "复制诊断",
+      "diagnosticsCopied": "诊断快照已复制",
+      "diagnosticsCopyFailed": "剪贴板不可用"
     },
     "logAdmin": {
       "title": "日志管理",
@@ -3513,7 +3519,10 @@
       "missingImages": "缺少图片",
       "localizationGaps": "本地化缺口",
       "readiness": "准备度",
-      "readySignals": "{count}/5 项就绪"
+      "readySignals": "{count}/5 项就绪",
+      "exportCsv": "导出 CSV",
+      "exportSuccess": "分类已导出为 CSV",
+      "categoriesWithProducts": "{count} 个有商品 · {depth} 级"
     },
     "inventoryAdmin": {
       "title": "库存管理",
@@ -4699,7 +4708,14 @@
       "weakDescription": "描述偏弱",
       "readiness": "准备度",
       "readySignals": "{count}/5 项就绪",
-      "viewBrandProducts": "查看商品"
+      "viewBrandProducts": "查看商品",
+      "enable": "启用",
+      "disable": "停用",
+      "enabledSuccess": "品牌已启用",
+      "disabledSuccess": "品牌已停用",
+      "exportCsv": "导出 CSV",
+      "exportSuccess": "品牌已导出为 CSV",
+      "brandsWithProducts": "{count} 个含商品"
     },
     "browsingHistory": {
       "eyebrow": "最近浏览",

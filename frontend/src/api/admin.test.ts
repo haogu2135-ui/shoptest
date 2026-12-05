@@ -431,5 +431,24 @@ describe('adminApi Round 9 caching, invalidation, email outbox, and inventory le
     const orderSummaryRes = await adminApi.getOrderSummary('SO2026');
     expect(orderSummaryRes.data.PENDING_SHIPMENT).toBe(3);
     expect(mockGet).toHaveBeenCalledWith('/admin/orders/summary', { params: { search: 'SO2026' } });
+
+    mockGet.mockResolvedValueOnce({ data: { totalBrands: 6, activeBrands: 5, inactiveBrands: 1, brandsWithProducts: 4 } });
+    const brandSummaryRes = await adminApi.getBrandSummary();
+    expect(brandSummaryRes.data.brandsWithProducts).toBe(4);
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/brands/summary', {});
+
+    mockPut.mockResolvedValueOnce({ data: { id: 5, name: 'PawTech', status: 'INACTIVE' } });
+    await adminApi.updateBrandStatus(5, 'INACTIVE');
+    expect(mockPut).toHaveBeenLastCalledWith('/admin/brands/5/status', { status: 'INACTIVE' }, {});
+
+    mockGet.mockResolvedValueOnce({ data: { totalCategories: 8, rootCategories: 3, childCategories: 5, maxDepth: 3, categoriesWithProducts: 6 } });
+    const categorySummaryRes = await adminApi.getCategorySummary();
+    expect(categorySummaryRes.data.maxDepth).toBe(3);
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/categories/summary', {});
+
+    mockGet.mockResolvedValueOnce({ data: { pagePermissions: ['dashboard'], actionPermissions: [], allPermissions: ['dashboard'], superAdminOnlyPermissions: ['permissions'] } });
+    const rolePermRes = await adminApi.getRolePermissions();
+    expect(rolePermRes.data.allPermissions).toEqual(['dashboard']);
+    expect(mockGet).toHaveBeenLastCalledWith('/admin/roles/permissions', {});
   });
 });

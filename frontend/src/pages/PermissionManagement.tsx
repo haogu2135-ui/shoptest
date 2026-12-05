@@ -124,6 +124,7 @@ const PermissionManagement: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [pendingDeactivatePayload, setPendingDeactivatePayload] = useState<Partial<AdminRole> | null>(null);
   const [expandedRoleCodes, setExpandedRoleCodes] = useState<Record<string, boolean>>({});
+  const [registryExtraPermissions, setRegistryExtraPermissions] = useState<string[]>([]);
   const {
     loaded: permissionsLoaded,
     error: permissionError,
@@ -221,6 +222,30 @@ const PermissionManagement: React.FC = () => {
     }
     loadRoles();
   }, [isSuperAdmin, loadRoles, navigate, permissionCheckStatus, t]);
+
+  useEffect(() => {
+    if (permissionCheckStatus !== 'ready' || !isSuperAdmin || typeof adminApi?.getRolePermissions !== 'function') return;
+    let disposed = false;
+    const abortController = createApiAbortController();
+    Promise.resolve(adminApi.getRolePermissions({ signal: abortController.signal }))
+      .then((res) => {
+        if (disposed || abortController.signal.aborted) return;
+        const excluded = new Set([
+          ...CUSTOM_ROLE_EXCLUDED_PERMISSIONS,
+          ...(res?.data?.superAdminOnlyPermissions || []),
+          ...CUSTOM_ROLE_ASSIGNABLE_PERMISSIONS,
+        ]);
+        const extras = (res?.data?.allPermissions || []).filter((perm) => Boolean(perm) && !excluded.has(perm));
+        setRegistryExtraPermissions(Array.from(new Set(extras)));
+      })
+      .catch(() => {
+        if (!disposed && !abortController.signal.aborted) setRegistryExtraPermissions([]);
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [isSuperAdmin, permissionCheckStatus]);
 
   const filteredRoles = useMemo(() => {
     const text = keyword.trim().toLowerCase();
@@ -670,6 +695,39 @@ const PermissionManagement: React.FC = () => {
                     </section>
                   );
                 })}
+                {registryExtraPermissions.length > 0 ? (
+                  <section key="registry-extra" className="permission-management-page__permissionGroup">
+                    <div className="permission-management-page__permissionGroupHeader">
+                      <ShopCheckbox
+                        checked={registryExtraPermissions.every((permission) => selectedPermissions.includes(permission))}
+                        indeterminate={
+                          registryExtraPermissions.some((permission) => selectedPermissions.includes(permission))
+                          && !registryExtraPermissions.every((permission) => selectedPermissions.includes(permission))
+                        }
+                        onChange={(event) => toggleGroupPermissions(registryExtraPermissions, event.target.checked)}
+                        ariaLabel={`${roleEditorLabel}: ${t('pages.permissions.permissionPages')} (${t('common.all')})`}
+                        title={`${roleEditorLabel}: ${t('pages.permissions.permissionPages')} (${t('common.all')})`}
+                      >
+                        <strong>{t('pages.permissions.permissionPages')}</strong>
+                      </ShopCheckbox>
+                    </div>
+                    <div className="permission-management-page__permissionGrid">
+                      {registryExtraPermissions.map((permission) => {
+                        const permissionLabel = formatPermissionLabel(permission);
+                        return (
+                          <ShopCheckbox
+                            key={permission}
+                            value={permission}
+                            title={`${roleEditorLabel}: ${permissionLabel}`}
+                            ariaLabel={`${roleEditorLabel}: ${permissionLabel}`}
+                          >
+                            {permissionLabel}
+                          </ShopCheckbox>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ) : null}
               </div>
             </ShopCheckboxGroup>
           </Form.Item>

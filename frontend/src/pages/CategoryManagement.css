@@ -86,10 +86,18 @@
   transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.category-management-page__healthItem:hover {
+.category-management-page__healthItem:hover,
+.category-management-page__healthItem.is-active {
   border-color: #124734;
   box-shadow: 0 10px 22px rgba(18, 71, 52, 0.1);
   transform: translateY(-1px);
+}
+
+button.category-management-page__healthItem {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
 }
 
 .category-management-page__healthItem svg {

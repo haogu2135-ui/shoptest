@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudServerOutlined, DatabaseOutlined, HddOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
+import { CloudServerOutlined, CopyOutlined, DatabaseOutlined, HddOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminSystemStatus } from '../types';
@@ -18,6 +18,7 @@ import ShopSpace from '../components/ShopSpace';
 import ShopTypography from '../components/ShopTypography';
 import ShopCard from '../components/ShopCard';
 import ShopDescriptions from '../components/ShopDescriptions';
+import ShopSelect from '../components/ShopSelect';
 import message from '../components/ShopMessage';
 import './SystemMonitor.css';
 
@@ -99,8 +100,10 @@ const SystemMonitor: React.FC = () => {
   const [status, setStatus] = useState<AdminSystemStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [autoRefreshSeconds, setAutoRefreshSeconds] = useState<number>(0);
 
   const mountedRef = useRef(true);
+  const loadingRef = useRef(false);
   const statusFetchSeqRef = useRef(0);
   const statusAbortRef = useRef<AbortController | null>(null);
 
@@ -113,6 +116,7 @@ const SystemMonitor: React.FC = () => {
     const isCurrentRequest = () => mountedRef.current
       && statusFetchSeqRef.current === requestSeq
       && !abortController.signal.aborted;
+    loadingRef.current = true;
     setLoading(true);
     try {
       setLoadError(null);
@@ -131,6 +135,7 @@ const SystemMonitor: React.FC = () => {
       }
       if (shouldUpdateLoading) {
         setLoading(false);
+        loadingRef.current = false;
       }
     }
   }, [language, t]);
@@ -148,6 +153,18 @@ const SystemMonitor: React.FC = () => {
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
+
+  useEffect(() => {
+    if (autoRefreshSeconds <= 0) return;
+    const intervalId = window.setInterval(() => {
+      if (mountedRef.current && !loadingRef.current) {
+        void loadStatus();
+      }
+    }, autoRefreshSeconds * 1000);
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [autoRefreshSeconds, loadStatus]);
 
   const applicationStatus = status?.application || {
     name: '-',
@@ -241,6 +258,32 @@ const SystemMonitor: React.FC = () => {
     off: t('pages.systemMonitor.offStatus'),
   }), [t]);
   const refreshSystemStatusActionLabel = `${t('common.refresh')}: ${t('pages.systemMonitor.title')}`;
+  const handleCopyDiagnostics = async () => {
+    if (!status) return;
+    const snapshot = {
+      capturedAt: new Date().toISOString(),
+      ready: status.ready,
+      healthy: status.healthy,
+      status: status.status,
+      application: applicationStatus,
+      runtime: runtimeStatus,
+      memory: memoryStatus,
+      disk: diskStatus,
+      database: { ...databaseStatus, url: maskDatabaseUrl(databaseStatus.url) },
+      redis: redisStatus,
+      nacos: nacosStatus,
+    };
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2));
+        message.success(t('pages.systemMonitor.diagnosticsCopied'));
+        return;
+      }
+    } catch (error: unknown) {
+      // Fall through to warning toast below when clipboard permission is unavailable
+    }
+    message.warning(t('pages.systemMonitor.diagnosticsCopyFailed'));
+  };
 
   return (
     <div className="system-monitor">
@@ -250,9 +293,33 @@ const SystemMonitor: React.FC = () => {
           <Title level={2}>{t('pages.systemMonitor.title')}</Title>
           <Text type="secondary">{t('pages.systemMonitor.description')}</Text>
         </div>
-        <ShopButton icon={<ReloadOutlined />} aria-label={refreshSystemStatusActionLabel} title={refreshSystemStatusActionLabel} onClick={loadStatus} loading={loading}>
-          {t('common.refresh')}
-        </ShopButton>
+        <ShopSpace wrap className="system-monitor__heroActions">
+          <ShopSelect
+            value={autoRefreshSeconds}
+            onChange={(value) => setAutoRefreshSeconds(Number(value) || 0)}
+            ariaLabel={t('pages.systemMonitor.autoRefreshLabel')}
+            title={t('pages.systemMonitor.autoRefreshLabel')}
+            className="system-monitor__autoRefreshSelect"
+            popupClassName="shop-mobile-popup-layer"
+            options={[
+              { value: 0, label: t('pages.systemMonitor.autoRefreshOff') },
+              { value: 15, label: t('pages.systemMonitor.autoRefreshInterval', { seconds: 15 }) },
+              { value: 30, label: t('pages.systemMonitor.autoRefreshInterval', { seconds: 30 }) },
+            ]}
+          />
+          <ShopButton
+            icon={<CopyOutlined />}
+            disabled={!status}
+            aria-label={t('pages.systemMonitor.copyDiagnostics')}
+            title={t('pages.systemMonitor.copyDiagnostics')}
+            onClick={() => { void handleCopyDiagnostics(); }}
+          >
+            {t('pages.systemMonitor.copyDiagnostics')}
+          </ShopButton>
+          <ShopButton icon={<ReloadOutlined />} aria-label={refreshSystemStatusActionLabel} title={refreshSystemStatusActionLabel} onClick={loadStatus} loading={loading}>
+            {t('common.refresh')}
+          </ShopButton>
+        </ShopSpace>
       </div>
 
       {loadError && status ? (
@@ -551,6 +618,17 @@ const SystemMonitor: React.FC = () => {
                 <Text><HddOutlined /> {t('pages.systemMonitor.diskTip')}</Text>
                 <Text><CloudServerOutlined /> {t('pages.systemMonitor.nacosTip')}</Text>
                 <Text><DatabaseOutlined /> {t('pages.systemMonitor.databaseTip')}</Text>
+                <ShopSpace wrap className="system-monitor__quickNav" data-system-monitor-quick-nav="true">
+                  <ShopButton size="small" onClick={() => navigate('/admin/permissions')}>
+                    {t('adminLayout.permissions')}
+                  </ShopButton>
+                  <ShopButton size="small" onClick={() => navigate('/admin/alerts')}>
+                    {t('adminLayout.alerts')}
+                  </ShopButton>
+                  <ShopButton size="small" onClick={() => navigate('/admin/security-audit-logs')}>
+                    {t('adminLayout.auditLogs')}
+                  </ShopButton>
+                </ShopSpace>
               </ShopSpace>
             </ShopCard>
           </>

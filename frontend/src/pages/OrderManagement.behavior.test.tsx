@@ -20,6 +20,7 @@ jest.mock('../api/admin', () => ({
     batchShipOrdersCsv: jest.fn(),
     downloadBatchShipTemplate: jest.fn(),
     exportOrdersCsv: jest.fn(),
+    getOrderSummary: jest.fn(),
   },
 }));
 
@@ -1175,6 +1176,26 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
 
     await waitFor(() => {
       expect(screen.queryByText('Could not verify admin permissions. Some actions are temporarily locked.')).not.toBeInTheDocument();
+    });
+  });
+
+  it('syncs SLA and after-sales counters via adminApi.getOrderSummary', async () => {
+    (adminApi.getOrderSummary as jest.Mock).mockResolvedValueOnce({
+      data: {
+        NEEDS_ACTION: 7,
+        PENDING_SHIPMENT: 4,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/orders']}>
+        <OrderManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Damaged bag')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(adminApi.getOrderSummary).toHaveBeenCalledWith('', expect.objectContaining({ signal: expect.any(AbortSignal) }));
     });
   });
 });

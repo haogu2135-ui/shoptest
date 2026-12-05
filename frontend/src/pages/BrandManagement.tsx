@@ -6,15 +6,18 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
-import type { Brand } from '../types';
+import type { AdminBrandSummary, Brand } from '../types';
 import { useLanguage } from '../i18n';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import { imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { adminTableCell } from '../utils/adminPageHelpers';
+import { downloadBlob } from '../utils/adminDownload';
+import { csvRow } from '../utils/csvExport';
 import { BRANDS_DELETE_PERMISSION, BRANDS_WRITE_PERMISSION } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
@@ -33,9 +36,6 @@ const Text = ShopTypography.Text;
 const brandImageFallback = imageFallbacks.brand;
 const resolveBrandImage = (imageUrl?: string) => resolveApiAssetUrl(imageUrl, brandImageFallback);
 const mobilePopupClassNames = { popup: { root: 'shop-mobile-popup-layer' } };
-const brandAdminTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
-  'data-label': label,
-});
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
 );
@@ -50,6 +50,7 @@ type BrandHealthFilter = 'active' | 'missingLogo' | 'missingWebsite' | 'weakDesc
 const BrandManagement: React.FC = () => {
   const navigate = useNavigate();
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [brandSummary, setBrandSummary] = useState<AdminBrandSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [brandLoadError, setBrandLoadError] = useState<string | null>(null);
   const [brandSnapshotLoaded, setBrandSnapshotLoaded] = useState(false);
@@ -176,10 +177,18 @@ const BrandManagement: React.FC = () => {
     brandsAbortRef.current = abortController;
     setLoading(true);
     try {
-      const response = await adminApi.getBrands(undefined, { signal: abortController.signal });
+      const [response, summaryResponse] = await Promise.all([
+        adminApi.getBrands(undefined, { signal: abortController.signal }),
+        typeof adminApi?.getBrandSummary === 'function'
+          ? Promise.resolve(adminApi.getBrandSummary({ signal: abortController.signal })).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (!mountedRef.current || abortController.signal.aborted || brandsRequestSeqRef.current !== requestSeq) return;
       setBrandLoadError(null);
       setBrands(response.data);
+      if (summaryResponse?.data) {
+        setBrandSummary(summaryResponse.data);
+      }
       setBrandSnapshotLoaded(true);
     } catch (error: unknown) {
       if (!mountedRef.current || abortController.signal.aborted || brandsRequestSeqRef.current !== requestSeq) return;
@@ -313,13 +322,74 @@ const BrandManagement: React.FC = () => {
     }
   };
 
+  const handleToggleStatus = async (record: Brand) => {
+    if (!mountedRef.current || mutationRef.current) return;
+    if (!canWriteBrands) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (brandActionDisabled) {
+      message.warning(brandActionUnavailableMessage);
+      return;
+    }
+    const currentStatus = String(record.status || 'ACTIVE').trim().toUpperCase();
+    const nextStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    mutationRef.current = true;
+    setMutationPending(true);
+    try {
+      if (typeof adminApi?.updateBrandStatus === 'function') {
+        await adminApi.updateBrandStatus(record.id, nextStatus);
+      } else {
+        await adminApi.updateBrand(record.id, {
+          name: record.name,
+          description: record.description,
+          logoUrl: record.logoUrl,
+          websiteUrl: record.websiteUrl,
+          status: nextStatus,
+          sortOrder: record.sortOrder ?? 0,
+        });
+      }
+      if (!mountedRef.current) return;
+      message.success(t(nextStatus === 'ACTIVE' ? 'pages.brandAdmin.enabledSuccess' : 'pages.brandAdmin.disabledSuccess'));
+      if (mountedRef.current) await fetchBrands();
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(error, t('pages.brandAdmin.saveFailed'), language));
+    } finally {
+      mutationRef.current = false;
+      if (mountedRef.current) setMutationPending(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = csvRow([
+      'ID',
+      t('pages.brandAdmin.brandName'),
+      t('common.status'),
+      t('pages.brandAdmin.websiteUrl'),
+      t('pages.brandAdmin.sortOrder'),
+      t('pages.brandAdmin.readiness'),
+    ]);
+    const rows = filteredBrands.map((brand) => csvRow([
+      brand.id,
+      brand.name,
+      brand.status || 'ACTIVE',
+      brand.websiteUrl || '',
+      brand.sortOrder ?? 0,
+      getBrandReadiness(brand),
+    ]));
+    const blob = new Blob([`\uFEFF${[header, ...rows].join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+    downloadBlob(blob, `brands-${new Date().toISOString().slice(0, 10)}.csv`);
+    message.success(t('pages.brandAdmin.exportSuccess'));
+  };
+
   const columns = [
     {
       title: t('pages.brandAdmin.logo'),
       dataIndex: 'logoUrl',
       key: 'logoUrl',
       width: 88,
-      onCell: () => brandAdminTableCell(t('pages.brandAdmin.logo')),
+      onCell: () => adminTableCell(t('pages.brandAdmin.logo')),
       render: (url?: string, record?: Brand) => {
         const brandLabel = getBrandLabel(record);
         const logoLabel = `${t('pages.brandAdmin.logo')}: ${brandLabel}`;
@@ -336,7 +406,7 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       width: 220,
-      onCell: () => brandAdminTableCell(t('pages.brandAdmin.brand')),
+      onCell: () => adminTableCell(t('pages.brandAdmin.brand')),
       render: (name: string, record: Brand) => (
         <ShopSpace direction="vertical" size={0}>
           <Text strong>{name}</Text>
@@ -349,14 +419,14 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
-      onCell: () => brandAdminTableCell(t('pages.brandAdmin.description')),
+      onCell: () => adminTableCell(t('pages.brandAdmin.description')),
     },
     {
       title: t('common.status'),
       dataIndex: 'status',
       key: 'status',
       width: 110,
-      onCell: () => brandAdminTableCell(t('common.status')),
+      onCell: () => adminTableCell(t('common.status')),
       render: (status = 'ACTIVE') => {
         const normalizedStatus = String(status || 'ACTIVE').trim().toUpperCase();
         return <ShopTag color={statusColors[normalizedStatus] || 'default'}>{formatBrandStatus(status)}</ShopTag>;
@@ -366,7 +436,7 @@ const BrandManagement: React.FC = () => {
       title: t('pages.brandAdmin.readiness'),
       key: 'readiness',
       width: 140,
-      onCell: () => brandAdminTableCell(t('pages.brandAdmin.readiness')),
+      onCell: () => adminTableCell(t('pages.brandAdmin.readiness')),
       render: (_: unknown, record: Brand) => {
         const readySignals = getBrandReadiness(record);
         return (
@@ -381,15 +451,17 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'sortOrder',
       key: 'sortOrder',
       width: 90,
-      onCell: () => brandAdminTableCell(t('pages.brandAdmin.sortOrder')),
+      onCell: () => adminTableCell(t('pages.brandAdmin.sortOrder')),
     },
     {
       title: t('common.actions'),
       key: 'actions',
       width: 260,
-      onCell: () => brandAdminTableCell(t('common.actions')),
+      onCell: () => adminTableCell(t('common.actions')),
       render: (_: unknown, record: Brand) => {
         const brandName = getBrandLabel(record);
+        const isActive = String(record.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
+        const toggleLabel = `${t(isActive ? 'pages.brandAdmin.disable' : 'pages.brandAdmin.enable')}: ${brandName}`;
         const viewProductsActionLabel = `${t('pages.brandAdmin.viewBrandProducts')}: ${brandName}`;
         const editActionLabel = `${t('common.edit')}: ${brandName}`;
         const deleteActionLabel = `${t('common.delete')}: ${brandName}`;
@@ -404,6 +476,18 @@ const BrandManagement: React.FC = () => {
             >
               {t('pages.brandAdmin.viewBrandProducts')}
             </ShopButton>
+            {canWriteBrands ? (
+              <ShopButton
+                size="small"
+                disabled={brandActionDisabled}
+                aria-label={toggleLabel}
+                title={toggleLabel}
+                data-testid={`brand-status-toggle-${record.id}`}
+                onClick={() => { void handleToggleStatus(record); }}
+              >
+                {t(isActive ? 'pages.brandAdmin.disable' : 'pages.brandAdmin.enable')}
+              </ShopButton>
+            ) : null}
             {canWriteBrands ? <ShopButton icon={<EditOutlined />} size="small" disabled={brandActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(record)}>
               {t('common.edit')}
             </ShopButton> : null}
@@ -514,6 +598,20 @@ const BrandManagement: React.FC = () => {
               { value: 'INACTIVE', label: t('status.INACTIVE') },
             ]}
           />
+          {brandSummary ? (
+            <ShopTag color="green" data-testid="brand-summary-products-tag">
+              {t('pages.brandAdmin.brandsWithProducts', { count: brandSummary.brandsWithProducts })}
+            </ShopTag>
+          ) : null}
+          <ShopButton
+            icon={<DownloadOutlined />}
+            disabled={brandActionDisabled || filteredBrands.length === 0}
+            aria-label={`${t('pages.brandAdmin.exportCsv')}: ${brandPageLabel}`}
+            title={`${t('pages.brandAdmin.exportCsv')}: ${brandPageLabel}`}
+            onClick={handleExportCsv}
+          >
+            {t('pages.brandAdmin.exportCsv')}
+          </ShopButton>
           {canWriteBrands ? (
             <ShopButton type="primary" icon={<PlusOutlined />} disabled={brandActionDisabled} aria-label={addBrandActionLabel} title={addBrandActionLabel} onClick={() => openModal()}>
               {t('pages.brandAdmin.addBrand')}

@@ -701,3 +701,23 @@
   border-color: rgba(207, 19, 34, 0.22);
   background: rgba(207, 19, 34, 0.04);
 }
+
+.system-monitor__heroActions {
+  justify-content: flex-end;
+}
+
+.system-monitor__autoRefreshSelect {
+  min-width: 140px;
+}
+
+.system-monitor__quickNav {
+  margin-top: 6px;
+}
+
+@media (max-width: 720px) {
+  .system-monitor__heroActions,
+  .system-monitor__quickNav .ant-btn,
+  .system-monitor__heroActions .ant-btn {
+    min-height: 44px;
+  }
+}

@@ -2946,7 +2946,13 @@
       "channelBlocked": "Bloqueado",
       "paymentWebhooks": "Webhooks del proveedor",
       "channelWebhookReady": "Webhook listo",
-      "channelWebhookMissing": "Webhook faltante"
+      "channelWebhookMissing": "Webhook faltante",
+      "autoRefreshLabel": "Intervalo de actualización automática",
+      "autoRefreshOff": "Auto: No",
+      "autoRefreshInterval": "Auto: {seconds}s",
+      "copyDiagnostics": "Copiar diagnóstico",
+      "diagnosticsCopied": "Diagnóstico copiado al portapapeles",
+      "diagnosticsCopyFailed": "Portapapeles no disponible"
     },
     "adminOrders": {
       "orderLabel": "Pedido",

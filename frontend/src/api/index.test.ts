@@ -4481,4 +4481,25 @@ const { adminApi } = require('./admin');
     expect(checkRes.data.subscribed).toBe(true);
     expect(mockGet).toHaveBeenLastCalledWith('/stock-alerts/me/check', { params: { productId: 55 } });
   });
+
+  it('wires Round 9 questionApi.deleteMine and logisticsCarrierApi.updateStatus', async () => {
+    const {
+      questionApi,
+      logisticsCarrierApi,
+    } = require('./storefront');
+
+    mockDelete.mockResolvedValueOnce({
+      data: { message: 'Question deleted', questionId: 99 },
+    });
+    const delQuestionRes = await questionApi.deleteMine(99);
+    expect(delQuestionRes.data.questionId).toBe(99);
+    expect(mockDelete).toHaveBeenLastCalledWith('/product-questions/me/99', {});
+
+    mockPut.mockResolvedValueOnce({
+      data: { id: 3, name: 'DHL', trackingCode: '100001', status: 'INACTIVE' },
+    });
+    const carrierStatusRes = await logisticsCarrierApi.updateStatus(3, 'INACTIVE');
+    expect(carrierStatusRes.data.status).toBe('INACTIVE');
+    expect(mockPut).toHaveBeenLastCalledWith('/admin/logistics-carriers/3/status', { status: 'INACTIVE' }, {});
+  });
 });

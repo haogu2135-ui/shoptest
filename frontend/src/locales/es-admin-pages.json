@@ -839,7 +839,14 @@
       "weakDescription": "Descripciones débiles",
       "readiness": "Preparación",
       "readySignals": "{count}/5 listo",
-      "viewBrandProducts": "Ver productos"
+      "viewBrandProducts": "Ver productos",
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "enabledSuccess": "Marca activada",
+      "disabledSuccess": "Marca desactivada",
+      "exportCsv": "Exportar CSV",
+      "exportSuccess": "Marcas exportadas a CSV",
+      "brandsWithProducts": "{count} con productos"
     },
     "bugAdmin": {
       "title": "Gestión de bugs",
@@ -977,7 +984,10 @@
       "missingImages": "Imágenes faltantes",
       "localizationGaps": "Traducciones incompletas",
       "readiness": "Preparación",
-      "readySignals": "{count}/5 listo"
+      "readySignals": "{count}/5 listo",
+      "exportCsv": "Exportar CSV",
+      "exportSuccess": "Categorías exportadas a CSV",
+      "categoriesWithProducts": "{count} con productos · nivel {depth}"
     },
     "configCenter": {
       "title": "Centro de configuración",

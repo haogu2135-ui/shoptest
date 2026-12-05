@@ -13,6 +13,7 @@ import { useLanguage } from '../i18n';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { adminTableCell } from '../utils/adminPageHelpers';
 import {
   LOGISTICS_CARRIERS_DELETE_PERMISSION,
   LOGISTICS_CARRIERS_WRITE_PERMISSION,
@@ -35,10 +36,6 @@ type LogisticsCarrierFormValues = Pick<LogisticsCarrier, 'name' | 'trackingCode'
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
 );
-
-const carrierTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
-  'data-label': label,
-});
 
 const LogisticsCarrierManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -272,6 +269,42 @@ const LogisticsCarrierManagement: React.FC = () => {
     }
   };
 
+  const handleToggleCarrierStatus = async (carrier: LogisticsCarrier) => {
+    if (!mountedRef.current || mutationRef.current) return;
+    if (!canWriteCarriers) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (carrierActionDisabled) {
+      message.warning(carrierActionUnavailableMessage);
+      return;
+    }
+    const nextStatus = String(carrier.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    mutationRef.current = true;
+    setMutationPending(true);
+    try {
+      if (typeof logisticsCarrierApi?.updateStatus === 'function') {
+        await logisticsCarrierApi.updateStatus(carrier.id, nextStatus);
+      } else {
+        await logisticsCarrierApi.update(carrier.id, {
+          name: carrier.name,
+          trackingCode: carrier.trackingCode,
+          status: nextStatus,
+          sortOrder: carrier.sortOrder ?? 0,
+        });
+      }
+      if (!mountedRef.current) return;
+      message.success(t('pages.logisticsCarriers.saved'));
+      if (mountedRef.current) await fetchCarriers();
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      message.error(getApiErrorMessage(err, t('pages.logisticsCarriers.saveFailed'), language));
+    } finally {
+      mutationRef.current = false;
+      if (mountedRef.current) setMutationPending(false);
+    }
+  };
+
   const showInitialCarrierLoading = loading && !carrierSnapshotLoaded;
   const carrierSnapshotUnavailable = Boolean(carrierLoadError) && !carrierSnapshotLoaded;
   const canRenderCarrierSnapshot = !showInitialCarrierLoading && !carrierSnapshotUnavailable;
@@ -433,21 +466,21 @@ const LogisticsCarrierManagement: React.FC = () => {
             title: t('pages.logisticsCarriers.name'),
             dataIndex: 'name',
             key: 'name',
-            onCell: () => carrierTableCell(t('pages.logisticsCarriers.name')),
+            onCell: () => adminTableCell(t('pages.logisticsCarriers.name')),
           },
           {
             title: t('pages.logisticsCarriers.trackingCode'),
             dataIndex: 'trackingCode',
             key: 'trackingCode',
             width: 180,
-            onCell: () => carrierTableCell(t('pages.logisticsCarriers.trackingCode')),
+            onCell: () => adminTableCell(t('pages.logisticsCarriers.trackingCode')),
           },
           {
             title: t('common.status'),
             dataIndex: 'status',
             key: 'status',
             width: 120,
-            onCell: () => carrierTableCell(t('common.status')),
+            onCell: () => adminTableCell(t('common.status')),
             render: (status: string) => (
               <ShopTag color={String(status || '').trim().toUpperCase() === 'ACTIVE' ? 'green' : 'default'}>
                 {formatCarrierStatus(status)}
@@ -458,7 +491,7 @@ const LogisticsCarrierManagement: React.FC = () => {
             title: t('pages.logisticsCarriers.readiness'),
             key: 'readiness',
             width: 150,
-            onCell: () => carrierTableCell(t('pages.logisticsCarriers.readiness')),
+            onCell: () => adminTableCell(t('pages.logisticsCarriers.readiness')),
             render: (_: unknown, carrier: LogisticsCarrier) => {
               const readySignals = getCarrierReadiness(carrier);
               return (
@@ -473,19 +506,33 @@ const LogisticsCarrierManagement: React.FC = () => {
             dataIndex: 'sortOrder',
             key: 'sortOrder',
             width: 100,
-            onCell: () => carrierTableCell(t('pages.logisticsCarriers.sortOrder')),
+            onCell: () => adminTableCell(t('pages.logisticsCarriers.sortOrder')),
           },
           {
             title: t('common.actions'),
             key: 'actions',
-            width: 180,
-            onCell: () => carrierTableCell(t('common.actions')),
+            width: 240,
+            onCell: () => adminTableCell(t('common.actions')),
             render: (_: unknown, carrier: LogisticsCarrier) => {
               const carrierName = carrier.name || `#${carrier.id}`;
+              const isActive = String(carrier.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
+              const toggleActionLabel = `${t(isActive ? 'pages.brandAdmin.disable' : 'pages.brandAdmin.enable')}: ${carrierName}`;
               const editActionLabel = `${t('common.edit')}: ${carrierName}`;
               const deleteActionLabel = `${t('common.delete')}: ${carrierName}`;
               return (
-                <ShopSpace>
+                <ShopSpace wrap>
+                  {canWriteCarriers ? (
+                    <ShopButton
+                      size="small"
+                      disabled={carrierActionDisabled}
+                      aria-label={toggleActionLabel}
+                      title={toggleActionLabel}
+                      data-testid={`carrier-status-toggle-${carrier.id}`}
+                      onClick={() => { void handleToggleCarrierStatus(carrier); }}
+                    >
+                      {t(isActive ? 'pages.brandAdmin.disable' : 'pages.brandAdmin.enable')}
+                    </ShopButton>
+                  ) : null}
                   {canWriteCarriers ? <ShopButton size="small" disabled={carrierActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(carrier)}>{t('common.edit')}</ShopButton> : null}
                   {canDeleteCarriers ? (
                     <ShopPopconfirm rootClassName="shop-mobile-popup-layer"

@@ -322,6 +322,8 @@ const OrderManagement: React.FC = () => {
   const refundPaymentAbortRef = useRef<AbortController | null>(null);
   const fetchOrdersRequestSeqRef = useRef(0);
   const fetchOrdersAbortRef = useRef<AbortController | null>(null);
+  const summaryRequestSeqRef = useRef(0);
+  const summaryAbortRef = useRef<AbortController | null>(null);
   const packingSlipsSeqRef = useRef(0);
   const packingSlipsAbortRef = useRef<AbortController | null>(null);
   const lastUrlKeywordRef = useRef((searchParams.get('keyword') || searchParams.get('search') || '').trim());
@@ -434,6 +436,26 @@ const OrderManagement: React.FC = () => {
     }
   }, [language, t]);
 
+  const refreshOrderSummary = useCallback(async (searchValue?: string) => {
+    if (typeof adminApi?.getOrderSummary !== 'function') return;
+    const requestSeq = summaryRequestSeqRef.current + 1;
+    summaryRequestSeqRef.current = requestSeq;
+    summaryAbortRef.current?.abort();
+    const abortController = createApiAbortController();
+    summaryAbortRef.current = abortController;
+    try {
+      const res = await adminApi.getOrderSummary(searchValue, { signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted || summaryRequestSeqRef.current !== requestSeq) return;
+      if (res?.data && typeof res.data === 'object') {
+        setOrderSummary((prev) => ({ ...prev, ...res.data }));
+      }
+    } catch (error: unknown) {
+      if (abortController.signal.aborted || !mountedRef.current) return;
+    } finally {
+      if (summaryAbortRef.current === abortController) summaryAbortRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -441,6 +463,9 @@ const OrderManagement: React.FC = () => {
     fetchOrdersRequestSeqRef.current += 1;
     fetchOrdersAbortRef.current?.abort();
     fetchOrdersAbortRef.current = null;
+    summaryRequestSeqRef.current += 1;
+    summaryAbortRef.current?.abort();
+    summaryAbortRef.current = null;
     detailRequestSeqRef.current += 1;
     detailRequestAbortRef.current?.abort();
     detailRequestAbortRef.current = null;
@@ -485,7 +510,8 @@ const OrderManagement: React.FC = () => {
       page: 1,
       size: pageSizeRef.current,
     });
-  }, [debouncedSearchText, fetchOrders, filterStatus, invoiceRequestedParam, quickFilter]);
+    void refreshOrderSummary(debouncedSearchText);
+  }, [debouncedSearchText, fetchOrders, filterStatus, invoiceRequestedParam, quickFilter, refreshOrderSummary]);
 
   useEffect(() => {
     const { status: nextStatus, quick: nextQuick } = resolveOrderRouteFilters(searchParams);

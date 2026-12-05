@@ -5,10 +5,10 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { BranchesOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { BranchesOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
-import type { Category } from '../types';
+import type { AdminCategorySummary, Category } from '../types';
 import {
   buildCategoryTree,
   descendantIdSet,
@@ -20,6 +20,9 @@ import { useLanguage } from '../i18n';
 import { imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
+import { adminTableCell } from '../utils/adminPageHelpers';
+import { downloadBlob } from '../utils/adminDownload';
+import { csvRow } from '../utils/csvExport';
 import { CATEGORIES_DELETE_PERMISSION, CATEGORIES_WRITE_PERMISSION } from '../utils/roles';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import ShopButton from '../components/ShopButton';
@@ -63,11 +66,13 @@ const isFormValidationError = (error: unknown): error is { errorFields: unknown[
 const CategoryManagement: React.FC = () => {
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
+  const [categorySummary, setCategorySummary] = useState<AdminCategorySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [categoryLoadError, setCategoryLoadError] = useState<string | null>(null);
   const [categorySnapshotLoaded, setCategorySnapshotLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [keyword, setKeyword] = useState('');
+  const [healthFilter, setHealthFilter] = useState<'missingImages' | 'localizationGaps' | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
@@ -168,9 +173,18 @@ const CategoryManagement: React.FC = () => {
 
   const displayCategoryTree = useMemo(() => {
     const text = keyword.trim().toLowerCase();
-    if (!text) return categoryTree;
+    if (!text && !healthFilter) return categoryTree;
 
     const matches = (category: Category) => {
+      if (healthFilter === 'missingImages' && Boolean(category.imageUrl?.trim())) return false;
+      if (
+        healthFilter === 'localizationGaps'
+        && Boolean(category.localizedContent?.en?.name?.trim())
+        && Boolean(category.localizedContent?.es?.name?.trim())
+      ) {
+        return false;
+      }
+      if (!text) return true;
       const contains = (value?: string | null) => Boolean(value && value.toLowerCase().includes(text));
       return contains(category.name)
         || contains(category.description)
@@ -194,7 +208,7 @@ const CategoryManagement: React.FC = () => {
     };
 
     return filterTree(categoryTree);
-  }, [categoryTree, flatCategories, keyword, language]);
+  }, [categoryTree, flatCategories, healthFilter, keyword, language]);
 
   const fetchCategories = useCallback(async () => {
     const requestSeq = categoriesRequestSeqRef.current + 1;
@@ -204,10 +218,18 @@ const CategoryManagement: React.FC = () => {
     categoriesAbortRef.current = abortController;
     setLoading(true);
     try {
-      const res = await adminApi.getCategories({ signal: abortController.signal });
+      const [res, summaryRes] = await Promise.all([
+        adminApi.getCategories({ signal: abortController.signal }),
+        typeof adminApi?.getCategorySummary === 'function'
+          ? Promise.resolve(adminApi.getCategorySummary({ signal: abortController.signal })).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (!mountedRef.current || abortController.signal.aborted || categoriesRequestSeqRef.current !== requestSeq) return;
       setCategoryLoadError(null);
       setCategories(res.data);
+      if (summaryRes?.data) {
+        setCategorySummary(summaryRes.data);
+      }
       setCategorySnapshotLoaded(true);
     } catch (error: unknown) {
       if (!mountedRef.current || abortController.signal.aborted || categoriesRequestSeqRef.current !== requestSeq) return;
@@ -388,9 +410,27 @@ const CategoryManagement: React.FC = () => {
     form.resetFields();
   };
 
-  const categoryTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
-    'data-label': label,
-  });
+  const handleExportCsv = () => {
+    const header = csvRow([
+      'ID',
+      t('pages.categoryAdmin.name'),
+      t('pages.categoryAdmin.level'),
+      t('pages.categoryAdmin.parent'),
+      t('common.image'),
+      t('pages.categoryAdmin.readiness'),
+    ]);
+    const rows = flattenCategoryTree(displayCategoryTree).map((cat) => csvRow([
+      cat.id,
+      getCategoryPath(flatCategories, cat.id, language) || cat.name,
+      cat.level || 1,
+      cat.parentId ? getCategoryLabel(byId.get(cat.parentId)) : t('pages.categoryAdmin.root'),
+      cat.imageUrl || '',
+      getCategoryReadiness(cat),
+    ]));
+    const blob = new Blob([`\uFEFF${[header, ...rows].join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+    downloadBlob(blob, `categories-${new Date().toISOString().slice(0, 10)}.csv`);
+    message.success(t('pages.categoryAdmin.exportSuccess'));
+  };
 
   const columns = [
     {
@@ -398,7 +438,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'imageUrl',
       key: 'imageUrl',
       width: 88,
-      onCell: () => categoryTableCell(t('common.image')),
+      onCell: () => adminTableCell(t('common.image')),
       render: (url?: string, record?: Category) => {
         const imageLabel = record ? `${t('common.image')}: ${getCategoryLabel(record)}` : t('common.image');
         return (
@@ -423,7 +463,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       width: 220,
-      onCell: () => categoryTableCell(t('pages.categoryAdmin.name')),
+      onCell: () => adminTableCell(t('pages.categoryAdmin.name')),
       render: (name: string, record: Category) => (
         <ShopSpace direction="vertical" size={0}>
           <Text strong>{record.localizedContent?.[language]?.name || record.localizedContent?.en?.name || name}</Text>
@@ -438,7 +478,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'level',
       key: 'level',
       width: 100,
-      onCell: () => categoryTableCell(t('pages.categoryAdmin.level')),
+      onCell: () => adminTableCell(t('pages.categoryAdmin.level')),
       render: (level: number) => <ShopTag color={level === 1 ? 'orange' : level === 2 ? 'blue' : 'green'}>{t('pages.categoryAdmin.levelValue', { level: level || 1 })}</ShopTag>,
     },
     {
@@ -446,7 +486,7 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'parentId',
       key: 'parentId',
       width: 180,
-      onCell: () => categoryTableCell(t('pages.categoryAdmin.parent')),
+      onCell: () => adminTableCell(t('pages.categoryAdmin.parent')),
       render: (parentId?: number | null) => {
         const parent = parentId ? byId.get(parentId) : null;
         return parent ? parent.localizedContent?.[language]?.name || parent.localizedContent?.en?.name || parent.name : t('pages.categoryAdmin.root');
@@ -457,14 +497,14 @@ const CategoryManagement: React.FC = () => {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
-      onCell: () => categoryTableCell(t('pages.categoryAdmin.description')),
+      onCell: () => adminTableCell(t('pages.categoryAdmin.description')),
       render: (description: string, record: Category) => record.localizedContent?.[language]?.description || record.localizedContent?.en?.description || description,
     },
     {
       title: t('pages.categoryAdmin.readiness'),
       key: 'readiness',
       width: 140,
-      onCell: () => categoryTableCell(t('pages.categoryAdmin.readiness')),
+      onCell: () => adminTableCell(t('pages.categoryAdmin.readiness')),
       render: (_: unknown, record: Category) => {
         const readySignals = getCategoryReadiness(record);
         const readinessLabel = `${t('pages.categoryAdmin.readiness')}: ${getCategoryLabel(record)} ${t('pages.categoryAdmin.readySignals', { count: readySignals })}`;
@@ -479,7 +519,7 @@ const CategoryManagement: React.FC = () => {
       title: t('common.actions'),
       key: 'action',
       width: 280,
-      onCell: () => categoryTableCell(t('common.actions')),
+      onCell: () => adminTableCell(t('common.actions')),
       render: (_: unknown, record: Category) => {
         const categoryName = getCategoryLabel(record);
         const childActionLabel = `${t('pages.categoryAdmin.child')}: ${categoryName}`;
@@ -603,6 +643,23 @@ const CategoryManagement: React.FC = () => {
             aria-label={categorySearchLabel}
             title={categorySearchLabel}
           />
+          {categorySummary ? (
+            <ShopTag color="green" data-testid="category-summary-products-tag">
+              {t('pages.categoryAdmin.categoriesWithProducts', {
+                count: categorySummary.categoriesWithProducts,
+                depth: categorySummary.maxDepth,
+              })}
+            </ShopTag>
+          ) : null}
+          <ShopButton
+            icon={<DownloadOutlined />}
+            disabled={categoryActionDisabled || displayCategoryTree.length === 0}
+            aria-label={`${t('pages.categoryAdmin.exportCsv')}: ${categoryPageLabel}`}
+            title={`${t('pages.categoryAdmin.exportCsv')}: ${categoryPageLabel}`}
+            onClick={handleExportCsv}
+          >
+            {t('pages.categoryAdmin.exportCsv')}
+          </ShopButton>
           {canWriteCategories ? (
             <ShopButton type="primary" icon={<PlusOutlined />} disabled={categoryActionDisabled} aria-label={addRootCategoryLabel} title={addRootCategoryLabel} onClick={() => openModal()}>
               {t('pages.categoryAdmin.addRoot')}
@@ -638,16 +695,30 @@ const CategoryManagement: React.FC = () => {
             <strong>{categoryHealth.leafCategories}</strong>
             <span>{t('pages.categoryAdmin.leafCount')}</span>
           </div>
-          <div className={`category-management-page__healthItem ${categoryHealth.missingImages ? 'is-risk' : 'is-ok'}`} role="group" aria-label={categoryHealthLabels.missingImages} title={categoryHealthLabels.missingImages}>
+          <button
+            type="button"
+            className={`category-management-page__healthItem ${categoryHealth.missingImages ? 'is-risk' : 'is-ok'}${healthFilter === 'missingImages' ? ' is-active' : ''}`}
+            aria-pressed={healthFilter === 'missingImages'}
+            aria-label={categoryHealthLabels.missingImages}
+            title={categoryHealthLabels.missingImages}
+            onClick={() => setHealthFilter((prev) => (prev === 'missingImages' ? null : 'missingImages'))}
+          >
             <PictureOutlined />
             <strong>{categoryHealth.missingImages}</strong>
             <span>{t('pages.categoryAdmin.missingImages')}</span>
-          </div>
-          <div className={`category-management-page__healthItem ${categoryHealth.localizationGaps ? 'is-risk' : 'is-ok'}`} role="group" aria-label={categoryHealthLabels.localizationGaps} title={categoryHealthLabels.localizationGaps}>
+          </button>
+          <button
+            type="button"
+            className={`category-management-page__healthItem ${categoryHealth.localizationGaps ? 'is-risk' : 'is-ok'}${healthFilter === 'localizationGaps' ? ' is-active' : ''}`}
+            aria-pressed={healthFilter === 'localizationGaps'}
+            aria-label={categoryHealthLabels.localizationGaps}
+            title={categoryHealthLabels.localizationGaps}
+            onClick={() => setHealthFilter((prev) => (prev === 'localizationGaps' ? null : 'localizationGaps'))}
+          >
             <GlobalOutlined />
             <strong>{categoryHealth.localizationGaps}</strong>
             <span>{t('pages.categoryAdmin.localizationGaps')}</span>
-          </div>
+          </button>
         </div>
       </section>
 
@@ -662,11 +733,11 @@ const CategoryManagement: React.FC = () => {
         pagination={false}
         scroll={{ x: 1240 }}
         locale={{
-          emptyText: keyword.trim() ? (
+          emptyText: (keyword.trim() || healthFilter) ? (
             <div className="category-management-page__filteredEmpty">
               <Text strong>{t('common.filteredEmptyTitle')}</Text>
               <Text type="secondary">{t('common.filteredEmptyDescription')}</Text>
-              <ShopButton size="small" onClick={() => setKeyword('')}>
+              <ShopButton size="small" onClick={() => { setKeyword(''); setHealthFilter(null); }}>
                 {t('common.resetFilters')}
               </ShopButton>
             </div>

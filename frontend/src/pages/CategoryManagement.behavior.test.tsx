@@ -11,6 +11,7 @@ const mockMessageError = jest.fn();
 jest.mock('../api/admin', () => ({
   adminApi: {
     getCategories: jest.fn(),
+    getCategorySummary: jest.fn(),
     getMyPermissions: jest.fn(),
     createCategory: jest.fn(),
     updateCategory: jest.fn(),
@@ -173,5 +174,32 @@ describe('CategoryManagement multi-locale preservation & permissions', () => {
     expect(container.querySelector('td[data-label="Category name"]')).not.toBeNull();
     expect(container.querySelector('td[data-label="Level"]')).not.toBeNull();
     expect(container.querySelector('td[data-label="Actions"]')).not.toBeNull();
+  });
+
+  it('hydrates adminApi.getCategorySummary badge and filters missing-image readiness items', async () => {
+    (adminApi.getCategorySummary as jest.Mock).mockResolvedValueOnce({
+      data: { totalCategories: 2, rootCategories: 2, childCategories: 0, maxDepth: 1, categoriesWithProducts: 1 },
+    });
+    (adminApi.getCategories as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 10, name: 'Dog Food', level: 1, imageUrl: 'https://cdn.example/dog.jpg', localizedContent: { en: { name: 'Dog Food' }, es: { name: 'Comida' } } },
+        { id: 11, name: 'Cat Toys', level: 1, imageUrl: '', localizedContent: { en: { name: 'Cat Toys' }, es: { name: 'Juguetes' } } },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/categories']}>
+        <CategoryManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('1 with products · depth 1')).toBeInTheDocument();
+    const missingImagesBtn = screen.getByRole('button', { name: /Missing images/i });
+    fireEvent.click(missingImagesBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Dog Food')).not.toBeInTheDocument();
+      expect(screen.getAllByText('Cat Toys').length).toBeGreaterThan(0);
+    });
   });
 });

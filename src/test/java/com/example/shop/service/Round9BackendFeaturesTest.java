@@ -120,8 +120,10 @@ class Round9BackendFeaturesTest {
         child.setLevel(2);
 
         when(categoryRepo.findAllByOrderByLevelAscParentIdAscNameAscIdAsc(any())).thenReturn(List.of(root, child));
-        when(categoryRepo.findByParentIdIn(List.of(1L))).thenReturn(List.of(child));
-        when(categoryRepo.findByParentIdIn(List.of(2L))).thenReturn(List.of());
+        when(categoryRepo.findByParentIdIn(any())).thenAnswer(inv -> {
+            List<Long> parentIds = inv.getArgument(0);
+            return parentIds != null && parentIds.contains(1L) ? List.of(child) : List.of();
+        });
         when(productRepo.countPublicProductsByCategoryIds(any()))
                 .thenReturn(List.<Object[]>of(new Object[]{2L, 6L}));
 
