@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -659,7 +659,7 @@ const BrandManagement: React.FC = () => {
             title={missingLogoMetricLabel}
             onClick={() => toggleHealthFilter('missingLogo')}
           >
-            <PictureOutlined />
+            <ShopIcon path={SI.image} />
             <strong>{brandHealth.missingLogo}</strong>
             <span>{t('pages.brandAdmin.missingLogo')}</span>
           </button>

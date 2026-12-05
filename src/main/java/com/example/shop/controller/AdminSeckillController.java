@@ -54,6 +54,21 @@ public class AdminSeckillController {
         return ResponseEntity.ok(seckillService.findAdminCampaigns());
     }
 
+    @GetMapping("/summary")
+    public ResponseEntity<Map<String, Long>> summary() {
+        return ResponseEntity.ok(seckillService.adminSummary());
+    }
+
+    @GetMapping("/{campaignId}")
+    public ResponseEntity<?> getById(@PathVariable Long campaignId) {
+        try {
+            SeckillCampaignResponse response = seckillService.findAdminCampaign(campaignId);
+            return response == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(response);
+        } catch (IllegalArgumentException exception) {
+            return ResponseEntity.badRequest().body(Map.of("error", safeMessage(exception)));
+        }
+    }
+
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody(required = false) SeckillCampaignWriteRequest request,
                                     Authentication authentication,

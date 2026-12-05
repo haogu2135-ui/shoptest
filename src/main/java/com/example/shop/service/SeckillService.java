@@ -210,6 +210,75 @@ public class SeckillService implements SeckillModule {
                 Sort.by(Sort.Direction.DESC, "startAt", "id"))).getContent(), false, now);
     }
 
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public SeckillCampaignResponse findAdminCampaign(Long campaignId) {
+        if (campaignId == null || campaignId <= 0) {
+            throw new IllegalArgumentException("Invalid campaignId");
+        }
+        SeckillCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
+        if (campaign == null) {
+            return null;
+        }
+        return toResponse(campaign, false, LocalDateTime.now());
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Long> adminSummary() {
+        List<SeckillCampaignResponse> campaigns = findAdminCampaigns();
+        long total = campaigns == null ? 0L : campaigns.size();
+        long draft = 0L;
+        long published = 0L;
+        long paused = 0L;
+        long activeNow = 0L;
+        long upcoming = 0L;
+        long ended = 0L;
+        long reservedStock = 0L;
+        long remainingStock = 0L;
+        if (campaigns != null) {
+            for (SeckillCampaignResponse campaign : campaigns) {
+                if (campaign == null) {
+                    continue;
+                }
+                String status = normalizeStatus(campaign.getStatus());
+                if ("DRAFT".equals(status)) {
+                    draft++;
+                } else if ("PUBLISHED".equals(status)) {
+                    published++;
+                } else if ("PAUSED".equals(status)) {
+                    paused++;
+                }
+                String state = campaign.getState() == null ? "" : campaign.getState().trim().toUpperCase(Locale.ROOT);
+                if ("ONGOING".equals(state)) {
+                    activeNow++;
+                } else if ("UPCOMING".equals(state)) {
+                    upcoming++;
+                } else if ("ENDED".equals(state)) {
+                    ended++;
+                }
+                if (campaign.getItems() != null) {
+                    for (SeckillItemResponse item : campaign.getItems()) {
+                        if (item == null) {
+                            continue;
+                        }
+                        reservedStock += item.getSold() == null ? 0L : Math.max(0, item.getSold());
+                        remainingStock += item.getRemaining() == null ? 0L : Math.max(0, item.getRemaining());
+                    }
+                }
+            }
+        }
+        Map<String, Long> summary = new LinkedHashMap<>();
+        summary.put("totalCampaigns", total);
+        summary.put("draftCampaigns", draft);
+        summary.put("publishedCampaigns", published);
+        summary.put("pausedCampaigns", paused);
+        summary.put("activeNowCampaigns", activeNow);
+        summary.put("upcomingCampaigns", upcoming);
+        summary.put("endedCampaigns", ended);
+        summary.put("totalReservedStock", reservedStock);
+        summary.put("totalRemainingStock", remainingStock);
+        return summary;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public SeckillCampaignResponse createCampaign(SeckillCampaignWriteRequest request) {
         validateWriteRequest(request);

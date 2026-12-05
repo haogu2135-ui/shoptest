@@ -14,7 +14,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, StarOutlined, StarFilled,
   SearchOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined, LinkOutlined,
-  DownOutlined, UpOutlined,
 } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
@@ -2966,7 +2965,7 @@ const ProductManagement: React.FC = () => {
           <ShopSpace size="small" wrap>
             <ShopButton
               size="small"
-              icon={importHistoryExpanded ? <UpOutlined /> : <DownOutlined />}
+              icon={<ShopIcon path={importHistoryExpanded ? SI.arrowUp : SI.arrowDown} />}
               aria-expanded={importHistoryExpanded}
               aria-controls="product-import-history-panel"
               onClick={() => setImportHistoryExpanded((prev) => !prev)}

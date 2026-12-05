@@ -6,7 +6,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import type { ColumnsType } from 'antd/es/table';
-import { AlertOutlined, CheckCircleOutlined, DeleteOutlined, EyeOutlined, MailOutlined, ReloadOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
+import { AlertOutlined, CheckCircleOutlined, DeleteOutlined, EyeOutlined, MailOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminEmailDeliveryDetail, AdminEmailDeliveryItem, AdminEmailDeliverySummary, SystemAlert, SystemAlertSummary } from '../types';
@@ -944,7 +945,7 @@ const AlertManagement: React.FC = () => {
             {t('common.refresh')}
           </ShopButton>
           {canRunSelfCheck && activeTab === 'alerts' ? (
-            <ShopButton type="primary" icon={<ToolOutlined />} loading={acting === 'self-check'} disabled={alertActionDisabled} aria-label={selfCheckActionLabel} title={selfCheckActionLabel} onClick={runSelfCheck}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.settings} />} loading={acting === 'self-check'} disabled={alertActionDisabled} aria-label={selfCheckActionLabel} title={selfCheckActionLabel} onClick={runSelfCheck}>
               {t('pages.alertAdmin.selfCheck')}
             </ShopButton>
           ) : null}

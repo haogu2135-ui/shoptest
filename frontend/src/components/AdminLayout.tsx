@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Layout, Menu, type MenuProps } from 'antd';
 import {
   AppstoreOutlined, DatabaseOutlined,
-  ShoppingOutlined, TeamOutlined, StarOutlined, QuestionCircleOutlined,
+  ShoppingOutlined, TeamOutlined, StarOutlined,
   GiftOutlined,
-  SafetyCertificateOutlined, AuditOutlined, ApiOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined,
-  FileTextOutlined, ThunderboltOutlined, ControlOutlined, AlertOutlined, StopOutlined,
+  SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined,
+  ThunderboltOutlined, ControlOutlined, AlertOutlined, StopOutlined,
   BugOutlined, GlobalOutlined, SearchOutlined, UserOutlined, CrownOutlined,
 } from '@ant-design/icons';
 import { ShopIcon, SI } from './ShopIcon';
@@ -182,7 +182,7 @@ const AdminLayout: React.FC = () => {
       canSee(LOYALTY_PAGE_PERMISSION) ? { key: '/admin/loyalty', icon: <CrownOutlined />, label: t('adminLayout.loyaltyNav') } : null,
       isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
       canSee('reviews') ? { key: '/admin/reviews', icon: <StarOutlined />, label: t('adminLayout.reviews') } : null,
-      canSee('questions') ? { key: '/admin/questions', icon: <QuestionCircleOutlined />, label: t('adminLayout.questions') } : null,
+      canSee('questions') ? { key: '/admin/questions', icon: <ShopIcon path={SI.help} />, label: t('adminLayout.questions') } : null,
       canSee('coupons') ? { key: '/admin/coupons', icon: <GiftOutlined />, label: t('adminLayout.coupons') } : null,
       canSee('notifications') ? { key: '/admin/notifications', icon: <ShopIcon path={SI.bell} />, label: t('adminLayout.notifications') } : null,
       canSee('announcements') ? { key: '/admin/announcements', icon: <ShopIcon path={SI.sound} />, label: t('adminLayout.announcements') } : null,
@@ -200,9 +200,9 @@ const AdminLayout: React.FC = () => {
       } : null,
       canSeeBugs ? { key: '/admin/bugs', icon: <BugOutlined />, label: t('adminLayout.bugs') } : null,
       canSee('ip-blacklist') ? { key: '/admin/ip-blacklist', icon: <StopOutlined />, label: t('adminLayout.ipBlacklist') } : null,
-      canSee('logs') ? { key: '/admin/logs', icon: <FileTextOutlined />, label: t('adminLayout.logs') } : null,
+      canSee('logs') ? { key: '/admin/logs', icon: <ShopIcon path={SI.fileText} />, label: t('adminLayout.logs') } : null,
       canSee('pet-gallery') ? { key: '/admin/pet-gallery', icon: <ShopIcon path={SI.camera} />, label: t('adminLayout.petGallery') } : null,
-      canSee('registry') && canSee(REGISTRY_STATUS_PERMISSION) ? { key: '/admin/registry', icon: <ApiOutlined />, label: t('adminLayout.registry') } : null,
+      canSee('registry') && canSee(REGISTRY_STATUS_PERMISSION) ? { key: '/admin/registry', icon: <ShopIcon path={SI.global} />, label: t('adminLayout.registry') } : null,
       canSee('config-center') ? { key: '/admin/config-center', icon: <CloudSyncOutlined />, label: t('adminLayout.configCenter') } : null,
       canSee('docker') && canSee(DOCKER_READ_PERMISSION) ? { key: '/admin/docker', icon: <ContainerOutlined />, label: t('adminLayout.docker') } : null,
       canSee('traffic-control') ? { key: '/admin/traffic-control', icon: <ControlOutlined />, label: t('adminLayout.trafficControl') } : null,

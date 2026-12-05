@@ -5,7 +5,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { BugOutlined, ClockCircleOutlined, CopyOutlined, DownloadOutlined, EyeOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
+import { BugOutlined, ClockCircleOutlined, CopyOutlined, DownloadOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs, { Dayjs } from 'dayjs';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -359,7 +360,7 @@ const LogManagement: React.FC = () => {
         <>
             <div className="log-management__stats">
               <ShopCard>
-                <ShopStatistic title={t('pages.logAdmin.loggerMetric')} value={status?.loggerName || loggerName} prefix={<FileTextOutlined />} />
+                <ShopStatistic title={t('pages.logAdmin.loggerMetric')} value={status?.loggerName || loggerName} prefix={<ShopIcon path={SI.fileText} />} />
               </ShopCard>
               <ShopCard>
                 <ShopStatistic

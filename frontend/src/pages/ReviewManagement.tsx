@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
-import { DeleteOutlined, DownloadOutlined, MessageOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -675,7 +675,7 @@ const ReviewManagement: React.FC = () => {
             onClick={() => toggleQuickFilter('NEEDS_REPLY')}
             onKeyDown={(event) => handleMetricKeyDown(event, () => toggleQuickFilter('NEEDS_REPLY'))}
           >
-            <MessageOutlined />
+            <ShopIcon path={SI.message} />
             <strong>{reviewSnapshotLoaded ? reviewStats.needsReply : '-'}</strong>
             <span>{t('pages.adminReviews.needsReply')}</span>
           </div>

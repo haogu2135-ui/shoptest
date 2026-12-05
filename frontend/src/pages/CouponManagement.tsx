@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, EditOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, EditOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -1489,7 +1489,7 @@ const CouponManagement: React.FC = () => {
           <ShopSpace wrap>
             <ShopButton
               size="small"
-              icon={birthdayConfigExpanded ? <UpOutlined /> : <DownOutlined />}
+              icon={<ShopIcon path={birthdayConfigExpanded ? SI.arrowUp : SI.arrowDown} />}
               aria-expanded={birthdayConfigExpanded}
               aria-controls="coupon-management-birthday-panel"
               onClick={() => setBirthdayConfigExpanded((prev) => !prev)}

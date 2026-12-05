@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
 import ShopInput from '../components/ShopInput';
-import { ApiOutlined, CloudServerOutlined, LinkOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
+import { CloudServerOutlined, LinkOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import { apiGatewayEnabled, apiGatewayPrefix } from '../utils/apiDispatcher';
@@ -198,7 +199,7 @@ const RegistryManagement: React.FC = () => {
         <>
         {loadError && !status ? null : <div className="registry-management__stats">
           <ShopCard>
-            <ShopStatistic title={t('pages.registryAdmin.serviceName')} value={status?.applicationName || '-'} prefix={<ApiOutlined />} />
+            <ShopStatistic title={t('pages.registryAdmin.serviceName')} value={status?.applicationName || '-'} prefix={<ShopIcon path={SI.global} />} />
           </ShopCard>
           <ShopCard>
             <ShopStatistic

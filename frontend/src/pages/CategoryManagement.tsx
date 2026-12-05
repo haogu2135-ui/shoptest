@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { DeleteOutlined, EditOutlined, GlobalOutlined, PictureOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, GlobalOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -704,7 +704,7 @@ const CategoryManagement: React.FC = () => {
             title={categoryHealthLabels.missingImages}
             onClick={() => setHealthFilter((prev) => (prev === 'missingImages' ? null : 'missingImages'))}
           >
-            <PictureOutlined />
+            <ShopIcon path={SI.image} />
             <strong>{categoryHealth.missingImages}</strong>
             <span>{t('pages.categoryAdmin.missingImages')}</span>
           </button>

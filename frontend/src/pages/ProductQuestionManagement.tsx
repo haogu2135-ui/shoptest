@@ -6,7 +6,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, MessageOutlined, QuestionCircleOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { ProductQuestion, ProductQuestionAdminSummary } from '../types';
@@ -307,7 +308,7 @@ const ProductQuestionManagement: React.FC = () => {
     const buttonSize = variant === 'card' ? 'middle' : 'small';
     const actions = [
       canAnswerQuestions ? (
-        <ShopButton key="answer" size={buttonSize} icon={<MessageOutlined />} aria-label={answerActionLabel} title={answerActionLabel} onClick={() => openAnswer(record)} disabled={actionsDisabledByStaleData}>
+        <ShopButton key="answer" size={buttonSize} icon={<ShopIcon path={SI.message} />} aria-label={answerActionLabel} title={answerActionLabel} onClick={() => openAnswer(record)} disabled={actionsDisabledByStaleData}>
           {t('pages.adminQuestions.answerAction')}
         </ShopButton>
       ) : null,
@@ -407,7 +408,7 @@ const ProductQuestionManagement: React.FC = () => {
               setStatusFilter('ALL');
             }}
           >
-            <QuestionCircleOutlined />
+            <ShopIcon path={SI.help} />
             <strong>{hasQuestionSnapshot ? summary?.totalQuestions ?? visibleQuestions.length : '-'}</strong>
             <span>{t('pages.adminQuestions.totalQuestions')}</span>
           </button>
@@ -420,7 +421,7 @@ const ProductQuestionManagement: React.FC = () => {
               setStatusFilter('UNANSWERED');
             }}
           >
-            <MessageOutlined />
+            <ShopIcon path={SI.message} />
             <strong>{hasQuestionSnapshot ? unansweredCount : '-'}</strong>
             <span>{t('pages.adminQuestions.unansweredQuestions')}</span>
           </button>
