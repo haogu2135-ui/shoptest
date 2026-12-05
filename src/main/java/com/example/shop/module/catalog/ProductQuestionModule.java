@@ -32,4 +32,8 @@ public interface ProductQuestionModule {
     default void deleteOwnQuestion(Long questionId, Long userId) {
         throw new UnsupportedOperationException("Product question deletion is not supported");
     }
+
+    default MyProductQuestionResponse updateOwnQuestion(Long questionId, Long userId, String questionText) {
+        throw new UnsupportedOperationException("Product question editing is not supported");
+    }
 }

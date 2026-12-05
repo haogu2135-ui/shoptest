@@ -458,3 +458,56 @@ export const moveSavedItemToCartAccountAware = async (
     cartItems: Array.isArray(data?.cartItems) ? data.cartItems : undefined,
   };
 };
+
+export const clearSavedItemsAccountAware = async (
+  options?: { signal?: AbortSignal },
+): Promise<SavedForLaterItem[]> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    clearSavedForLaterItems();
+    return [];
+  }
+  const cartApi = await loadCartApi();
+  await cartApi.clearSaved(options?.signal ? { signal: options.signal } : undefined);
+  if (getAuthToken() === token) {
+    cachedAuthToken = token;
+    cachedAuthSavedItems = [];
+    cachedAuthHydrated = true;
+    emitSavedItemsUpdated('clear', 0);
+  }
+  return [];
+};
+
+export const moveAllSavedItemsToCartAccountAware = async (
+  options?: { signal?: AbortSignal },
+): Promise<{
+  movedCount: number;
+  skippedCount: number;
+  skippedItems: Array<{ id: number; productId: number; productName?: string; reason?: string }>;
+  items: SavedForLaterItem[];
+  cartItems?: CartItem[];
+}> => {
+  const token = ensureAuthCacheForCurrentToken();
+  if (!token) {
+    const items = readSavedItems();
+    clearSavedForLaterItems();
+    return { movedCount: items.length, skippedCount: 0, skippedItems: [], items: [] };
+  }
+  const cartApi = await loadCartApi();
+  const response = await cartApi.moveAllSavedToCart(options?.signal ? { signal: options.signal } : undefined);
+  const data = response?.data;
+  const nextItems = Array.isArray(data?.savedItems) ? mapSavedCartItemList(data.savedItems) : [];
+  if (getAuthToken() === token) {
+    cachedAuthToken = token;
+    cachedAuthSavedItems = nextItems;
+    cachedAuthHydrated = true;
+    emitSavedItemsUpdated('remote', nextItems.length);
+  }
+  return {
+    movedCount: Number(data?.movedCount ?? 0),
+    skippedCount: Number(data?.skippedCount ?? 0),
+    skippedItems: Array.isArray(data?.skippedItems) ? data.skippedItems : [],
+    items: [...nextItems],
+    cartItems: Array.isArray(data?.cartItems) ? data.cartItems : undefined,
+  };
+};

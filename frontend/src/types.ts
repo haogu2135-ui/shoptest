@@ -953,6 +953,18 @@ export interface SeckillCampaignWritePayload {
     items: SeckillItemWritePayload[];
 }
 
+export interface SeckillCampaignSummary {
+    totalCampaigns: number;
+    draftCampaigns: number;
+    publishedCampaigns: number;
+    pausedCampaigns: number;
+    activeNowCampaigns: number;
+    upcomingCampaigns: number;
+    endedCampaigns: number;
+    totalReservedStock: number;
+    totalRemainingStock: number;
+}
+
 export interface ProductBundleConfig {
     enabled?: boolean;
     title?: string;
@@ -1196,6 +1208,28 @@ export interface SavedCartItemPayload {
 
 export interface SavedCartMoveResponse {
     message?: string;
+    cartItems: CartItem[];
+    savedItems: SavedCartItem[];
+}
+
+export interface SavedCartClearResponse {
+    message?: string;
+    deletedCount: number;
+    savedItems: SavedCartItem[];
+}
+
+export interface SavedCartMoveAllSkippedItem {
+    id: number;
+    productId: number;
+    productName?: string;
+    reason?: string;
+}
+
+export interface SavedCartMoveAllResponse {
+    message?: string;
+    movedCount: number;
+    skippedCount: number;
+    skippedItems: SavedCartMoveAllSkippedItem[];
     cartItems: CartItem[];
     savedItems: SavedCartItem[];
 }
@@ -1509,6 +1543,13 @@ export interface CouponAdminSummary {
     checkedAt?: string;
 }
 
+export interface AdminCouponBatchStatusResponse {
+    requested: number;
+    updated: number;
+    missingIds: number[];
+    status: 'ACTIVE' | 'INACTIVE';
+}
+
 export interface PetBirthdayCouponConfig {
     id: number;
     enabled: boolean;
@@ -1776,6 +1817,32 @@ export interface NotificationSummaryResponse {
     unread: number;
     byType: Record<string, number>;
     unreadByType: Record<string, number>;
+}
+
+export interface AdminNotificationSummary {
+    totalNotifications: number;
+    unreadNotifications: number;
+    readNotifications: number;
+    byType: Record<string, number>;
+}
+
+export interface AdminNotificationSendPayload {
+    userIds: number[];
+    type?: string;
+    title: string;
+    message: string;
+    contentFormat?: 'TEXT' | 'HTML';
+}
+
+export interface AdminNotificationSendResponse {
+    requested: number;
+    sent: number;
+    skippedUserIds: number[];
+}
+
+export interface AdminNotificationCleanupResponse {
+    deleted: number;
+    olderThanDays: number;
 }
 
 export interface PetProfile {

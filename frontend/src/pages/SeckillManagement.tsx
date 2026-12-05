@@ -5,7 +5,7 @@ import { ClockCircleOutlined, DeleteOutlined, EditOutlined, PlusOutlined, Search
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
-import type { Product, SeckillCampaign, SeckillCampaignWritePayload, SeckillItemWritePayload } from '../types';
+import type { Product, SeckillCampaign, SeckillCampaignSummary, SeckillCampaignWritePayload, SeckillItemWritePayload } from '../types';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopCard from '../components/ShopCard';
@@ -67,6 +67,16 @@ const normalizeDate = (value?: Dayjs | null) => value?.isValid() ? value.format(
 
 const formatBaseMxn = (value?: number | null) => `${BASE_CURRENCY} ${Number(value || 0).toFixed(2)}`;
 
+type SeckillStateFilter = 'ALL' | 'ONGOING' | 'UPCOMING' | 'PAUSED' | 'DRAFT' | 'ENDED';
+
+const resolveCampaignStateKey = (campaign: SeckillCampaign): Exclude<SeckillStateFilter, 'ALL'> => {
+  if (campaign.state === 'ONGOING') return 'ONGOING';
+  if (campaign.state === 'UPCOMING') return 'UPCOMING';
+  if (campaign.state === 'ENDED') return 'ENDED';
+  if (campaign.status === 'PAUSED' || campaign.state === 'PAUSED') return 'PAUSED';
+  return 'DRAFT';
+};
+
 const isValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
 );
@@ -77,6 +87,9 @@ const SeckillManagement: React.FC = () => {
   const dateLocale = language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US';
   const [form] = Form.useForm<CampaignFormValues>();
   const [campaigns, setCampaigns] = useState<SeckillCampaign[]>([]);
+  const [summary, setSummary] = useState<SeckillCampaignSummary | null>(null);
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [stateFilter, setStateFilter] = useState<SeckillStateFilter>('ALL');
   const [products, setProducts] = useState<Product[]>([]);
   const [knownProductsById, setKnownProductsById] = useState<Record<number, Product>>({});
   const [productSearchKeyword, setProductSearchKeyword] = useState('');
@@ -181,15 +194,27 @@ const SeckillManagement: React.FC = () => {
     setLoading(true);
     setProductsLoading(true);
     try {
-      const [campaignsResult, productsResult] = await Promise.allSettled([
+      const summaryPromise = typeof adminApi.getSeckillSummary === 'function'
+        ? adminApi.getSeckillSummary({ signal: abortController.signal })
+        : Promise.resolve(null);
+      const [campaignsResult, productsResult, summaryResult] = await Promise.allSettled([
         adminApi.getSeckillCampaigns({ signal: abortController.signal }),
         adminApi.getProducts({ page: 0, size: 50 }, { signal: abortController.signal }),
+        summaryPromise,
       ]);
       if (!isCurrentRequest()) return;
       if (campaignsResult.status === 'rejected') {
         throw campaignsResult.reason;
       }
       setCampaigns(Array.isArray(campaignsResult.value.data) ? campaignsResult.value.data : []);
+      if (summaryResult.status === 'fulfilled' && summaryResult.value?.data) {
+        setSummary(summaryResult.value.data);
+      } else {
+        if (summaryResult.status === 'rejected') {
+          reportNonBlockingError('SeckillManagement.loadSummary', summaryResult.reason);
+        }
+        setSummary(null);
+      }
       if (productsResult.status === 'fulfilled') {
         const fetchedProducts = productsResult.value.data.items || [];
         setProducts(fetchedProducts);
@@ -273,13 +298,44 @@ const SeckillManagement: React.FC = () => {
     },
     [formatMoney, items, productById, products],
   );
-  const campaignMetrics = useMemo(() => campaigns.reduce((summary, campaign) => {
-    if (campaign.state === 'ONGOING') summary.liveCount += 1;
-    if (campaign.state === 'UPCOMING') summary.scheduledCount += 1;
-    summary.soldUnits += campaign.items.reduce((total, item) => total + item.sold, 0);
-    return summary;
-  }, { liveCount: 0, scheduledCount: 0, soldUnits: 0 }), [campaigns]);
-  const { liveCount, scheduledCount, soldUnits } = campaignMetrics;
+  const campaignMetrics = useMemo(() => campaigns.reduce((acc, campaign) => {
+    if (campaign.state === 'ONGOING') acc.liveCount += 1;
+    if (campaign.state === 'UPCOMING') acc.scheduledCount += 1;
+    for (const item of campaign.items) {
+      acc.soldUnits += Number(item.sold || 0);
+      acc.remainingUnits += Number(item.remaining || 0);
+    }
+    return acc;
+  }, { liveCount: 0, scheduledCount: 0, soldUnits: 0, remainingUnits: 0 }), [campaigns]);
+  const liveCount = summary?.activeNowCampaigns ?? campaignMetrics.liveCount;
+  const scheduledCount = summary?.upcomingCampaigns ?? campaignMetrics.scheduledCount;
+  const soldUnits = summary?.totalReservedStock ?? campaignMetrics.soldUnits;
+  const remainingUnits = summary?.totalRemainingStock ?? campaignMetrics.remainingUnits;
+  const stateCounts = useMemo(() => {
+    const counts: Record<SeckillStateFilter, number> = {
+      ALL: campaigns.length,
+      ONGOING: 0,
+      UPCOMING: 0,
+      PAUSED: 0,
+      DRAFT: 0,
+      ENDED: 0,
+    };
+    for (const campaign of campaigns) {
+      counts[resolveCampaignStateKey(campaign)] += 1;
+    }
+    return counts;
+  }, [campaigns]);
+  const normalizedKeyword = searchKeyword.trim().toLowerCase();
+  const visibleCampaigns = useMemo(() => campaigns.filter((campaign) => {
+    if (stateFilter !== 'ALL' && resolveCampaignStateKey(campaign) !== stateFilter) {
+      return false;
+    }
+    if (!normalizedKeyword) return true;
+    if ((campaign.title || '').toLowerCase().includes(normalizedKeyword)) return true;
+    if ((campaign.subtitle || '').toLowerCase().includes(normalizedKeyword)) return true;
+    return campaign.items.some((item) => (item.productName || '').toLowerCase().includes(normalizedKeyword));
+  }), [campaigns, normalizedKeyword, stateFilter]);
+  const hasActiveFilter = Boolean(normalizedKeyword) || stateFilter !== 'ALL';
 
   const statusLabel = (campaign: SeckillCampaign) => {
     if (campaign.state === 'ONGOING') return t('pages.adminSeckill.ongoing');
@@ -508,22 +564,65 @@ const SeckillManagement: React.FC = () => {
           <Title level={2}>{t('pages.adminSeckill.title')}</Title>
           <Text type="secondary">{t('pages.adminSeckill.description')}</Text>
         </div>
-        <ShopButton
-          type="primary"
-          icon={<PlusOutlined />}
-          disabled={!canWriteSeckill}
-          onClick={() => openEditor()}
-          aria-label={t('pages.adminSeckill.add')}
-          title={canWriteSeckill ? t('pages.adminSeckill.add') : t('adminLayout.noPermission')}
-        >
-          {t('pages.adminSeckill.add')}
-        </ShopButton>
+        <ShopSpace wrap>
+          <ShopButton
+            icon={<ShopIcon path={SI.reload} />}
+            loading={loading}
+            onClick={() => { void loadData(); }}
+            aria-label={t('common.refresh')}
+          >
+            {t('common.refresh')}
+          </ShopButton>
+          <ShopButton
+            type="primary"
+            icon={<PlusOutlined />}
+            disabled={!canWriteSeckill}
+            onClick={() => openEditor()}
+            aria-label={t('pages.adminSeckill.add')}
+            title={canWriteSeckill ? t('pages.adminSeckill.add') : t('adminLayout.noPermission')}
+          >
+            {t('pages.adminSeckill.add')}
+          </ShopButton>
+        </ShopSpace>
       </section>
 
       <section className="admin-seckill__stats" aria-label={t('pages.adminSeckill.statsLabel')}>
         <div><ShopIcon path={SI.fire} /><strong>{liveCount}</strong><span>{t('pages.adminSeckill.live')}</span></div>
         <div><ClockCircleOutlined /><strong>{scheduledCount}</strong><span>{t('pages.adminSeckill.scheduled')}</span></div>
         <div><ThunderboltOutlined /><strong>{soldUnits}</strong><span>{t('pages.adminSeckill.soldUnits')}</span></div>
+        <div><ShopIcon path={SI.checkCircle} /><strong>{remainingUnits}</strong><span>{t('pages.adminSeckill.remainingStock')}</span></div>
+      </section>
+
+      <section className="admin-seckill__toolbar" aria-label={t('common.search')}>
+        <ShopInput
+          allowClear
+          prefix={<SearchOutlined />}
+          className="admin-seckill__search"
+          value={searchKeyword}
+          placeholder={t('pages.adminSeckill.searchPlaceholder')}
+          aria-label={t('pages.adminSeckill.searchPlaceholder')}
+          onChange={(event) => setSearchKeyword(event.target.value)}
+        />
+        <div className="admin-seckill__filters" role="group" aria-label={t('common.status')}>
+          {([
+            ['ALL', t('common.all')],
+            ['ONGOING', t('pages.adminSeckill.ongoing')],
+            ['UPCOMING', t('pages.adminSeckill.upcoming')],
+            ['PAUSED', t('pages.adminSeckill.paused')],
+            ['DRAFT', t('pages.adminSeckill.draft')],
+            ['ENDED', t('pages.adminSeckill.ended')],
+          ] as Array<[SeckillStateFilter, string]>).map(([key, label]) => (
+            <ShopButton
+              key={key}
+              size="small"
+              type={stateFilter === key ? 'primary' : 'default'}
+              aria-pressed={stateFilter === key}
+              onClick={() => setStateFilter(key)}
+            >
+              {`${label} (${stateCounts[key]})`}
+            </ShopButton>
+          ))}
+        </div>
       </section>
 
       {permissionsError ? (
@@ -562,9 +661,23 @@ const SeckillManagement: React.FC = () => {
             </ShopButton>
           ) : null}
         </ShopCard>
+      ) : visibleCampaigns.length === 0 && hasActiveFilter ? (
+        <ShopCard className="admin-seckill__empty">
+          <SearchOutlined />
+          <Title level={4}>{t('pages.adminSeckill.noMatchingTitle')}</Title>
+          <Text type="secondary">{t('pages.adminSeckill.noMatchingText')}</Text>
+          <ShopButton
+            onClick={() => {
+              setSearchKeyword('');
+              setStateFilter('ALL');
+            }}
+          >
+            {t('common.reset')}
+          </ShopButton>
+        </ShopCard>
       ) : (
         <div className="admin-seckill__list">
-          {campaigns.map((campaign) => {
+          {visibleCampaigns.map((campaign) => {
             const pauseActionLabel = actionLabel(t('pages.adminSeckill.pause'), campaign);
             const publishActionLabel = actionLabel(t('pages.adminSeckill.publish'), campaign);
             const editActionLabel = actionLabel(t('common.edit'), campaign);

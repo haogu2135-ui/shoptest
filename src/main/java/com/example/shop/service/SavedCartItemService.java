@@ -290,6 +290,67 @@ public class SavedCartItemService {
         savedCartItemRepository.deleteByIdAndUserId(savedItemId, userId);
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public int clearSavedItems(Long userId) {
+        requirePositiveId(userId, "User");
+        return savedCartItemRepository.deleteByUserId(userId);
+    }
+
+    public Map<String, Object> moveAllToCart(Long userId) {
+        requirePositiveId(userId, "User");
+        List<SavedCartItem> saved = savedCartItemRepository.findByUserIdOrderByUpdatedAtDescIdDesc(userId);
+        int movedCount = 0;
+        List<Map<String, Object>> skippedItems = new ArrayList<>();
+        if (saved != null && !saved.isEmpty()) {
+            Set<Long> productIds = new LinkedHashSet<>(saved.size());
+            for (SavedCartItem item : saved) {
+                if (item != null && item.getProductId() != null && item.getProductId() > 0) {
+                    productIds.add(item.getProductId());
+                }
+            }
+            Map<Long, Product> productsById = loadProductsById(productIds);
+            for (SavedCartItem item : saved) {
+                if (item == null || item.getId() == null) {
+                    continue;
+                }
+                int quantity = item.getQuantity() == null || item.getQuantity() < 1 ? 1 : item.getQuantity();
+                try {
+                    executeInNewTransaction(() -> {
+                        cartService.addToCart(userId, item.getProductId(), quantity, item.getSelectedSpecs());
+                        savedCartItemRepository.deleteByIdAndUserId(item.getId(), userId);
+                        savedCartItemRepository.flush();
+                        return Boolean.TRUE;
+                    });
+                    movedCount++;
+                } catch (IllegalArgumentException | IllegalStateException | ResponseStatusException ex) {
+                    String reason = ex instanceof ResponseStatusException
+                            ? (((ResponseStatusException) ex).getReason() != null
+                                ? ((ResponseStatusException) ex).getReason()
+                                : ex.getMessage())
+                            : ex.getMessage();
+                    String resolvedReason = reason == null || reason.isBlank() ? "Unable to move to cart" : reason;
+                    log.debug("Skipped moving savedCartItemId={} (productId={}) for userId={}: {}",
+                            item.getId(), item.getProductId(), userId, resolvedReason);
+                    Product product = productsById.get(item.getProductId());
+                    Map<String, Object> skipped = new java.util.LinkedHashMap<>();
+                    skipped.put("id", item.getId());
+                    skipped.put("productId", item.getProductId());
+                    skipped.put("productName", product != null ? product.getName() : "Unavailable product");
+                    skipped.put("reason", resolvedReason);
+                    skippedItems.add(skipped);
+                }
+            }
+        }
+        List<SavedCartItemResponse> remaining = getSavedItems(userId);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("message", "Moved " + movedCount + " saved item(s) to cart");
+        result.put("movedCount", movedCount);
+        result.put("skippedCount", skippedItems.size());
+        result.put("skippedItems", skippedItems);
+        result.put("savedItems", remaining);
+        return result;
+    }
+
     static String hashSelectedSpecs(String normalizedSpecs) {
         if (normalizedSpecs == null || normalizedSpecs.isEmpty()) {
             return "";

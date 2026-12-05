@@ -41,6 +41,14 @@
         GROUP BY UPPER(COALESCE(type, 'SYSTEM'))
     </select>
 
+    <select id="summarizePlatform" resultType="java.util.HashMap">
+        SELECT UPPER(COALESCE(type, 'SYSTEM')) AS notificationType,
+               COUNT(*) AS totalCount,
+               SUM(CASE WHEN is_read = FALSE THEN 1 ELSE 0 END) AS unreadCount
+        FROM notifications
+        GROUP BY UPPER(COALESCE(type, 'SYSTEM'))
+    </select>
+
     <select id="findById" resultMap="notificationMap">
         SELECT * FROM notifications WHERE id = #{id}
     </select>
@@ -72,6 +80,10 @@
 
     <delete id="deleteReadByUserId">
         DELETE FROM notifications WHERE user_id = #{userId} AND is_read = TRUE
+    </delete>
+
+    <delete id="deleteReadOlderThan">
+        DELETE FROM notifications WHERE is_read = TRUE AND created_at &lt; #{cutoff}
     </delete>
 
     <delete id="deleteById">

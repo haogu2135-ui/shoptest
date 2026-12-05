@@ -371,6 +371,32 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
         questionRepository.delete(question);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MyProductQuestionResponse updateOwnQuestion(Long questionId, Long userId, String questionText) {
+        if (questionId == null || questionId <= 0) {
+            throw new IllegalArgumentException("Invalid questionId");
+        }
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("Invalid userId");
+        }
+        ProductQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
+        if (question.getUserId() == null || !question.getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only edit your own questions");
+        }
+        if (question.getAnswer() != null && !question.getAnswer().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Answered questions cannot be edited");
+        }
+        String normalizedQuestion = normalizeText(questionText, normalizedMaxQuestionChars(), "Question");
+        if (normalizedQuestion.isEmpty()) {
+            throw new IllegalArgumentException("Question is required");
+        }
+        question.setQuestion(normalizedQuestion);
+        ProductQuestion saved = questionRepository.save(question);
+        return MyProductQuestionResponse.from(saved);
+    }
+
     private String normalizeText(String value, int maxChars, String label) {
         String normalized = normalizeWhitespace(stripHtml(value));
         if (normalized.length() > maxChars) {

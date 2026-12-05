@@ -66,6 +66,8 @@ import type {
   ReviewableOrder,
   SavedCartItem,
   SavedCartItemPayload,
+  SavedCartClearResponse,
+  SavedCartMoveAllResponse,
   SavedCartMoveResponse,
   SearchSuggestResponse,
   SearchTrendingResponse,
@@ -696,9 +698,13 @@ export const cartApi = {
         ).then(withArrayData),
     moveSavedToCart: (id: number, options?: ApiRequestOptions) =>
         api.post<SavedCartMoveResponse>(`/cart/me/saved/${toPathId(id)}/move-to-cart`, null, withRequestOptions({}, options)),
+    moveAllSavedToCart: (options?: ApiRequestOptions) =>
+        api.post<SavedCartMoveAllResponse>('/cart/me/saved/move-all-to-cart', null, withRequestOptions({}, options)),
     removeSaved: (id: number, options?: ApiRequestOptions) => options
         ? api.delete(`/cart/me/saved/${toPathId(id)}`, withRequestOptions({}, options))
         : api.delete(`/cart/me/saved/${toPathId(id)}`),
+    clearSaved: (options?: ApiRequestOptions) =>
+        api.delete<SavedCartClearResponse>('/cart/me/saved', withRequestOptions({}, options)),
 };
 
 type OrderPaymentPayload = {
@@ -1699,6 +1705,12 @@ export const questionApi = {
             withRequestOptions({ params: { page, size } }, options),
         );
     },
+    updateMine: (questionId: number, question: string, options?: ApiRequestOptions) =>
+        api.put<CustomerQuestionItem>(
+            `/product-questions/me/${toPathId(questionId)}`,
+            { question: normalizeTextParam(question, MAX_PRODUCT_QUESTION_LENGTH) },
+            withRequestOptions({}, options),
+        ).finally(() => clearQuestionCache()),
     deleteMine: (questionId: number, options?: ApiRequestOptions) =>
         api.delete<{ message: string; questionId: number }>(
             `/product-questions/me/${toPathId(questionId)}`,

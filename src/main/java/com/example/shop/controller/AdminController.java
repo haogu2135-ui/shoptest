@@ -1,5 +1,7 @@
 package com.example.shop.controller;
 
+import com.example.shop.dto.AdminNotificationSendRequest;
+import com.example.shop.dto.CouponBatchStatusRequest;
 import com.example.shop.dto.CouponGrantRequest;
 import com.example.shop.dto.AdminOrderBatchShipResponse;
 import com.example.shop.dto.AdminOrderResponse;
@@ -1523,6 +1525,34 @@ public class AdminController {
         }
     }
 
+    @PostMapping("/coupons/batch-status")
+    public ResponseEntity<?> batchUpdateCouponStatus(@RequestBody(required = false) CouponBatchStatusRequest body,
+                                                     Authentication authentication,
+                                                     HttpServletRequest httpRequest) {
+        String requestedStatus = body == null ? null : body.getStatus();
+        int requestedCount = body == null || body.getIds() == null ? 0 : body.getIds().size();
+        String metadata = "requested=" + requestedCount + ",status=" + normalizeAdminFilter(requestedStatus, 20);
+        requireAdminActionPermission(authentication, AdminRoleService.COUPONS_WRITE_PERMISSION,
+                "COUPON_BATCH_STATUS", "COUPON", null, httpRequest, metadata,
+                "Missing admin action permission");
+        if (body == null) {
+            auditLogService.record("COUPON_BATCH_STATUS", "FAILURE", authentication, "COUPON", null, httpRequest,
+                    "Batch coupon status payload is required", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "Batch coupon status payload is required"));
+        }
+        try {
+            Map<String, Object> result = couponService.batchUpdateStatus(body.getIds(), requestedStatus);
+            auditLogService.record("COUPON_BATCH_STATUS", "SUCCESS", authentication, "COUPON", null, httpRequest,
+                    "Coupon statuses updated in batch",
+                    metadata + ",updated=" + result.get("updated"));
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("COUPON_BATCH_STATUS", "FAILURE", authentication, "COUPON", null, httpRequest,
+                    e.getMessage(), metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @DeleteMapping("/coupons/{id}")
     public ResponseEntity<?> deleteCoupon(@PathVariable Long id,
                                           Authentication authentication,
@@ -1617,6 +1647,11 @@ public class AdminController {
 
     // ==================== Notification Management ====================
 
+    @GetMapping("/notifications/summary")
+    public ResponseEntity<Map<String, Object>> getNotificationSummary() {
+        return ResponseEntity.ok(notificationService.getAdminNotificationSummary());
+    }
+
     @PostMapping("/notifications/broadcast")
     public ResponseEntity<?> broadcastNotification(@RequestBody(required = false) Map<String, String> body,
                                                    Authentication authentication,
@@ -1641,6 +1676,61 @@ public class AdminController {
         } catch (IllegalArgumentException e) {
             auditLogService.record("NOTIFICATION_BROADCAST", "FAILURE", authentication, "NOTIFICATION", null, request,
                     e.getMessage(), notificationBroadcastMetadata(body, null));
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/notifications/send")
+    public ResponseEntity<?> sendTargetedNotification(@RequestBody(required = false) AdminNotificationSendRequest body,
+                                                      Authentication authentication,
+                                                      HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.NOTIFICATIONS_BROADCAST_PERMISSION,
+                "NOTIFICATION_SEND", "NOTIFICATION", null, request, notificationSendMetadata(body, null),
+                "Missing admin action permission");
+        if (body == null) {
+            auditLogService.record("NOTIFICATION_SEND", "FAILURE", authentication, "NOTIFICATION", null, request,
+                    "Notification payload is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Notification payload is required"));
+        }
+        try {
+            Map<String, Object> result = notificationService.sendToUsers(
+                    body.getUserIds(),
+                    body.getType(),
+                    body.getTitle(),
+                    body.getMessage(),
+                    body.getContentFormat());
+            Object sentObj = result.get("sent");
+            Integer sent = sentObj instanceof Number ? ((Number) sentObj).intValue() : null;
+            auditLogService.record("NOTIFICATION_SEND", "SUCCESS", authentication, "NOTIFICATION", null, request,
+                    "Targeted notifications sent", notificationSendMetadata(body, sent));
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("NOTIFICATION_SEND", "FAILURE", authentication, "NOTIFICATION", null, request,
+                    e.getMessage(), notificationSendMetadata(body, null));
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/notifications/read-older-than")
+    public ResponseEntity<?> cleanupOldReadNotifications(
+            @RequestParam(required = false, defaultValue = "30") Integer days,
+            Authentication authentication,
+            HttpServletRequest request) {
+        int safeDays = days == null ? 30 : days;
+        requireAdminActionPermission(authentication, AdminRoleService.NOTIFICATIONS_BROADCAST_PERMISSION,
+                "NOTIFICATION_CLEANUP", "NOTIFICATION", null, request, "days=" + safeDays,
+                "Missing admin action permission");
+        try {
+            int deleted = notificationService.cleanupReadNotificationsOlderThan(safeDays);
+            auditLogService.record("NOTIFICATION_CLEANUP", "SUCCESS", authentication, "NOTIFICATION", null, request,
+                    "Stale read notifications cleaned up", "days=" + safeDays + ",deleted=" + deleted);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("deleted", deleted);
+            response.put("olderThanDays", safeDays);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("NOTIFICATION_CLEANUP", "FAILURE", authentication, "NOTIFICATION", null, request,
+                    e.getMessage(), "days=" + safeDays);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
@@ -4175,14 +4265,44 @@ public class AdminController {
         if (body == null) {
             return sent == null ? null : "sent=" + sent;
         }
-        String title = normalizeAdminFilter(body.get("title"), 120);
-        String type = normalizeAdminFilter(body.get("type"), 40);
-        String format = normalizeAdminFilter(body.get("contentFormat"), 20);
-        String message = body.get("message") == null ? "" : body.get("message").trim();
+        return formatNotificationAuditMetadata(
+                body.get("type"),
+                body.get("title"),
+                body.get("contentFormat"),
+                body.get("message"),
+                null,
+                sent);
+    }
+
+    private String notificationSendMetadata(AdminNotificationSendRequest body, Integer sent) {
+        if (body == null) {
+            return sent == null ? null : "sent=" + sent;
+        }
+        int requested = body.getUserIds() == null ? 0 : body.getUserIds().size();
+        return formatNotificationAuditMetadata(
+                body.getType(),
+                body.getTitle(),
+                body.getContentFormat(),
+                body.getMessage(),
+                requested,
+                sent);
+    }
+
+    private String formatNotificationAuditMetadata(String rawType,
+                                                   String rawTitle,
+                                                   String rawFormat,
+                                                   String rawMessage,
+                                                   Integer requestedUsers,
+                                                   Integer sent) {
+        String title = normalizeAdminFilter(rawTitle, 120);
+        String type = normalizeAdminFilter(rawType, 40);
+        String format = normalizeAdminFilter(rawFormat, 20);
+        String message = rawMessage == null ? "" : rawMessage.trim();
         return "type=" + type
                 + ",title=" + title
                 + ",format=" + format
                 + ",messageLength=" + message.length()
+                + (requestedUsers == null ? "" : ",requested=" + requestedUsers)
                 + (sent == null ? "" : ",sent=" + sent);
     }
 

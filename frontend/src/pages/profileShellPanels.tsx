@@ -396,7 +396,11 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
     myQuestionsPage,
     myQuestionsTotalPages,
     myQuestionsTotal,
+    deletingQuestionId,
+    updatingQuestionId,
     fetchMyQuestions,
+    onDeleteQuestion,
+    onUpdateQuestion,
 
   } = props;
 
@@ -957,8 +961,12 @@ export const ProfileMainShell: React.FC<ProfileMainShellProps> = (props) => {
             myQuestionsPage={myQuestionsPage}
             myQuestionsTotalPages={myQuestionsTotalPages}
             myQuestionsTotal={myQuestionsTotal}
+            deletingQuestionId={deletingQuestionId}
+            updatingQuestionId={updatingQuestionId}
             dateLocale={dateLocale}
             fetchMyQuestions={fetchMyQuestions}
+            onDeleteQuestion={onDeleteQuestion}
+            onUpdateQuestion={onUpdateQuestion}
             openProductDetail={openProductDetail}
             navigate={navigate}
             t={t}

@@ -673,7 +673,11 @@
       "closeModal": "关闭活动弹窗",
       "loadErrorTitle": "无法加载秒杀活动列表",
       "baseMxnInputHint": "秒杀价均以基础货币 MXN 存储与校验。",
-      "statusPermissionHint": "发布或暂停秒杀活动需要秒杀状态变更权限。"
+      "statusPermissionHint": "发布或暂停秒杀活动需要秒杀状态变更权限。",
+      "remainingStock": "剩余库存",
+      "searchPlaceholder": "搜索活动名称或商品...",
+      "noMatchingTitle": "没有匹配的秒杀活动",
+      "noMatchingText": "请尝试调整搜索词或状态筛选条件。"
     },
     "support": {
       "title": "在线客服",
@@ -1009,7 +1013,12 @@
       "filterActive": "启用中",
       "filterPublicActive": "公开启用",
       "filterExpiringSoon": "即将过期",
-      "filterLowRemaining": "库存紧张"
+      "filterLowRemaining": "库存紧张",
+      "batchEnable": "批量启用",
+      "batchDisable": "批量停用",
+      "batchEnableConfirm": "确定启用已选的 {count} 张优惠券吗？",
+      "batchDisableConfirm": "确定停用已选的 {count} 张优惠券吗？",
+      "batchStatusResult": "已更新 {updated}/{requested} 张优惠券状态"
     },
     "cart": {
       "title": "购物车",
@@ -1168,7 +1177,10 @@
       "changeOptionConfirm": "保存规格",
       "changeOptionUpdated": "商品规格已更新",
       "changeOptionFailed": "更新商品规格失败",
-      "walletChipApply": "使用 {code}"
+      "walletChipApply": "使用 {code}",
+      "clearSaved": "清空稍后购买",
+      "clearSavedConfirm": "确定清空所有稍后购买商品吗？",
+      "savedCleared": "已清空稍后购买列表"
     },
     "addOnAssistant": {
       "title": "智能凑单推荐",
@@ -4673,7 +4685,15 @@
       "guestClaimSingleAction": "认领订单",
       "guestClaimSuccess": "已成功认领 {count} 笔游客订单，并为您发放 {points} 会员积分。",
       "guestClaimFailed": "认领游客订单失败，请核对订单号后重试。",
-      "guestClaimDismiss": "暂不显示"
+      "guestClaimDismiss": "暂不显示",
+      "questionRequired": "保存前请输入提问内容",
+      "questionDeleted": "提问已撤回",
+      "questionDeleteFailed": "撤回提问失败",
+      "questionUpdated": "提问已更新",
+      "questionUpdateFailed": "更新提问失败",
+      "editQuestionLabel": "编辑商品提问",
+      "questionDeleteConfirm": "确定撤回这条提问吗？",
+      "questionWithdraw": "撤回"
     },
     "brandAdmin": {
       "title": "品牌管理",
@@ -4812,7 +4832,32 @@
       "templateTitle": "ShopMX 限时优惠",
       "templateHtml": "<p><strong>限时优惠</strong>：指定订单满额即可免运费。</p><p>使用优惠券 <strong>SHOPMX20</strong> 可享额外折扣。</p><p><a href=\"/coupons\">立即领取优惠券</a></p>",
       "titleMaxLength": "标题不能超过 {count} 个字符",
-      "contentMaxLength": "内容不能超过 {count} 个字符"
+      "contentMaxLength": "内容不能超过 {count} 个字符",
+      "summaryLabel": "通知运营概览",
+      "totalMetric": "通知总数",
+      "unreadMetric": "未读数",
+      "readMetric": "已读数",
+      "cleanupDaysLabel": "已读保留天数",
+      "cleanupConfirm": "确定清理 {days} 天前的已读通知吗？",
+      "cleanupAction": "清理 {days} 天前已读",
+      "cleanupSuccess": "已清理 {count} 条超过 {days} 天的已读通知",
+      "cleanupFailed": "清理已读通知失败",
+      "deliveryMode": "发送范围",
+      "modeAll": "全员广播",
+      "modeTargeted": "指定用户",
+      "targetedHint": "向最多 500 位指定客户发送定向通知。",
+      "targetUsers": "目标客户",
+      "targetUsersPlaceholder": "搜索并选择客户...",
+      "targetUsersRequired": "请至少选择一位目标客户",
+      "sendTargeted": "发送给所选用户",
+      "sendTargetedConfirmDescription": "将向 {count} 位已选客户发送此通知。",
+      "targetedSentPartial": "已发送给 {sent} 位用户，{skipped} 位已跳过。",
+      "useSystemTemplate": "系统通知模板",
+      "useDeliveryTemplate": "物流通知模板",
+      "systemTemplateTitle": "系统例行维护通知",
+      "systemTemplateText": "平台将于今晚 02:00-02:30 进行例行升级维护，您的订单与账户数据均安全保留。",
+      "deliveryTemplateTitle": "节假日物流配送提醒",
+      "deliveryTemplateText": "节假日期间建议提前 24 小时下单以便快递准时揽收，您可随时在“我的订单”查看物流进度。"
     },
     "petFinder": {
       "title": "宠物选品助手",

@@ -9,10 +9,12 @@ import com.example.shop.module.catalog.ProductQuestionModule;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.validation.Valid;
 import javax.validation.constraints.Positive;
@@ -92,6 +94,22 @@ public class ProductQuestionController {
                 SecurityUtils.requireUser(authentication).getId(),
                 body == null ? null : body.getQuestion());
         return ResponseEntity.ok(ProductQuestionPublicResponse.from(question, productId));
+    }
+
+    @PutMapping("/me/{questionId}")
+    public ResponseEntity<MyProductQuestionResponse> updateMyQuestion(
+            @Positive @PathVariable Long questionId,
+            @Valid @RequestBody(required = false) ProductQuestionCreateRequest body,
+            Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question payload is required");
+        }
+        try {
+            return ResponseEntity.ok(questionService.updateOwnQuestion(questionId, userId, body.getQuestion()));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
     }
 
     @DeleteMapping("/me/{questionId}")

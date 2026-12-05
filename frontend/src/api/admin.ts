@@ -65,8 +65,13 @@ import type {
   SupportAdminSessionPage,
   SupportMessage,
   Coupon,
+  AdminCouponBatchStatusResponse,
   AdminCouponPage,
   CouponAdminSummary,
+  AdminNotificationCleanupResponse,
+  AdminNotificationSendPayload,
+  AdminNotificationSendResponse,
+  AdminNotificationSummary,
   AdminPetGalleryPhoto,
   AdminPetGalleryPage,
   SecurityAuditLog,
@@ -107,6 +112,7 @@ import type {
   SiteAnnouncementBatchStatusResponse,
   ProductMutationPayload,
   SeckillCampaign,
+  SeckillCampaignSummary,
   SeckillCampaignWritePayload,
 } from '../types';
 import {
@@ -1401,6 +1407,14 @@ export const adminApi = {
         return putWithOptions<Coupon>(`/admin/coupons/${toPathId(id)}/status`, { status: normalizedStatus }, options)
             .finally(clearCouponCache);
     },
+    batchUpdateCouponStatus: (ids: number[], status: 'ACTIVE' | 'INACTIVE', options?: ApiRequestOptions) => {
+        const normalizedStatus = normalizeTextParam(status, 20).toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+        return postWithOptions<AdminCouponBatchStatusResponse>(
+            '/admin/coupons/batch-status',
+            { ids: normalizePositiveIntList(ids, 200), status: normalizedStatus },
+            options,
+        ).finally(clearCouponCache);
+    },
     deleteCoupon: (id: number, options?: ApiRequestOptions) => (options
         ? api.delete(`/admin/coupons/${toPathId(id)}`, withRequestOptions({}, options))
         : api.delete(`/admin/coupons/${toPathId(id)}`)
@@ -1420,8 +1434,21 @@ export const adminApi = {
     updatePetBirthdayCouponConfig: (config: Partial<PetBirthdayCouponConfig>, options?: ApiRequestOptions) => options
         ? api.put<PetBirthdayCouponConfig>('/admin/pet-birthday-coupons/config', config, withRequestOptions({}, options))
         : api.put<PetBirthdayCouponConfig>('/admin/pet-birthday-coupons/config', config),
+    getNotificationSummary: (options?: ApiRequestOptions) =>
+        api.get<AdminNotificationSummary>('/admin/notifications/summary', withRequestOptions({}, options)),
     broadcastNotification: (payload: { type: string; title: string; message: string; contentFormat: 'TEXT' | 'HTML' }, options?: ApiRequestOptions) =>
         postWithOptions<{ sent: number }>('/admin/notifications/broadcast', payload, options).finally(() => clearNotificationCache()),
+    sendNotification: (payload: AdminNotificationSendPayload, options?: ApiRequestOptions) =>
+        postWithOptions<AdminNotificationSendResponse>(
+            '/admin/notifications/send',
+            { ...payload, userIds: normalizePositiveIntList(payload.userIds, 500) },
+            options,
+        ).finally(() => clearNotificationCache()),
+    cleanupReadNotifications: (days = 30, options?: ApiRequestOptions) =>
+        api.delete<AdminNotificationCleanupResponse>(
+            '/admin/notifications/read-older-than',
+            withRequestOptions({ params: { days: normalizeBoundedPositiveInt(days, 30, 365) } }, options),
+        ).finally(() => clearNotificationCache()),
     getAnnouncementSummary: (params?: { status?: string; keyword?: string }, options?: ApiRequestOptions) => api.get<SiteAnnouncementAdminSummary>('/admin/announcements/summary', withRequestOptions({
         params: {
             status: normalizeTextParam(params?.status, 40).toUpperCase() || undefined,
@@ -1459,6 +1486,8 @@ export const adminApi = {
             options,
         ).finally(clearAnnouncementCache),
     deleteAnnouncement: (id: number, options?: ApiRequestOptions) => deleteWithOptions(`/admin/announcements/${toPathId(id)}`, options).finally(clearAnnouncementCache),
+    getSeckillSummary: (options?: ApiRequestOptions) => api.get<SeckillCampaignSummary>('/admin/seckill/campaigns/summary', withRequestOptions({}, options)),
+    getSeckillCampaignById: (id: number, options?: ApiRequestOptions) => api.get<SeckillCampaign>(`/admin/seckill/campaigns/${toPathId(id)}`, withRequestOptions({}, options)),
     getSeckillCampaigns: (options?: ApiRequestOptions) => api.get<SeckillCampaign[]>('/admin/seckill/campaigns', withRequestOptions({}, options)),
     createSeckillCampaign: (payload: SeckillCampaignWritePayload, options?: ApiRequestOptions) =>
         postWithOptions<SeckillCampaign>('/admin/seckill/campaigns', payload, options),

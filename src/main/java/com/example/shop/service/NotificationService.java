@@ -15,6 +15,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +37,8 @@ public class NotificationService implements NotificationModule {
     private static final int BROADCAST_BATCH_SIZE = 500;
     private static final int MAX_BROADCAST_TITLE_LENGTH = 100;
     private static final int MAX_BROADCAST_MESSAGE_LENGTH = 5000;
+    private static final int MAX_TARGETED_USER_IDS = 500;
+    private static final int MAX_CLEANUP_DAYS = 365;
     private static final Set<String> BLOCKED_HTML_TAGS = Set.of(
             "script", "iframe", "object", "embed", "link", "meta", "style", "form", "input",
             "button", "svg", "math", "frame", "frameset", "base");
@@ -84,11 +87,26 @@ public class NotificationService implements NotificationModule {
         if (userId == null || userId <= 0) {
             return NotificationSummaryResponse.empty();
         }
+        return summarizeRows(notificationMapper.summarizeByUserId(userId));
+    }
+
+    public Map<String, Object> getAdminNotificationSummary() {
+        NotificationSummaryResponse summary = summarizeRows(notificationMapper.summarizePlatform());
+        long total = summary.getTotal();
+        long unread = summary.getUnread();
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("totalNotifications", total);
+        response.put("unreadNotifications", unread);
+        response.put("readNotifications", Math.max(0L, total - unread));
+        response.put("byType", summary.getByType());
+        return response;
+    }
+
+    private NotificationSummaryResponse summarizeRows(List<Map<String, Object>> rows) {
         Map<String, Long> byType = NotificationSummaryResponse.defaultTypeCounts();
         Map<String, Long> unreadByType = NotificationSummaryResponse.defaultTypeCounts();
         long total = 0L;
         long unread = 0L;
-        List<Map<String, Object>> rows = notificationMapper.summarizeByUserId(userId);
         if (rows != null) {
             for (Map<String, Object> row : rows) {
                 if (row == null) {
@@ -183,6 +201,83 @@ public class NotificationService implements NotificationModule {
     }
 
     public int broadcastToCustomers(String type, String title, String message, String contentFormat) {
+        PreparedNotificationContent prepared = prepareNotificationContent(title, message, contentFormat);
+        LocalDateTime now = LocalDateTime.now();
+        int sent = 0;
+        long lastId = 0L;
+        while (true) {
+            List<Long> customerIds = userMapper.findActiveCustomerIdsAfter(lastId, BROADCAST_BATCH_SIZE);
+            if (customerIds.isEmpty()) {
+                return sent;
+            }
+            sent += executeInTransaction(() -> insertBroadcastBatch(
+                    customerIds, type, prepared.title, prepared.message, prepared.contentFormat, now));
+            lastId = customerIds.get(customerIds.size() - 1);
+        }
+    }
+
+    public Map<String, Object> sendToUsers(List<Long> userIds,
+                                           String type,
+                                           String title,
+                                           String message,
+                                           String contentFormat) {
+        if (userIds == null || userIds.isEmpty()) {
+            throw new IllegalArgumentException("At least one target userId is required");
+        }
+        Set<Long> deduped = new LinkedHashSet<>(userIds.size());
+        for (Long userId : userIds) {
+            if (userId == null || userId <= 0) {
+                throw new IllegalArgumentException("userIds must contain positive numbers");
+            }
+            deduped.add(userId);
+        }
+        if (deduped.size() > MAX_TARGETED_USER_IDS) {
+            throw new IllegalArgumentException("At most " + MAX_TARGETED_USER_IDS + " userIds can be targeted at once");
+        }
+        PreparedNotificationContent prepared = prepareNotificationContent(title, message, contentFormat);
+        List<Long> requestedIds = new ArrayList<>(deduped);
+        List<Long> foundIds = userMapper.findExistingIds(requestedIds);
+        Set<Long> existingSet = foundIds == null ? Set.of() : new LinkedHashSet<>(foundIds);
+        List<Long> targetIds = new ArrayList<>(existingSet.size());
+        List<Long> skippedIds = new ArrayList<>();
+        for (Long id : requestedIds) {
+            if (existingSet.contains(id)) {
+                targetIds.add(id);
+            } else {
+                skippedIds.add(id);
+            }
+        }
+        int sent = 0;
+        if (!targetIds.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            sent = executeInTransaction(() -> insertBroadcastBatch(
+                    targetIds, type, prepared.title, prepared.message, prepared.contentFormat, now));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("requested", requestedIds.size());
+        result.put("sent", sent);
+        result.put("skippedUserIds", skippedIds);
+        return result;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public int cleanupReadNotificationsOlderThan(int olderThanDays) {
+        if (olderThanDays < 1 || olderThanDays > MAX_CLEANUP_DAYS) {
+            throw new IllegalArgumentException("days must be between 1 and " + MAX_CLEANUP_DAYS);
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
+        return notificationMapper.deleteReadOlderThan(cutoff);
+    }
+
+    private int executeInTransaction(java.util.function.IntSupplier action) {
+        if (transactionTemplate == null) {
+            return action.getAsInt();
+        }
+        Integer result = transactionTemplate.execute(status -> action.getAsInt());
+        return result == null ? 0 : result;
+    }
+
+    private PreparedNotificationContent prepareNotificationContent(String title, String message, String contentFormat) {
         String normalizedTitle = title == null ? "" : title.trim();
         String rawMessage = message == null ? "" : message.trim();
         if (normalizedTitle.isEmpty()) {
@@ -202,17 +297,18 @@ public class NotificationService implements NotificationModule {
         if (normalizedMessage.isEmpty()) {
             throw new IllegalArgumentException("Message is required");
         }
-        LocalDateTime now = LocalDateTime.now();
-        int sent = 0;
-        long lastId = 0L;
-        while (true) {
-            List<Long> customerIds = userMapper.findActiveCustomerIdsAfter(lastId, BROADCAST_BATCH_SIZE);
-            if (customerIds.isEmpty()) {
-                return sent;
-            }
-            sent += transactionTemplate.execute(status ->
-                    insertBroadcastBatch(customerIds, type, normalizedTitle, normalizedMessage, normalizedFormat, now));
-            lastId = customerIds.get(customerIds.size() - 1);
+        return new PreparedNotificationContent(normalizedTitle, normalizedMessage, normalizedFormat);
+    }
+
+    private static final class PreparedNotificationContent {
+        private final String title;
+        private final String message;
+        private final String contentFormat;
+
+        private PreparedNotificationContent(String title, String message, String contentFormat) {
+            this.title = title;
+            this.message = message;
+            this.contentFormat = contentFormat;
         }
     }
 

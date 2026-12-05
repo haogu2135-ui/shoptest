@@ -21,6 +21,8 @@ export type CartSavedPanelProps = {
   hasStaleCartData: boolean;
   isAuthenticated?: boolean;
   language: string;
+  clearingSaved?: boolean;
+  onClearSavedItems?: () => void;
   moveAllSavedActionLabel: string;
   moveSavedItemToCart: (item: SavedForLaterItem) => void;
   moveSavedItemsToCart: (items: SavedForLaterItem[]) => void;
@@ -43,6 +45,8 @@ export const CartSavedPanel: React.FC<CartSavedPanelProps> = ({
   hasStaleCartData,
   isAuthenticated = false,
   language,
+  clearingSaved = false,
+  onClearSavedItems,
   moveAllSavedActionLabel,
   moveSavedItemToCart,
   moveSavedItemsToCart,
@@ -69,17 +73,39 @@ export const CartSavedPanel: React.FC<CartSavedPanelProps> = ({
         </ShopTag>
       ) : null}
       {savedItems.length > 0 ? (
-        <ShopButton
-          size="small"
-          icon={<ShopIcon path={SI.cart} />}
-          loading={restoringSaved}
-          disabled={hasStaleCartData || restoringSavedItemIds.length > 0}
-          aria-label={moveAllSavedActionLabel}
-          title={moveAllSavedActionLabel}
-          onClick={() => moveSavedItemsToCart(savedItems)}
-        >
-          {t('pages.cart.moveAllToCart')}
-        </ShopButton>
+        <>
+          <ShopButton
+            size="small"
+            icon={<ShopIcon path={SI.cart} />}
+            loading={restoringSaved}
+            disabled={hasStaleCartData || clearingSaved || restoringSavedItemIds.length > 0}
+            aria-label={moveAllSavedActionLabel}
+            title={moveAllSavedActionLabel}
+            onClick={() => moveSavedItemsToCart(savedItems)}
+          >
+            {t('pages.cart.moveAllToCart')}
+          </ShopButton>
+          {onClearSavedItems ? (
+            <ShopPopconfirm
+              rootClassName="shop-mobile-popup-layer"
+              title={t('pages.cart.clearSavedConfirm')}
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
+              okButtonProps={{ danger: true }}
+              disabled={hasStaleCartData || restoringSaved || clearingSaved || restoringSavedItemIds.length > 0}
+              onConfirm={onClearSavedItems}
+            >
+              <ShopButton
+                size="small"
+                danger
+                loading={clearingSaved}
+                disabled={hasStaleCartData || restoringSaved || clearingSaved || restoringSavedItemIds.length > 0}
+              >
+                {t('pages.cart.clearSaved')}
+              </ShopButton>
+            </ShopPopconfirm>
+          ) : null}
+        </>
       ) : null}
     </div>
     {savedItems.length > 0 ? (

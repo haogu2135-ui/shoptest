@@ -153,8 +153,12 @@ const Profile: React.FC = () => {
   const [myQuestionsPage, setMyQuestionsPage] = useState(0);
   const [myQuestionsTotalPages, setMyQuestionsTotalPages] = useState(1);
   const [myQuestionsTotal, setMyQuestionsTotal] = useState(0);
+  const [deletingQuestionId, setDeletingQuestionId] = useState<number | null>(null);
+  const [updatingQuestionId, setUpdatingQuestionId] = useState<number | null>(null);
   const myQuestionsLoadedRef = useRef(false);
   const myQuestionsAbortRef = useRef<AbortController | null>(null);
+  const deletingQuestionIdRef = useRef<number | null>(null);
+  const updatingQuestionIdRef = useRef<number | null>(null);
   const redeemingRewardCodeRef = useRef<string | null>(null);
   const loyaltyAbortRef = useRef<AbortController | null>(null);
   const loyaltyRequestSeqRef = useRef(0);
@@ -432,6 +436,71 @@ const Profile: React.FC = () => {
     myQuestionsAbortRef.current?.abort();
     myQuestionsAbortRef.current = null;
   }, []);
+
+  const handleDeleteMyQuestion = useCallback(async (questionId: number) => {
+    if (deletingQuestionIdRef.current !== null || typeof questionApi?.deleteMine !== 'function') return;
+    deletingQuestionIdRef.current = questionId;
+    setDeletingQuestionId(questionId);
+    try {
+      await questionApi.deleteMine(questionId);
+      if (!mountedRef.current) return;
+      const remainingOnPage = myQuestions.filter((item) => item.id !== questionId);
+      setMyQuestions(remainingOnPage);
+      setMyQuestionsTotal((prev) => Math.max(0, prev - 1));
+      announceAccessibleMessage(t('pages.profile.questionDeleted'), 'success');
+      if (remainingOnPage.length === 0 && myQuestionsPage > 0) {
+        void fetchMyQuestions(Math.max(0, myQuestionsPage - 1));
+      } else if (myQuestionsTotalPages > 1) {
+        void fetchMyQuestions(myQuestionsPage);
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(err, t('pages.profile.questionDeleteFailed'), language), 'error');
+    } finally {
+      if (deletingQuestionIdRef.current === questionId) deletingQuestionIdRef.current = null;
+      if (mountedRef.current) setDeletingQuestionId(null);
+    }
+  }, [fetchMyQuestions, language, myQuestions, myQuestionsPage, myQuestionsTotalPages, t]);
+
+  const handleUpdateMyQuestion = useCallback(async (questionId: number, rawQuestion: string): Promise<boolean> => {
+    const trimmed = rawQuestion.trim();
+    if (!trimmed) {
+      announceAccessibleMessage(t('pages.profile.questionRequired'), 'warning');
+      return false;
+    }
+    if (updatingQuestionIdRef.current !== null || typeof questionApi?.updateMine !== 'function') return false;
+    updatingQuestionIdRef.current = questionId;
+    setUpdatingQuestionId(questionId);
+    try {
+      const response = await questionApi.updateMine(questionId, trimmed);
+      if (!mountedRef.current) return false;
+      const updated = response?.data;
+      setMyQuestions((prev) => prev.map((item) => (
+        item.id === questionId
+          ? {
+              ...item,
+              ...updated,
+              question: updated?.question || trimmed,
+              productName: updated?.productName ?? item.productName,
+              productImageUrl: updated?.productImageUrl ?? item.productImageUrl,
+            }
+          : item
+      )));
+      announceAccessibleMessage(t('pages.profile.questionUpdated'), 'success');
+      return true;
+    } catch (err: unknown) {
+      if (!mountedRef.current) return false;
+      announceAccessibleMessage(getApiErrorMessage(err, t('pages.profile.questionUpdateFailed'), language), 'error');
+      const status = (err as { response?: { status?: number } } | null)?.response?.status;
+      if (status === 409) {
+        void fetchMyQuestions(myQuestionsPage);
+      }
+      return false;
+    } finally {
+      if (updatingQuestionIdRef.current === questionId) updatingQuestionIdRef.current = null;
+      if (mountedRef.current) setUpdatingQuestionId(null);
+    }
+  }, [fetchMyQuestions, language, myQuestionsPage, t]);
 
   const fetchLoyalty = useCallback(async () => {
     if (!getLocalStorageItem('token') || typeof loyaltyApi?.getMyLoyalty !== 'function') return;
@@ -1748,7 +1817,11 @@ const Profile: React.FC = () => {
     myQuestionsPage,
     myQuestionsTotalPages,
     myQuestionsTotal,
+    deletingQuestionId,
+    updatingQuestionId,
     fetchMyQuestions,
+    onDeleteQuestion: handleDeleteMyQuestion,
+    onUpdateQuestion: handleUpdateMyQuestion,
   });
 
   return (

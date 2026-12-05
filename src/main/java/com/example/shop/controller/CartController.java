@@ -294,6 +294,26 @@ public class CartController {
         return ResponseEntity.ok(Map.of("message", "Saved item removed"));
     }
 
+    @DeleteMapping("/me/saved")
+    public ResponseEntity<Map<String, Object>> clearMySavedItems(Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        int deletedCount = requireSavedCartItemService().clearSavedItems(userId);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "Saved items cleared");
+        body.put("deletedCount", deletedCount);
+        body.put("savedItems", List.of());
+        return ResponseEntity.ok(body);
+    }
+
+    @PostMapping("/me/saved/move-all-to-cart")
+    public ResponseEntity<Map<String, Object>> moveAllSavedItemsToCart(Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        Map<String, Object> moveResult = requireSavedCartItemService().moveAllToCart(userId);
+        Map<String, Object> body = new LinkedHashMap<>(moveResult);
+        body.put("cartItems", toResponses(cartService.getCartItems(userId)));
+        return ResponseEntity.ok(body);
+    }
+
     private SavedCartItemService requireSavedCartItemService() {
         if (savedCartItemService == null) {
             log.error("SavedCartItemService is not configured");

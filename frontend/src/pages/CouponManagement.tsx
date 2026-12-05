@@ -115,6 +115,8 @@ const CouponManagement: React.FC = () => {
   const [mutationPending, setMutationPending] = useState(false);
   const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
   const [statusToggleId, setStatusToggleId] = useState<number | null>(null);
+  const [selectedCouponKeys, setSelectedCouponKeys] = useState<React.Key[]>([]);
+  const [batchStatusUpdating, setBatchStatusUpdating] = useState<'ACTIVE' | 'INACTIVE' | null>(null);
   const {
     error: permissionsError,
     reloadPermissions,
@@ -385,6 +387,7 @@ const CouponManagement: React.FC = () => {
       if (!canUpdate()) return;
       setCouponLoadError(null);
       setCoupons(res.data.items);
+      setSelectedCouponKeys([]);
       pageSizeRef.current = res.data.size || size;
       setPageState({
         page: res.data.page,
@@ -833,6 +836,39 @@ const CouponManagement: React.FC = () => {
       message.error(getApiErrorMessage(error, t('pages.adminCoupons.statusUpdateFailed'), language));
     } finally {
       if (mountedRef.current) setStatusToggleId(null);
+      finishMutation(requestOptions);
+    }
+  };
+
+  const handleBatchCouponStatus = async (status: 'ACTIVE' | 'INACTIVE') => {
+    const ids = selectedCouponKeys
+      .map((item) => Number(item))
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+    if (!mountedRef.current || mutationRef.current || ids.length === 0 || typeof adminApi?.batchUpdateCouponStatus !== 'function') return;
+    if (!canWriteCoupons) {
+      message.error(t('adminLayout.noPermission'));
+      return;
+    }
+    if (couponMutationDisabled) {
+      message.warning(couponLoadError || (loading ? t('common.loading') : t('pages.adminCoupons.loadFailed')));
+      return;
+    }
+    const requestOptions = beginMutation();
+    if (!requestOptions) return;
+    setBatchStatusUpdating(status);
+    try {
+      const response = await adminApi.batchUpdateCouponStatus(ids, status, requestOptions);
+      if (!mountedRef.current || requestOptions.signal?.aborted) return;
+      const updated = Number(response?.data?.updated ?? ids.length);
+      const requested = Number(response?.data?.requested ?? ids.length);
+      message.success(t('pages.adminCoupons.batchStatusResult', { updated, requested }));
+      setSelectedCouponKeys([]);
+      await loadCoupons(pageState.page, pageState.size);
+    } catch (error: unknown) {
+      if (!mountedRef.current || requestOptions.signal?.aborted) return;
+      message.error(getApiErrorMessage(error, t('pages.adminCoupons.statusUpdateFailed'), language));
+    } finally {
+      if (mountedRef.current) setBatchStatusUpdating(null);
       finishMutation(requestOptions);
     }
   };
@@ -1452,6 +1488,46 @@ const CouponManagement: React.FC = () => {
               { value: 'PRIVATE', label: t('pages.adminCoupons.privateScope') },
             ]}
           />
+          {canWriteCoupons ? (
+            <>
+              <ShopPopconfirm
+                rootClassName="shop-mobile-popup-layer"
+                title={t('pages.adminCoupons.batchEnableConfirm', { count: selectedCouponKeys.length })}
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
+                disabled={couponMutationDisabled || selectedCouponKeys.length === 0 || Boolean(batchStatusUpdating)}
+                onConfirm={() => { void handleBatchCouponStatus('ACTIVE'); }}
+              >
+                <ShopButton
+                  size="small"
+                  data-testid="coupon-batch-enable"
+                  loading={batchStatusUpdating === 'ACTIVE'}
+                  disabled={couponMutationDisabled || selectedCouponKeys.length === 0 || Boolean(batchStatusUpdating)}
+                >
+                  {t('pages.adminCoupons.batchEnable')}
+                </ShopButton>
+              </ShopPopconfirm>
+              <ShopPopconfirm
+                rootClassName="shop-mobile-popup-layer"
+                title={t('pages.adminCoupons.batchDisableConfirm', { count: selectedCouponKeys.length })}
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{ danger: true }}
+                disabled={couponMutationDisabled || selectedCouponKeys.length === 0 || Boolean(batchStatusUpdating)}
+                onConfirm={() => { void handleBatchCouponStatus('INACTIVE'); }}
+              >
+                <ShopButton
+                  size="small"
+                  danger
+                  data-testid="coupon-batch-disable"
+                  loading={batchStatusUpdating === 'INACTIVE'}
+                  disabled={couponMutationDisabled || selectedCouponKeys.length === 0 || Boolean(batchStatusUpdating)}
+                >
+                  {t('pages.adminCoupons.batchDisable')}
+                </ShopButton>
+              </ShopPopconfirm>
+            </>
+          ) : null}
         </ShopSpace>
       </ShopCard> : null}
 
@@ -1460,6 +1536,10 @@ const CouponManagement: React.FC = () => {
         columns={columns}
         dataSource={displayedCoupons}
         rowKey="id"
+        rowSelection={canWriteCoupons ? {
+          selectedRowKeys: selectedCouponKeys,
+          onChange: setSelectedCouponKeys,
+        } : undefined}
         loading={loading}
         bordered
         scroll={{ x: 1180 }}

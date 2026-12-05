@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
 import ShopButton from '../components/ShopButton';
+import { ShopTextArea } from '../components/ShopInput';
+import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopRate from '../components/ShopRate';
 import ShopTag from '../components/ShopTag';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -192,8 +194,12 @@ export type ProfileMyQuestionsPanelProps = {
   myQuestionsPage: number;
   myQuestionsTotalPages: number;
   myQuestionsTotal: number;
+  deletingQuestionId?: number | null;
+  updatingQuestionId?: number | null;
   dateLocale: string;
   fetchMyQuestions: (page?: number) => void | Promise<void>;
+  onDeleteQuestion?: (questionId: number) => void | Promise<void>;
+  onUpdateQuestion?: (questionId: number, question: string) => boolean | Promise<boolean>;
   openProductDetail: (productId: number) => void;
   navigate: (path: string) => void;
   t: ProfileActivityTranslate;
@@ -206,12 +212,18 @@ export const ProfileMyQuestionsPanel: React.FC<ProfileMyQuestionsPanelProps> = (
   myQuestionsPage,
   myQuestionsTotalPages,
   myQuestionsTotal,
+  deletingQuestionId,
+  updatingQuestionId,
   dateLocale,
   fetchMyQuestions,
+  onDeleteQuestion,
+  onUpdateQuestion,
   openProductDetail,
   navigate,
   t,
 }) => {
+  const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
   const safeTotalPages = Math.max(1, myQuestionsTotalPages || 1);
   return (
     <div className="profile-section-card profile-activity-section" data-profile-my-questions="true">
@@ -299,11 +311,97 @@ export const ProfileMyQuestionsPanel: React.FC<ProfileMyQuestionsPanelProps> = (
                         <span>{t('pages.profile.questionAnsweredAt', { date: formatSafeDateTime(item.answeredAt, dateLocale, '-') })}</span>
                       ) : null}
                     </div>
-                    <p className="profile-activity-card__comment">{item.question}</p>
+                    {editingQuestionId === item.id ? (
+                      <div className="profile-activity-card__editBox">
+                        <ShopTextArea
+                          value={editingDraft}
+                          rows={2}
+                          maxLength={500}
+                          aria-label={t('pages.profile.editQuestionLabel')}
+                          onChange={(event) => setEditingDraft(event.target.value)}
+                          disabled={updatingQuestionId === item.id}
+                        />
+                        <div className="profile-activity-card__actions">
+                          <ShopButton
+                            size="small"
+                            type="primary"
+                            loading={updatingQuestionId === item.id}
+                            disabled={(Boolean(updatingQuestionId) && updatingQuestionId !== item.id) || !editingDraft.trim()}
+                            onClick={async () => {
+                              const trimmed = editingDraft.trim();
+                              if (!trimmed) return;
+                              if (trimmed === String(item.question || '').trim()) {
+                                setEditingQuestionId(null);
+                                setEditingDraft('');
+                                return;
+                              }
+                              if (onUpdateQuestion) {
+                                const saved = await onUpdateQuestion(item.id, trimmed);
+                                if (saved) {
+                                  setEditingQuestionId(null);
+                                  setEditingDraft('');
+                                }
+                              }
+                            }}
+                          >
+                            {t('common.save')}
+                          </ShopButton>
+                          <ShopButton
+                            size="small"
+                            disabled={updatingQuestionId === item.id}
+                            onClick={() => {
+                              setEditingQuestionId(null);
+                              setEditingDraft('');
+                            }}
+                          >
+                            {t('common.cancel')}
+                          </ShopButton>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="profile-activity-card__comment">{item.question}</p>
+                    )}
                     {isAnswered ? (
                       <div className="profile-activity-card__reply">
                         <strong>{t('pages.profile.questionOfficialReply')}: </strong>
                         <span>{item.answer}</span>
+                      </div>
+                    ) : null}
+                    {editingQuestionId !== item.id && ((!isAnswered && onUpdateQuestion) || onDeleteQuestion) ? (
+                      <div className="profile-activity-card__actions">
+                        {!isAnswered && onUpdateQuestion ? (
+                          <ShopButton
+                            size="small"
+                            disabled={deletingQuestionId === item.id || Boolean(updatingQuestionId)}
+                            aria-label={`${t('common.edit')}: ${item.question}`}
+                            onClick={() => {
+                              setEditingQuestionId(item.id);
+                              setEditingDraft(item.question || '');
+                            }}
+                          >
+                            {t('common.edit')}
+                          </ShopButton>
+                        ) : null}
+                        {onDeleteQuestion ? (
+                          <ShopPopconfirm
+                            rootClassName="shop-mobile-popup-layer"
+                            title={t('pages.profile.questionDeleteConfirm')}
+                            okText={t('common.confirm')}
+                            cancelText={t('common.cancel')}
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => onDeleteQuestion(item.id)}
+                          >
+                            <ShopButton
+                              size="small"
+                              danger
+                              loading={deletingQuestionId === item.id}
+                              disabled={Boolean(deletingQuestionId) || updatingQuestionId === item.id}
+                              aria-label={`${t('pages.profile.questionWithdraw')}: ${item.question}`}
+                            >
+                              {t('pages.profile.questionWithdraw')}
+                            </ShopButton>
+                          </ShopPopconfirm>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>

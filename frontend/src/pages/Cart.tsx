@@ -13,8 +13,11 @@ import { useCartQuantityActions } from '../hooks/useCartQuantityActions';
 import { useCartRecoveryAdds } from '../hooks/useCartRecoveryAdds';
 import { useCartSessionData } from '../hooks/useCartSessionData';
 import {
+  clearSavedForLaterItems,
+  clearSavedItemsAccountAware,
   getActiveSavedForLaterItems,
   loadSavedForLaterItems,
+  moveAllSavedItemsToCartAccountAware,
   moveSavedItemToCartAccountAware,
   removeSavedItemAccountAware,
   replaceSavedForLaterItems,
@@ -526,10 +529,45 @@ const Cart: React.FC = () => {
       return;
     }
     if (hasStaleCartData || items.length === 0) return;
+    const isRestoringAllSaved = items.length === savedItems.length
+      && items.every((item, index) => item.id === savedItems[index]?.id);
     const targetItems = items.slice(0, conversionConfig.saveForLater.maxBulkRestoreItems);
     const cartSnapshotRequestId = invalidateCartSnapshotRequests();
     setRestoringSaved(true);
     try {
+      if (
+        isRestoringAllSaved
+        && typeof moveAllSavedItemsToCartAccountAware === 'function'
+        && typeof cartApi.moveAllSavedToCart === 'function'
+      ) {
+        const result = await moveAllSavedItemsToCartAccountAware();
+        if (!mountedRef.current || !isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+        setSavedItems(Array.isArray(result.items) ? result.items : readActiveSavedItemsSnapshot());
+        let nextItems = Array.isArray(result.cartItems) ? result.cartItems : null;
+        if (!nextItems) {
+          const response = await cartApi.getItems(0);
+          if (!mountedRef.current) return;
+          nextItems = Array.isArray(response.data) ? response.data : [];
+        }
+        if (!isCurrentCartSnapshotRequest(cartSnapshotRequestId)) return;
+        cartItemsRef.current = nextItems;
+        setCartItems(nextItems);
+        clearRecentProductsCache();
+        setSelectedIds(nextItems.filter(canCheckout).map((cartItem) => cartItem.id));
+        if (result.skippedCount === 0 && result.movedCount > 0) {
+          announceAccessibleMessage(t('pages.cart.movedSavedBatch', { count: result.movedCount }), 'success');
+        } else {
+          announceAccessibleMessage(
+            t('pages.cart.movedSavedBatchPartial', {
+              count: result.movedCount,
+              failed: result.skippedCount,
+            }),
+            'warning',
+          );
+        }
+        dispatchDomEvent('shop:cart-updated', { items: nextItems });
+        return;
+      }
       // Run authenticated bulk moves sequentially so server responses arrive in
       // commit order and never overwrite cached saved/cart snapshots out of order.
       const results = await allSettledWithConcurrency(
@@ -595,8 +633,35 @@ const Cart: React.FC = () => {
     mountedRef,
     moveSavedItemsToCartLocal,
     readActiveSavedItemsSnapshot,
+    savedItems,
     t,
   ]);
+
+  const [clearingSaved, setClearingSaved] = useState(false);
+
+  const clearAllSavedItems = useCallback(async () => {
+    if (clearingSaved || restoringSaved || savedItems.length === 0) return;
+    if (!hasAuthenticatedCartSession() || !hasAccountSaveForLaterStore || typeof clearSavedItemsAccountAware !== 'function') {
+      if (typeof clearSavedForLaterItems === 'function') {
+        clearSavedForLaterItems();
+      }
+      setSavedItems([]);
+      announceAccessibleMessage(t('pages.cart.savedCleared'), 'success');
+      return;
+    }
+    setClearingSaved(true);
+    try {
+      const remaining = await clearSavedItemsAccountAware();
+      if (!mountedRef.current) return;
+      setSavedItems(Array.isArray(remaining) ? remaining : []);
+      announceAccessibleMessage(t('pages.cart.savedCleared'), 'success');
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      announceAccessibleMessage(getApiErrorMessage(error, t('messages.deleteFailed'), language), 'error');
+    } finally {
+      if (mountedRef.current) setClearingSaved(false);
+    }
+  }, [clearingSaved, hasAccountSaveForLaterStore, language, mountedRef, restoringSaved, savedItems.length, t]);
 
   const cartCheckoutMetrics = useMemo(() => deriveCartCheckoutMetrics(cartItems, selectedIds), [cartItems, selectedIds]);
   const {
@@ -1765,6 +1830,8 @@ const Cart: React.FC = () => {
         hasStaleCartData={hasStaleCartData}
         isAuthenticated={hasAuthenticatedCartSession()}
         language={language}
+        clearingSaved={clearingSaved}
+        onClearSavedItems={() => { void clearAllSavedItems(); }}
         moveAllSavedActionLabel={moveAllSavedActionLabel}
         moveSavedItemToCart={moveSavedItemToCart}
         moveSavedItemsToCart={moveSavedItemsToCart}

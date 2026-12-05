@@ -515,3 +515,46 @@
 .notification-management__formField {
   margin-bottom: 16px;
 }
+
+.notification-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #dfe7dc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.notification-summary-strip__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.notification-summary-strip__metrics > div {
+  display: grid;
+  gap: 2px;
+}
+
+.notification-summary-strip__metrics strong {
+  color: #173f2b;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.notification-summary-strip__metrics span {
+  color: #627064;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.notification-summary-strip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

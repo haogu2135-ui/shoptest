@@ -34,8 +34,30 @@
 
 .admin-seckill__stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
+}
+
+.admin-seckill__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #dfe9e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.admin-seckill__search {
+  max-width: 320px;
+}
+
+.admin-seckill__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .admin-seckill__stats > div {

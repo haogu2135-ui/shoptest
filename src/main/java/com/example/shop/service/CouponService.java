@@ -325,6 +325,54 @@ public class CouponService implements CouponModule {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> batchUpdateStatus(List<Long> ids, String status) {
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("ids must not be empty");
+        }
+        if (status == null || status.isBlank()) {
+            throw new IllegalArgumentException("status is required");
+        }
+        String normalizedStatus = normalizeStatus(status);
+        Set<Long> dedupedIds = new LinkedHashSet<>(ids.size());
+        for (Long id : ids) {
+            if (id == null || id <= 0) {
+                throw new IllegalArgumentException("ids must contain positive numbers");
+            }
+            dedupedIds.add(id);
+        }
+        if (dedupedIds.size() > 200) {
+            throw new IllegalArgumentException("At most 200 coupons can be updated at once");
+        }
+        List<Long> requestedIds = new ArrayList<>(dedupedIds);
+        List<Coupon> found = couponRepository.findAllById(requestedIds);
+        Set<Long> foundIds = new LinkedHashSet<>();
+        LocalDateTime now = LocalDateTime.now();
+        if (found != null && !found.isEmpty()) {
+            for (Coupon coupon : found) {
+                if (coupon == null || coupon.getId() == null) {
+                    continue;
+                }
+                coupon.setStatus(normalizedStatus);
+                coupon.setUpdatedAt(now);
+                foundIds.add(coupon.getId());
+            }
+            couponRepository.saveAll(found);
+        }
+        List<Long> missingIds = new ArrayList<>();
+        for (Long id : requestedIds) {
+            if (!foundIds.contains(id)) {
+                missingIds.add(id);
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("requested", requestedIds.size());
+        result.put("updated", foundIds.size());
+        result.put("missingIds", missingIds);
+        result.put("status", normalizedStatus);
+        return result;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         requirePositiveId(id, "Coupon");
         if (!couponRepository.existsById(id)) {

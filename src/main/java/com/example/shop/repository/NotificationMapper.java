@@ -3,6 +3,7 @@ package com.example.shop.repository;
 import com.example.shop.entity.Notification;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +22,8 @@ public interface NotificationMapper {
 
     List<Map<String, Object>> summarizeByUserId(@Param("userId") Long userId);
 
+    List<Map<String, Object>> summarizePlatform();
+
     Notification findById(Long id);
 
     int countUnread(Long userId);
@@ -34,6 +37,8 @@ public interface NotificationMapper {
     int markAllAsRead(Long userId);
 
     int deleteReadByUserId(@Param("userId") Long userId);
+
+    int deleteReadOlderThan(@Param("cutoff") LocalDateTime cutoff);
 
     int deleteById(Long id);
 }

@@ -673,7 +673,11 @@
       "closeModal": "Close campaign modal",
       "loadErrorTitle": "Unable to load flash-sale campaigns",
       "baseMxnInputHint": "Flash-sale prices are stored and validated in base MXN.",
-      "statusPermissionHint": "Publishing or pausing campaigns requires the seckill status permission."
+      "statusPermissionHint": "Publishing or pausing campaigns requires the seckill status permission.",
+      "remainingStock": "Remaining stock",
+      "searchPlaceholder": "Search campaigns or products...",
+      "noMatchingTitle": "No matching seckill campaigns",
+      "noMatchingText": "Try adjusting your search or state filter."
     },
     "auth": {
       "loginTitle": "Log in",
@@ -1101,7 +1105,12 @@
       "filterActive": "Active",
       "filterPublicActive": "Public Active",
       "filterExpiringSoon": "Expiring Soon",
-      "filterLowRemaining": "Low Remaining"
+      "filterLowRemaining": "Low Remaining",
+      "batchEnable": "Activate selected",
+      "batchDisable": "Deactivate selected",
+      "batchEnableConfirm": "Activate {count} selected coupon(s)?",
+      "batchDisableConfirm": "Deactivate {count} selected coupon(s)?",
+      "batchStatusResult": "Updated {updated} of {requested} coupon(s)"
     },
     "cart": {
       "title": "Cart",
@@ -1260,7 +1269,10 @@
       "changeOptionConfirm": "Save option",
       "changeOptionUpdated": "Item option updated",
       "changeOptionFailed": "Failed to update item option",
-      "walletChipApply": "Apply {code}"
+      "walletChipApply": "Apply {code}",
+      "clearSaved": "Clear saved",
+      "clearSavedConfirm": "Clear all saved-for-later items?",
+      "savedCleared": "Saved-for-later list cleared"
     },
     "addOnAssistant": {
       "title": "Smart add-on picks",
@@ -3333,7 +3345,15 @@
       "guestClaimSingleAction": "Claim order",
       "guestClaimSuccess": "Linked {count} guest order(s) to your account and awarded {points} loyalty points.",
       "guestClaimFailed": "Could not claim guest order. Please check the order number and try again.",
-      "guestClaimDismiss": "Dismiss"
+      "guestClaimDismiss": "Dismiss",
+      "questionRequired": "Please enter your question before saving",
+      "questionDeleted": "Question withdrawn",
+      "questionDeleteFailed": "Could not withdraw question",
+      "questionUpdated": "Question updated",
+      "questionUpdateFailed": "Could not update question",
+      "editQuestionLabel": "Edit product question",
+      "questionDeleteConfirm": "Withdraw this question?",
+      "questionWithdraw": "Withdraw"
     },
     "brandAdmin": {
       "title": "Brand Management",
@@ -3416,7 +3436,32 @@
       "templateTitle": "ShopMX limited-time offer",
       "templateHtml": "<p><strong>Limited-time offer</strong>: free shipping on selected orders over $299.</p><p>Use coupon <strong>SHOPMX20</strong> for an extra discount.</p><p><a href=\"/coupons\">Claim coupons now</a></p>",
       "titleMaxLength": "Title must be {count} characters or fewer",
-      "contentMaxLength": "Content must be {count} characters or fewer"
+      "contentMaxLength": "Content must be {count} characters or fewer",
+      "summaryLabel": "Notification operations summary",
+      "totalMetric": "Total notifications",
+      "unreadMetric": "Unread",
+      "readMetric": "Read",
+      "cleanupDaysLabel": "Read retention days",
+      "cleanupConfirm": "Delete read notifications older than {days} days?",
+      "cleanupAction": "Clean read > {days}d",
+      "cleanupSuccess": "Cleaned up {count} read notifications older than {days} days",
+      "cleanupFailed": "Could not clean up read notifications",
+      "deliveryMode": "Delivery target",
+      "modeAll": "Broadcast all",
+      "modeTargeted": "Specific users",
+      "targetedHint": "Send a targeted notification to up to 500 selected customer accounts.",
+      "targetUsers": "Target customers",
+      "targetUsersPlaceholder": "Search and select customers...",
+      "targetUsersRequired": "Please select at least one target customer",
+      "sendTargeted": "Send to selected users",
+      "sendTargetedConfirmDescription": "This delivers the notification to {count} selected customer account(s).",
+      "targetedSentPartial": "Delivered to {sent} user(s); {skipped} skipped.",
+      "useSystemTemplate": "System notice preset",
+      "useDeliveryTemplate": "Delivery update preset",
+      "systemTemplateTitle": "Scheduled Service Maintenance Notice",
+      "systemTemplateText": "We will perform a brief platform update tonight between 02:00 and 02:30. Orders and tracking remain safe.",
+      "deliveryTemplateTitle": "Holiday Shipping Window Update",
+      "deliveryTemplateText": "Please place holiday pet-food orders 24 hours earlier for on-time courier dispatch. Track parcels anytime in My Orders."
     },
     "adminOrders": {
       "title": "Orders",

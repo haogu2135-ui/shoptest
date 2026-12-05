@@ -545,7 +545,11 @@
       "closeModal": "Cerrar modal de campaña",
       "loadErrorTitle": "No se pudieron cargar las campañas relámpago",
       "baseMxnInputHint": "Los precios de venta relámpago se guardan y validan en MXN base.",
-      "statusPermissionHint": "Publicar o pausar campañas requiere el permiso de estado de ofertas relámpago."
+      "statusPermissionHint": "Publicar o pausar campañas requiere el permiso de estado de ofertas relámpago.",
+      "remainingStock": "Stock restante",
+      "searchPlaceholder": "Buscar campañas o productos...",
+      "noMatchingTitle": "No hay campañas coincidentes",
+      "noMatchingText": "Prueba ajustando la búsqueda o el filtro de estado."
     },
     "support": {
       "title": "Soporte en línea",
@@ -890,7 +894,10 @@
       "changeOptionConfirm": "Guardar opción",
       "changeOptionUpdated": "Opción del artículo actualizada",
       "changeOptionFailed": "No se pudo actualizar la opción del artículo",
-      "walletChipApply": "Aplicar {code}"
+      "walletChipApply": "Aplicar {code}",
+      "clearSaved": "Vaciar guardados",
+      "clearSavedConfirm": "¿Vaciar todos los artículos guardados para después?",
+      "savedCleared": "Lista de guardados vaciada"
     },
     "addOnAssistant": {
       "title": "Sugerencias para completar",
@@ -2907,7 +2914,15 @@
       "guestClaimSingleAction": "Reclamar pedido",
       "guestClaimSuccess": "Se vincularon {count} pedido(s) de invitado a tu cuenta y se acreditaron {points} puntos de lealtad.",
       "guestClaimFailed": "No se pudo reclamar el pedido de invitado. Verifica el número de pedido e inténtalo de nuevo.",
-      "guestClaimDismiss": "Ocultar"
+      "guestClaimDismiss": "Ocultar",
+      "questionRequired": "Escribe tu pregunta antes de guardar",
+      "questionDeleted": "Pregunta retirada",
+      "questionDeleteFailed": "No se pudo retirar la pregunta",
+      "questionUpdated": "Pregunta actualizada",
+      "questionUpdateFailed": "No se pudo actualizar la pregunta",
+      "editQuestionLabel": "Editar pregunta del producto",
+      "questionDeleteConfirm": "¿Retirar esta pregunta?",
+      "questionWithdraw": "Retirar"
     },
     "legal": {
       "eyebrow": "Políticas ShopMX",
@@ -2967,7 +2982,12 @@
     },
     "adminCoupons": {
       "minimumSpend": "Compra mínima",
-      "reductionAmount": "Importe de descuento"
+      "reductionAmount": "Importe de descuento",
+      "batchEnable": "Activar seleccionados",
+      "batchDisable": "Desactivar seleccionados",
+      "batchEnableConfirm": "¿Activar {count} cupón(es) seleccionado(s)?",
+      "batchDisableConfirm": "¿Desactivar {count} cupón(es) seleccionado(s)?",
+      "batchStatusResult": "Se actualizaron {updated} de {requested} cupón(es)"
     },
     "orderInvoice": {
       "title": "Factura comercial / Recibo",
