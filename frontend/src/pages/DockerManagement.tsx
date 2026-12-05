@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Table } from 'antd';
+import {
+  Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { CloudServerOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
+import { ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -203,7 +204,7 @@ const DockerManagement: React.FC = () => {
     <div className="docker-management__hero"><div><Text className="docker-management__eyebrow">{t('pages.dockerAdmin.eyebrow')}</Text><Title level={2}>{t('pages.dockerAdmin.title')}</Title><Text type="secondary">{t('pages.dockerAdmin.description')}</Text></div><ShopButton icon={<ReloadOutlined />} loading={loading} onClick={loadContainers}>{t('common.refresh')}</ShopButton></div>
     {permissionError ? <ShopAlert type="warning" showIcon message={t('pages.dockerAdmin.permissionsLoadFailed')} description={permissionError !== t('pages.dockerAdmin.permissionsLoadFailed') ? permissionError : undefined} action={<ShopButton size="small" onClick={() => { void reloadPermissions(); }}>{t('common.retry')}</ShopButton>} /> : null}
     {error ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={loadContainers}>{t('common.retry')}</ShopButton>} /> : null}
-    <div className="docker-management__stats"><ShopCard><ShopStatistic title={t('pages.dockerAdmin.total')} value={containers.length} prefix={<CloudServerOutlined />} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.running')} value={containers.filter((item) => item.state === 'running').length} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.unhealthy')} value={containers.filter((item) => item.health === 'unhealthy').length} /></ShopCard></div>
+    <div className="docker-management__stats"><ShopCard><ShopStatistic title={t('pages.dockerAdmin.total')} value={containers.length} prefix={<ShopIcon path={SI.server}  />} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.running')} value={containers.filter((item) => item.state === 'running').length} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.unhealthy')} value={containers.filter((item) => item.health === 'unhealthy').length} /></ShopCard></div>
     <ShopCard title={t('pages.dockerAdmin.containerList')} extra={status?.checkedAt ? <Text type="secondary">{formatSafeDateTime(status.checkedAt, dateLocale, '-')}</Text> : null}>
       {containers.length ? <Table className="admin-shared-card-table" rowKey="id" columns={columns} dataSource={containers} loading={loading} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 980 }} /> : <ShopEmpty description={t('pages.dockerAdmin.empty')} />}
     </ShopCard>

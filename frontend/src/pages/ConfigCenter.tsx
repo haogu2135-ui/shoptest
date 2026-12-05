@@ -4,7 +4,7 @@ import { Form, Table } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopCheckbox from '../components/ShopCheckbox';
 import ShopPopconfirm from '../components/ShopPopconfirm';
-import { CheckCircleOutlined, CloudSyncOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CloudSyncOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -289,7 +289,7 @@ const ConfigCenter: React.FC = () => {
               onConfirm={handlePublish}
               disabled={actionDisabled}
             >
-              <ShopButton type="primary" icon={<SendOutlined />} loading={publishing} disabled={actionDisabled} aria-label={publishConfigActionLabel} title={publishConfigActionLabel}>
+              <ShopButton type="primary" icon={<ShopIcon path={SI.send}  />} loading={publishing} disabled={actionDisabled} aria-label={publishConfigActionLabel} title={publishConfigActionLabel}>
                 {t('pages.configCenter.publishSync')}
               </ShopButton>
             </ShopPopconfirm>

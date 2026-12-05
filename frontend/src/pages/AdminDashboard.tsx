@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Col, Row, Table } from 'antd';
-import {
-  ShoppingOutlined, TeamOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, DownloadOutlined, GiftOutlined, MailOutlined,
-} from '@ant-design/icons';
+import { CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, DownloadOutlined, GiftOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -1686,7 +1684,7 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--orders">
             {renderScopeBadge('allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.orders')} value={stats.totalOrders} prefix={<ShoppingOutlined />} />
+            <ShopStatistic title={t('pages.adminDashboard.orders')} value={stats.totalOrders} prefix={<ShopIcon path={SI.shopping}  />} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -1698,7 +1696,7 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--users">
             {renderScopeBadge('allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.users')} value={stats.totalUsers} prefix={<TeamOutlined />} />
+            <ShopStatistic title={t('pages.adminDashboard.users')} value={stats.totalUsers} prefix={<ShopIcon path={SI.team}  />} />
           </ShopCard>
         </Col>
       </Row>
@@ -1914,7 +1912,7 @@ const AdminDashboard: React.FC = () => {
                 value={Number(repeatBuyerStats?.repeatBuyerRate || 0)}
                 suffix="%"
                 precision={1}
-                prefix={<TeamOutlined />}
+                prefix={<ShopIcon path={SI.team}  />}
               />
               <ShopProgress
                 percent={Math.min(100, Math.round(Number(repeatBuyerStats?.repeatBuyerRate || 0)))}
@@ -2232,7 +2230,7 @@ const AdminDashboard: React.FC = () => {
                       <ShopButton
                         size="small"
                         type="primary"
-                        icon={<MailOutlined />}
+                        icon={<ShopIcon path={SI.mail}  />}
                         aria-label={t('pages.adminDashboard.abandonedRemindAction')}
                         title={t('pages.adminDashboard.abandonedRemindAction')}
                         disabled={abandonedLoading || abandonedRemindLoading !== null}

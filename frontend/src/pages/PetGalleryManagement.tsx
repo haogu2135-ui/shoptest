@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
 import type { TablePaginationConfig } from 'antd/es/table';
-import { DeleteOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined, ReloadOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -515,7 +515,7 @@ const PetGalleryManagement: React.FC = () => {
           <ShopStatistic title={t('pages.petGalleryAdmin.visiblePhotos')} value={galleryStats.visiblePhotos} prefix={<ShopIcon path={SI.camera} />} />
         </ShopCard>
         <ShopCard>
-          <ShopStatistic title={t('pages.petGalleryAdmin.userUploads')} value={galleryStats.userUploads} prefix={<UserOutlined />} />
+          <ShopStatistic title={t('pages.petGalleryAdmin.userUploads')} value={galleryStats.userUploads} prefix={<ShopIcon path={SI.user}  />} />
         </ShopCard>
         <ShopCard>
           <ShopStatistic title={t('pages.petGalleryAdmin.seedPhotos')} value={galleryStats.seedPhotos} />

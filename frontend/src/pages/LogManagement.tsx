@@ -5,7 +5,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { BugOutlined, ClockCircleOutlined, CopyOutlined, DownloadOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs, { Dayjs } from 'dayjs';
 import { createApiAbortController } from '../api';
@@ -367,7 +367,7 @@ const LogManagement: React.FC = () => {
                   title={t('pages.logAdmin.currentLevel')}
                   value={status?.effectiveLevel || '-'}
                   valueStyle={{ color: status?.debugEnabled ? '#c2410c' : '#1f8a4c' }}
-                  prefix={<BugOutlined />}
+                  prefix={<ShopIcon path={SI.bug}  />}
                 />
               </ShopCard>
               <ShopCard>
@@ -472,7 +472,7 @@ const LogManagement: React.FC = () => {
                   {canDownloadLogs ? (
                     <ShopSpace wrap className="log-management__rangeActions">
                       <ShopButton
-                        icon={<EyeOutlined />}
+                        icon={<ShopIcon path={SI.eye}  />}
                         loading={previewing}
                         disabled={logActionDisabled}
                         aria-label={previewLogsActionLabel}
@@ -517,7 +517,7 @@ const LogManagement: React.FC = () => {
                       options={PREVIEW_LIMIT_OPTIONS}
                     />
                     <ShopButton
-                      icon={<EyeOutlined />}
+                      icon={<ShopIcon path={SI.eye}  />}
                       loading={previewing}
                       disabled={logActionDisabled}
                       aria-label={previewLogsActionLabel}

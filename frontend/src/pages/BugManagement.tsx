@@ -7,7 +7,7 @@ import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopSwitch from '../components/ShopSwitch';
 import type { ColumnsType } from 'antd/es/table';
-import { BugOutlined, CheckCircleOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../api/admin';
@@ -773,7 +773,7 @@ const BugManagement: React.FC = () => {
 
   const summaryCards = [
     { key: 'scan', title: tx('dueForScan', 'Due for scan'), value: summary?.dueForScanCount || 0, icon: <SyncOutlined /> },
-    { key: 'open', title: tx('openBugs', 'Open'), value: summary?.openCount || 0, icon: <BugOutlined /> },
+    { key: 'open', title: tx('openBugs', 'Open'), value: summary?.openCount || 0, icon: <ShopIcon path={SI.bug}  /> },
     { key: 'fixing', title: tx('fixingBugs', 'Fixing'), value: summary?.fixingCount || 0, icon: <ShopIcon path={SI.settings} /> },
     { key: 'regression', title: tx('pendingRegression', 'Pending regression'), value: summary?.fixedPendingRegressionCount || 0, icon: <CheckCircleOutlined /> },
   ];

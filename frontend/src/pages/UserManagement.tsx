@@ -1,4 +1,5 @@
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table, Form } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
@@ -6,7 +7,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
-import { DeleteOutlined, StopOutlined, CheckCircleOutlined, SafetyCertificateOutlined, TeamOutlined, MailOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
+import { DeleteOutlined, CheckCircleOutlined, SafetyCertificateOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
@@ -808,7 +809,7 @@ const UserManagement: React.FC = () => {
             >
               <ShopButton
                 size="small"
-                icon={normalizedStatus === 'ACTIVE' ? <StopOutlined /> : <CheckCircleOutlined />}
+                icon={normalizedStatus === 'ACTIVE' ? <ShopIcon path={SI.stop}  /> : <CheckCircleOutlined />}
                 danger={normalizedStatus === 'ACTIVE'}
                 type={normalizedStatus === 'BANNED' ? 'primary' : 'default'}
                 aria-label={accountStatusActionLabel}
@@ -1016,7 +1017,7 @@ const UserManagement: React.FC = () => {
         </div>
         <div className="user-management-page__healthGrid">
           <div className="user-management-page__healthItem" role="group" aria-label={userHealthLabels.activeUsers} title={userHealthLabels.activeUsers}>
-            <TeamOutlined />
+            <ShopIcon path={SI.team}  />
             <strong>{userHealth.activeUsers}</strong>
             <span>{t('pages.adminUsers.activeUsers')}</span>
           </div>
@@ -1026,7 +1027,7 @@ const UserManagement: React.FC = () => {
             <span>{t('pages.adminUsers.adminUsers')}</span>
           </div>
           <div className={`user-management-page__healthItem ${userHealth.missingEmail ? 'is-risk' : ''}`} role="group" aria-label={userHealthLabels.missingEmail} title={userHealthLabels.missingEmail}>
-            <MailOutlined />
+            <ShopIcon path={SI.mail}  />
             <strong>{userHealth.missingEmail}</strong>
             <span>{t('pages.adminUsers.missingEmail')}</span>
           </div>

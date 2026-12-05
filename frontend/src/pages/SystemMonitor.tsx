@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudServerOutlined, DatabaseOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminSystemStatus } from '../types';
@@ -394,7 +394,7 @@ const SystemMonitor: React.FC = () => {
                 <ShopStatistic title={t('pages.systemMonitor.overallStatus')} value={healthText} valueStyle={{ color: dependencyRisk ? '#cf1322' : (memoryRisk || diskRisk || optionalHealthRisk ? '#c46a14' : '#1f8a4c') }} prefix={<SettingOutlined />} />
               </ShopCard>
               <ShopCard>
-                <ShopStatistic title={t('pages.systemMonitor.applicationName')} value={applicationStatus.name} prefix={<CloudServerOutlined />} />
+                <ShopStatistic title={t('pages.systemMonitor.applicationName')} value={applicationStatus.name} prefix={<ShopIcon path={SI.server}  />} />
               </ShopCard>
               <ShopCard>
                 <ShopStatistic title={t('pages.systemMonitor.uptime')} value={formatDuration(runtimeStatus.uptimeMs, durationLabels)} />
@@ -619,7 +619,7 @@ const SystemMonitor: React.FC = () => {
             <ShopCard title={t('pages.systemMonitor.opsTips')} className="system-monitor__card">
               <ShopSpace direction="vertical">
                 <Text><ShopIcon path={SI.settings} /> {t('pages.systemMonitor.diskTip')}</Text>
-                <Text><CloudServerOutlined /> {t('pages.systemMonitor.nacosTip')}</Text>
+                <Text><ShopIcon path={SI.server}  /> {t('pages.systemMonitor.nacosTip')}</Text>
                 <Text><DatabaseOutlined /> {t('pages.systemMonitor.databaseTip')}</Text>
                 <ShopSpace wrap className="system-monitor__quickNav" data-system-monitor-quick-nav="true">
                   <ShopButton size="small" onClick={() => navigate('/admin/permissions')}>

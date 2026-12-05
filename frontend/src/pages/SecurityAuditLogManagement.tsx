@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Table } from 'antd';
+import {
+  Table } from 'antd';
 import ShopInput from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker, { type ShopRangeValue } from '../components/ShopRangePicker';
 import ShopInputNumber from '../components/ShopInputNumber';
-import { AlertOutlined, DeleteOutlined, DownloadOutlined, MailOutlined, SafetyCertificateOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -891,7 +892,7 @@ const SecurityAuditLogManagement: React.FC = () => {
         </div>
         <div className="audit-log-page__signalGrid">
           <div className={`audit-log-page__signal ${summaryFailureRate > 12 ? 'is-risk' : 'is-ok'}`}>
-            <AlertOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{summaryFailureRate}%</strong>
             <span>{t('pages.auditLogs.failureRate')}</span>
           </div>
@@ -901,7 +902,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             <span>{t('pages.auditLogs.repeatFailures')}</span>
           </div>
           <div className={`audit-log-page__signal ${auditInsights.paymentFailures > 0 ? 'is-risk' : 'is-ok'}`}>
-            <AlertOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{auditInsights.paymentFailures}</strong>
             <span>{t('pages.auditLogs.paymentFailures')}</span>
           </div>
@@ -1004,7 +1005,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={paymentFailureMetricLabel}
             onClick={applyPaymentFailureFilter}
           >
-            <AlertOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{auditInsights.paymentFailures}</strong>
             <span>{opsText('paymentFailures')}</span>
           </button>
@@ -1038,7 +1039,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={paymentOpsMetricLabel}
             onClick={applyPaymentOpsFilter}
           >
-            <AlertOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{auditInsights.paymentOpsEvents}</strong>
             <span>{opsText('highRiskEvents')}</span>
           </button>
@@ -1070,7 +1071,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={accountFailureMetricLabel}
             onClick={applyAccountFailureFilter}
           >
-            <AlertOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{auditInsights.accountFailures}</strong>
             <span>{opsText('accountFailures')}</span>
           </button>
@@ -1093,7 +1094,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={emailCodeMetricLabel}
             onClick={applyEmailCodeFilter}
           >
-            <MailOutlined />
+            <ShopIcon path={SI.mail}  />
             <strong>{auditInsights.emailCodeEvents}</strong>
             <span>{opsText('emailCodeEvents')}</span>
           </button>
@@ -1104,7 +1105,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={accountSecurityMetricLabel}
             onClick={applyAccountSecurityFilter}
           >
-            <UserOutlined />
+            <ShopIcon path={SI.user}  />
             <strong>{auditInsights.accountSecurityEvents}</strong>
             <span>{opsText('accountEvents')}</span>
           </button>

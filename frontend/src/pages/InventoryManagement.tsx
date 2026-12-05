@@ -1,16 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Form, Table } from 'antd';
 import {
-  AppstoreOutlined,
-  CheckCircleOutlined,
-  DatabaseOutlined,
-  DownloadOutlined,
-  ReloadOutlined,
-  SearchOutlined,
-  StopOutlined,
-  WarningOutlined,
-} from '@ant-design/icons';
+  useNavigate, useSearchParams } from 'react-router-dom';
+import { Form, Table } from 'antd';
+import { CheckCircleOutlined, DatabaseOutlined, DownloadOutlined, ReloadOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -1061,7 +1053,7 @@ const InventoryManagement: React.FC = () => {
                   count: health.outOfStock,
                   label: t('pages.inventoryAdmin.outOfStock'),
                   statusClass: health.outOfStock ? 'is-critical' : 'is-ok',
-                  icon: <StopOutlined />,
+                  icon: <ShopIcon path={SI.stop}  />,
                 },
                 {
                   level: 'critical' as StockLevel,
@@ -1075,7 +1067,7 @@ const InventoryManagement: React.FC = () => {
                   count: health.low,
                   label: t('pages.inventoryAdmin.low'),
                   statusClass: health.low ? 'is-warn' : 'is-ok',
-                  icon: <AppstoreOutlined />,
+                  icon: <ShopIcon path={SI.apps}  />,
                 },
                 {
                   level: 'healthy' as StockLevel,

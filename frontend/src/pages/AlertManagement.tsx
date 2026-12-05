@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import type { ColumnsType } from 'antd/es/table';
-import { AlertOutlined, CheckCircleOutlined, DeleteOutlined, EyeOutlined, MailOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, DeleteOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -866,7 +866,7 @@ const AlertManagement: React.FC = () => {
           <ShopSpace size="small" wrap>
             <ShopButton
               size="small"
-              icon={<EyeOutlined />}
+              icon={<ShopIcon path={SI.eye}  />}
               aria-label={previewLabel}
               title={previewLabel}
               onClick={() => { void loadEmailDetail(record.id); }}
@@ -986,7 +986,7 @@ const AlertManagement: React.FC = () => {
                 aria-controls={getAlertPanelId('alerts')}
                 tabIndex={activeTab === 'alerts' ? 0 : -1}
                 type={activeTab === 'alerts' ? 'primary' : 'default'}
-                icon={<AlertOutlined />}
+                icon={<ShopIcon path={SI.alert}  />}
                 onClick={() => setActiveTab('alerts')}
                 onKeyDown={(event) => {
                   handleRovingTablistKeyDown(event, {
@@ -1006,7 +1006,7 @@ const AlertManagement: React.FC = () => {
                 aria-controls={getAlertPanelId('emailDeliveries')}
                 tabIndex={activeTab === 'emailDeliveries' ? 0 : -1}
                 type={activeTab === 'emailDeliveries' ? 'primary' : 'default'}
-                icon={<MailOutlined />}
+                icon={<ShopIcon path={SI.mail}  />}
                 onClick={() => setActiveTab('emailDeliveries')}
                 onKeyDown={(event) => {
                   handleRovingTablistKeyDown(event, {
@@ -1310,7 +1310,7 @@ const AlertManagement: React.FC = () => {
               }
             }}
           >
-            <ShopStatistic title={t('pages.alertAdmin.open')} value={summary?.openCount || 0} prefix={<AlertOutlined />} valueStyle={{ color: (summary?.openCount || 0) > 0 ? '#c2410c' : '#1f8a4c' }} />
+            <ShopStatistic title={t('pages.alertAdmin.open')} value={summary?.openCount || 0} prefix={<ShopIcon path={SI.alert}  />} valueStyle={{ color: (summary?.openCount || 0) > 0 ? '#c2410c' : '#1f8a4c' }} />
           </ShopCard>
           <ShopCard
             className={`alert-management__statCard${status === 'ACKNOWLEDGED' ? ' is-active' : ''}`}

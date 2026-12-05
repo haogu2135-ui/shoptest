@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { AppstoreOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, GlobalOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -470,7 +470,7 @@ const BrandManagement: React.FC = () => {
         return (
           <ShopSpace size="small" wrap className="brand-management-page__tableActions">
             <ShopButton
-              icon={<AppstoreOutlined />}
+              icon={<ShopIcon path={SI.apps}  />}
               size="small"
               aria-label={viewProductsActionLabel}
               title={viewProductsActionLabel}
@@ -671,7 +671,7 @@ const BrandManagement: React.FC = () => {
             title={missingWebsiteMetricLabel}
             onClick={() => toggleHealthFilter('missingWebsite')}
           >
-            <GlobalOutlined />
+            <ShopIcon path={SI.global}  />
             <strong>{brandHealth.missingWebsite}</strong>
             <span>{t('pages.brandAdmin.missingWebsite')}</span>
           </button>

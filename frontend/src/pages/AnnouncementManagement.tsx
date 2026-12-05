@@ -8,7 +8,7 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopDatePicker from '../components/ShopDatePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { ClockCircleOutlined, CopyOutlined, LinkOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -611,7 +611,7 @@ const AnnouncementManagement: React.FC = () => {
             aria-pressed={kpiFilter === 'linked'}
             onClick={() => toggleKpiFilter('linked')}
           >
-            <LinkOutlined />
+            <ShopIcon path={SI.link}  />
             <strong>{announcementStats.linked}</strong>
             <span>{t('pages.announcementAdmin.linked')}</span>
           </button>
@@ -849,7 +849,7 @@ const AnnouncementManagement: React.FC = () => {
             </span>
             {String(watchedLinkUrl || '').trim() ? (
               <span className="announcement-management__livePreviewLink">
-                <LinkOutlined aria-hidden="true" /> {String(watchedLinkUrl).trim()}
+                <ShopIcon path={SI.link} aria-hidden="true" /> {String(watchedLinkUrl).trim()}
               </span>
             ) : null}
           </div>

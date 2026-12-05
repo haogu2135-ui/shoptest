@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
-import { Table, Form } from 'antd';
+import {
+  Table, Form } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
@@ -11,10 +12,7 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  PlusOutlined, EditOutlined, DeleteOutlined, StarOutlined, StarFilled,
-  SearchOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined, LinkOutlined,
-} from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined, StarOutlined, StarFilled, SearchOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -2940,7 +2938,7 @@ const ProductManagement: React.FC = () => {
             </ShopUpload>
           ) : null}
           {canImportProducts ? (
-            <ShopButton icon={<LinkOutlined />} disabled={productActionDisabled || urlImportSubmitting} aria-label={urlImportActionLabel} title={urlImportActionLabel} onClick={() => { urlImportForm.resetFields(); setUrlImportPreview(null); setUrlImportVisible(true); }}>
+            <ShopButton icon={<ShopIcon path={SI.link}  />} disabled={productActionDisabled || urlImportSubmitting} aria-label={urlImportActionLabel} title={urlImportActionLabel} onClick={() => { urlImportForm.resetFields(); setUrlImportPreview(null); setUrlImportVisible(true); }}>
               {t('pages.productAdmin.importFromUrl')}
             </ShopButton>
           ) : null}

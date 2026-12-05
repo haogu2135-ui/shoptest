@@ -1,14 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Table } from 'antd';
 import {
-  CrownOutlined,
-  DownloadOutlined,
-  GiftOutlined,
-  ReloadOutlined,
-  SearchOutlined,
-  TeamOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
+  Table } from 'antd';
+import { DownloadOutlined, GiftOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -360,7 +353,7 @@ const LoyaltyManagement: React.FC = () => {
             {canViewUsers ? (
               <ShopButton
                 size="small"
-                icon={<UserOutlined />}
+                icon={<ShopIcon path={SI.user}  />}
                 aria-label={viewUserAriaLabel}
                 title={viewUserAriaLabel}
                 onClick={() => navigate(`/admin/users?keyword=${encodeURIComponent(userDeepLinkKeyword)}`)}
@@ -439,7 +432,7 @@ const LoyaltyManagement: React.FC = () => {
       <div className="loyalty-management-page__header">
         <div className="loyalty-management-page__headerCopy">
           <Title level={4} className="loyalty-management-page__title">
-            <CrownOutlined className="loyalty-management-page__titleIcon" />
+            <ShopIcon path={SI.crown} className="loyalty-management-page__titleIcon" />
             <span>{t('pages.adminLoyalty.title')}</span>
           </Title>
           <Text type="secondary">{t('pages.adminLoyalty.subtitle')}</Text>
@@ -544,12 +537,12 @@ const LoyaltyManagement: React.FC = () => {
         <>
           <section className="loyalty-management-page__kpiStrip" aria-label={t('pages.adminLoyalty.summaryTitle')}>
             <div className="loyalty-management-page__kpiCard" data-testid="loyalty-kpi-total-accounts">
-              <TeamOutlined />
+              <ShopIcon path={SI.team}  />
               <strong>{Number(summary?.totalAccounts ?? pageState.total).toLocaleString()}</strong>
               <span>{t('pages.adminLoyalty.totalAccounts')}</span>
             </div>
             <div className="loyalty-management-page__kpiCard" data-testid="loyalty-kpi-active-points">
-              <CrownOutlined />
+              <ShopIcon path={SI.crown}  />
               <strong>{Number(summary?.activePointsTotal ?? 0).toLocaleString()}</strong>
               <span>{t('pages.adminLoyalty.activePoints')}</span>
             </div>
@@ -564,7 +557,7 @@ const LoyaltyManagement: React.FC = () => {
               <span>{t('pages.adminLoyalty.lifetimeRedeemed')}</span>
             </div>
             <div className="loyalty-management-page__kpiCard" data-testid="loyalty-kpi-lifetime-spend">
-              <CrownOutlined />
+              <ShopIcon path={SI.crown}  />
               <strong className="commerce-money">{formatMoney(Number(summary?.lifetimeSpendTotal ?? 0))}</strong>
               <span>{t('pages.adminLoyalty.lifetimeSpend')}</span>
             </div>

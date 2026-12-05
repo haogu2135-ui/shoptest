@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, EditOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, EditOutlined, GiftOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -1218,7 +1218,7 @@ const CouponManagement: React.FC = () => {
         const deleteActionLabel = `${t('common.delete')}: ${couponName}`;
         return (
           <ShopSpace wrap>
-            {canGrantCoupons ? <ShopButton size="small" icon={<SendOutlined />} disabled={couponMutationDisabled} aria-label={grantActionLabel} title={grantActionLabel} onClick={() => openGrant(record)}>{t('pages.adminCoupons.grant')}</ShopButton> : null}
+            {canGrantCoupons ? <ShopButton size="small" icon={<ShopIcon path={SI.send}  />} disabled={couponMutationDisabled} aria-label={grantActionLabel} title={grantActionLabel} onClick={() => openGrant(record)}>{t('pages.adminCoupons.grant')}</ShopButton> : null}
             {canWriteCoupons ? (
               isCouponActive ? (
                 <ShopPopconfirm

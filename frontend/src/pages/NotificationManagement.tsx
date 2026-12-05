@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Form } from 'antd';
+import {
+  Form } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopSegmented from '../components/ShopSegmented';
 import ShopMultiSelect from '../components/ShopMultiSelect';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
-import { CheckCircleOutlined, LinkOutlined, ReloadOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -331,7 +332,7 @@ const NotificationManagement: React.FC = () => {
           <ShopTag color={readinessSignals.hasContent ? 'green' : 'orange'} icon={<ShopIcon path={SI.bell} />}>
             {t('pages.notificationAdmin.checkContent')}
           </ShopTag>
-          <ShopTag color={readinessSignals.hasLink ? 'green' : 'orange'} icon={<LinkOutlined />}>
+          <ShopTag color={readinessSignals.hasLink ? 'green' : 'orange'} icon={<ShopIcon path={SI.link}  />}>
             {t('pages.notificationAdmin.checkLink')}
           </ShopTag>
           <ShopTag color={readinessSignals.hasConversionHook ? 'green' : 'orange'} icon={<ThunderboltOutlined />}>
@@ -545,7 +546,7 @@ const NotificationManagement: React.FC = () => {
                   cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${broadcastActionLabel}`, title: `${t('common.cancel')}: ${broadcastActionLabel}` }}
                   onConfirm={handleSend}
                 >
-                  <ShopButton type="primary" icon={<SendOutlined />} aria-label={broadcastActionLabel} title={broadcastActionLabel} loading={sending} disabled={broadcastPending || (deliveryMode === 'TARGETED' && targetUserIds.length === 0)}>
+                  <ShopButton type="primary" icon={<ShopIcon path={SI.send}  />} aria-label={broadcastActionLabel} title={broadcastActionLabel} loading={sending} disabled={broadcastPending || (deliveryMode === 'TARGETED' && targetUserIds.length === 0)}>
                     {deliveryMode === 'TARGETED'
                       ? t('pages.notificationAdmin.sendTargeted')
                       : t('pages.notificationAdmin.sendAll')}
@@ -554,7 +555,7 @@ const NotificationManagement: React.FC = () => {
               ) : (
                 <ShopButton
                   type="primary"
-                  icon={<SendOutlined />}
+                  icon={<ShopIcon path={SI.send}  />}
                   aria-label={broadcastActionLabel}
                   title={permissionGateReason}
                   disabled

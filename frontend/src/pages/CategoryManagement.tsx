@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { DeleteOutlined, EditOutlined, GlobalOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -716,7 +716,7 @@ const CategoryManagement: React.FC = () => {
             title={categoryHealthLabels.localizationGaps}
             onClick={() => setHealthFilter((prev) => (prev === 'localizationGaps' ? null : 'localizationGaps'))}
           >
-            <GlobalOutlined />
+            <ShopIcon path={SI.global}  />
             <strong>{categoryHealth.localizationGaps}</strong>
             <span>{t('pages.categoryAdmin.localizationGaps')}</span>
           </button>

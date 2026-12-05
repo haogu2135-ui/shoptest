@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { AlertOutlined, CheckCircleOutlined, CopyOutlined, CrownOutlined, EyeOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CopyOutlined, GiftOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
@@ -1273,7 +1273,7 @@ const SupportManagement: React.FC = () => {
           <ShopButton
             size="small"
             type={filter === 'NEEDS_REPLY' ? 'primary' : 'default'}
-            icon={<AlertOutlined />}
+            icon={<ShopIcon path={SI.alert}  />}
             aria-pressed={filter === 'NEEDS_REPLY'}
             aria-label={`${t('pages.adminSupport.showNeedsReply')}: ${unreadSessionCount}`}
             title={`${t('pages.adminSupport.showNeedsReply')}: ${unreadSessionCount}`}
@@ -1479,7 +1479,7 @@ const SupportManagement: React.FC = () => {
                     <ShopButton
                       size="small"
                       type={customer360Open ? 'primary' : 'default'}
-                      icon={<UserOutlined />}
+                      icon={<ShopIcon path={SI.user}  />}
                       aria-expanded={customer360Open}
                       aria-controls="support-management-customer-360"
                       aria-label={t('pages.supportAdmin.customer360Toggle')}
@@ -1614,7 +1614,7 @@ const SupportManagement: React.FC = () => {
                               <ShopCard size="small" className={`support-management__orderCard ${mine ? 'is-mine' : ''}`}>
                                 <ShopSpace align="start">
 
-                                  <ShoppingOutlined className="support-management__orderIcon" />
+                                  <ShopIcon path={SI.shopping} className="support-management__orderIcon" />
                                   <div>
 
                                     <div className="support-management__orderTitle">{order.orderNo || `${t('pages.support.order')} #${order.id}`}</div>
@@ -1753,7 +1753,7 @@ const SupportManagement: React.FC = () => {
                   <span className={`support-management__sendReadiness ${replyReady ? 'is-ready' : 'is-pending'}`}>
                     {replyReady ? t('pages.adminSupport.replyReady') : replyReadinessText}
                   </span>
-                  <ShopButton type="primary" icon={<SendOutlined />} aria-label={sendReplyLabel} title={sendReplyLabel} onClick={send} loading={sending} disabled={!replyReady}>{t('common.send')}</ShopButton>
+                  <ShopButton type="primary" icon={<ShopIcon path={SI.send}  />} aria-label={sendReplyLabel} title={sendReplyLabel} onClick={send} loading={sending} disabled={!replyReady}>{t('common.send')}</ShopButton>
                 </div>
               </div>
             </>
@@ -1771,7 +1771,7 @@ const SupportManagement: React.FC = () => {
           >
             <div className="support-management__customer360Header">
               <ShopSpace size={6}>
-                <UserOutlined />
+                <ShopIcon path={SI.user}  />
                 <Title level={5} className="support-management__customer360Title">
                   {t('pages.supportAdmin.customer360Title')}
                 </Title>
@@ -1815,7 +1815,7 @@ const SupportManagement: React.FC = () => {
                   {canViewLoyalty ? (
                     <section className="support-management__customer360Section" data-testid="support-customer360-loyalty">
                       <div className="support-management__customer360SectionTitle">
-                        <CrownOutlined />
+                        <ShopIcon path={SI.crown}  />
                         <span>{t('pages.supportAdmin.customer360Loyalty')}</span>
                       </div>
                       {customer360LoyaltyError ? (
@@ -1890,7 +1890,7 @@ const SupportManagement: React.FC = () => {
                   {canViewOrders ? (
                     <section className="support-management__customer360Section" data-testid="support-customer360-orders">
                       <div className="support-management__customer360SectionTitle">
-                        <ShoppingOutlined />
+                        <ShopIcon path={SI.shopping}  />
                         <span>{t('pages.supportAdmin.customer360RecentOrders')}</span>
                       </div>
                       {customer360OrdersError ? (
@@ -1931,7 +1931,7 @@ const SupportManagement: React.FC = () => {
                                 <div className="support-management__customer360OrderActions">
                                   <ShopButton
                                     size="small"
-                                    icon={<EyeOutlined />}
+                                    icon={<ShopIcon path={SI.eye}  />}
                                     aria-label={`${t('pages.supportAdmin.c360InspectOrder')}: ${orderDisplay}`}
                                     title={`${t('pages.supportAdmin.c360InspectOrder')}: ${orderDisplay}`}
                                     onClick={() => { void openOrderDetail(order.id); }}

@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layout, Menu, type MenuProps } from 'antd';
-import {
-  AppstoreOutlined, DatabaseOutlined,
-  ShoppingOutlined, TeamOutlined, StarOutlined,
-  GiftOutlined,
-  SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined,
-  ThunderboltOutlined, ControlOutlined, AlertOutlined, StopOutlined,
-  BugOutlined, GlobalOutlined, SearchOutlined, UserOutlined, CrownOutlined,
-} from '@ant-design/icons';
+import { DatabaseOutlined, StarOutlined, GiftOutlined, SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined, ThunderboltOutlined, ControlOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from './ShopIcon';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { clearStoredAuthSession, createApiAbortController, userApi } from '../api';
@@ -175,11 +168,11 @@ const AdminLayout: React.FC = () => {
       canSee('products') ? { key: '/admin/products', icon: <ShopIcon path={SI.shop} />, label: t('adminLayout.products') } : null,
       canSee('products') ? { key: '/admin/inventory', icon: <DatabaseOutlined />, label: t('pages.productAdmin.inventory') } : null,
       canSee('brands') ? { key: '/admin/brands', icon: <ShopIcon path={SI.gift} />, label: t('adminLayout.brands') } : null,
-      canSee('categories') ? { key: '/admin/categories', icon: <AppstoreOutlined />, label: t('adminLayout.categories') } : null,
-      canSee('orders') ? { key: '/admin/orders', icon: <ShoppingOutlined />, label: t('adminLayout.orders') } : null,
+      canSee('categories') ? { key: '/admin/categories', icon: <ShopIcon path={SI.apps}  />, label: t('adminLayout.categories') } : null,
+      canSee('orders') ? { key: '/admin/orders', icon: <ShopIcon path={SI.shopping}  />, label: t('adminLayout.orders') } : null,
       canSee('logistics-carriers') ? { key: '/admin/logistics-carriers', icon: <ShopIcon path={SI.truck} />, label: t('adminLayout.logisticsCarriers') } : null,
-      canSee('users') ? { key: '/admin/users', icon: <TeamOutlined />, label: t('adminLayout.users') } : null,
-      canSee(LOYALTY_PAGE_PERMISSION) ? { key: '/admin/loyalty', icon: <CrownOutlined />, label: t('adminLayout.loyaltyNav') } : null,
+      canSee('users') ? { key: '/admin/users', icon: <ShopIcon path={SI.team}  />, label: t('adminLayout.users') } : null,
+      canSee(LOYALTY_PAGE_PERMISSION) ? { key: '/admin/loyalty', icon: <ShopIcon path={SI.crown}  />, label: t('adminLayout.loyaltyNav') } : null,
       isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
       canSee('reviews') ? { key: '/admin/reviews', icon: <StarOutlined />, label: t('adminLayout.reviews') } : null,
       canSee('questions') ? { key: '/admin/questions', icon: <ShopIcon path={SI.help} />, label: t('adminLayout.questions') } : null,
@@ -190,7 +183,7 @@ const AdminLayout: React.FC = () => {
       canSee('audit-logs') ? { key: '/admin/audit-logs', icon: <AuditOutlined />, label: t('adminLayout.auditLogs') } : null,
       canSee('alerts') ? {
         key: '/admin/alerts',
-        icon: <AlertOutlined />,
+        icon: <ShopIcon path={SI.alert}  />,
         label: (
           <span className="admin-layout__alertsMenuLabel">
             {t('adminLayout.alerts')}
@@ -198,8 +191,8 @@ const AdminLayout: React.FC = () => {
           </span>
         ),
       } : null,
-      canSeeBugs ? { key: '/admin/bugs', icon: <BugOutlined />, label: t('adminLayout.bugs') } : null,
-      canSee('ip-blacklist') ? { key: '/admin/ip-blacklist', icon: <StopOutlined />, label: t('adminLayout.ipBlacklist') } : null,
+      canSeeBugs ? { key: '/admin/bugs', icon: <ShopIcon path={SI.bug}  />, label: t('adminLayout.bugs') } : null,
+      canSee('ip-blacklist') ? { key: '/admin/ip-blacklist', icon: <ShopIcon path={SI.stop}  />, label: t('adminLayout.ipBlacklist') } : null,
       canSee('logs') ? { key: '/admin/logs', icon: <ShopIcon path={SI.fileText} />, label: t('adminLayout.logs') } : null,
       canSee('pet-gallery') ? { key: '/admin/pet-gallery', icon: <ShopIcon path={SI.camera} />, label: t('adminLayout.petGallery') } : null,
       canSee('registry') && canSee(REGISTRY_STATUS_PERMISSION) ? { key: '/admin/registry', icon: <ShopIcon path={SI.global} />, label: t('adminLayout.registry') } : null,
@@ -247,8 +240,8 @@ const AdminLayout: React.FC = () => {
       icon: React.ReactNode;
     }> = [
       { key: 'group:catalog', label: t('adminLayout.groupCatalog'), icon: <ShopIcon path={SI.shop} /> },
-      { key: 'group:orders', label: t('adminLayout.groupOrders'), icon: <ShoppingOutlined /> },
-      { key: 'group:customers', label: t('adminLayout.groupCustomers'), icon: <TeamOutlined /> },
+      { key: 'group:orders', label: t('adminLayout.groupOrders'), icon: <ShopIcon path={SI.shopping}  /> },
+      { key: 'group:customers', label: t('adminLayout.groupCustomers'), icon: <ShopIcon path={SI.team}  /> },
       { key: 'group:system', label: t('adminLayout.groupSystem'), icon: <SettingOutlined /> },
     ];
     collapsibleGroups.forEach((group) => {
@@ -1117,7 +1110,7 @@ const AdminLayout: React.FC = () => {
                 />
               </div>
               <div className="admin-layout__langWrap">
-                <GlobalOutlined className="admin-layout__langIcon" aria-hidden="true" />
+                <ShopIcon path={SI.global} className="admin-layout__langIcon" aria-hidden="true" />
                 <ShopSelect
                   size="small"
                   value={language}
@@ -1130,7 +1123,7 @@ const AdminLayout: React.FC = () => {
               </div>
               {(adminIdentity || currentRole) ? (
                 <div className="admin-layout__identity" data-testid="admin-header-identity">
-                  <UserOutlined className="admin-layout__identityIcon" aria-hidden="true" />
+                  <ShopIcon path={SI.user} className="admin-layout__identityIcon" aria-hidden="true" />
                   {adminIdentity ? <span className="admin-layout__identityName">{adminIdentity}</span> : null}
                   {currentRole ? (
                     <ShopTag color={roleColor(currentRole)} className="admin-layout__roleTag">
@@ -1147,7 +1140,7 @@ const AdminLayout: React.FC = () => {
                   aria-label={t('adminLayout.openAlertsAria', { count: openAlertCount })}
                   title={t('adminLayout.openAlertsAria', { count: openAlertCount })}
                 >
-                  <AlertOutlined aria-hidden="true" />
+                  <ShopIcon path={SI.alert} aria-hidden="true" />
                   <span>{t('adminLayout.openAlertsBadge', { count: openAlertCount })}</span>
                 </Link>
               ) : null}
@@ -1155,7 +1148,7 @@ const AdminLayout: React.FC = () => {
                 <ShopTooltip title={canSubmitBugs ? undefined : t('adminLayout.noPermission')}>
                   <span className="admin-layout__submitBugWrap">
                     <ShopButton
-                      icon={<BugOutlined />}
+                      icon={<ShopIcon path={SI.bug}  />}
                       onClick={() => navigate('/admin/bugs?new=1')}
                       type="default"
                       className="admin-layout__submitBug"

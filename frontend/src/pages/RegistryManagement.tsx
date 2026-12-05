@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
 import ShopInput from '../components/ShopInput';
-import { CloudServerOutlined, LinkOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
+import { ReloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -213,7 +213,7 @@ const RegistryManagement: React.FC = () => {
             <ShopStatistic title={t('pages.registryAdmin.discoveredServices')} value={knownServices.length} />
           </ShopCard>
           <ShopCard>
-            <ShopStatistic title={t('pages.registryAdmin.currentInstances')} value={status?.instanceCount || status?.instances?.length || 0} prefix={<CloudServerOutlined />} />
+            <ShopStatistic title={t('pages.registryAdmin.currentInstances')} value={status?.instanceCount || status?.instances?.length || 0} prefix={<ShopIcon path={SI.server}  />} />
           </ShopCard>
         </div>}
 
@@ -343,7 +343,7 @@ const RegistryManagement: React.FC = () => {
                   {
                     title: t('pages.registryAdmin.uri'),
                     dataIndex: 'uri',
-                    render: (value: string) => <Text copyable><LinkOutlined /> {value}</Text>,
+                    render: (value: string) => <Text copyable><ShopIcon path={SI.link}  /> {value}</Text>,
                   },
                   {
                     title: t('pages.registryAdmin.metadata'),
