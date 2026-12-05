@@ -8,6 +8,7 @@ jest.mock('../api/admin', () => ({
   adminApi: {
     getMyPermissions: jest.fn(),
     getSeckillCampaigns: jest.fn(),
+    getSeckillSummary: jest.fn(),
     getProducts: jest.fn(),
     createSeckillCampaign: jest.fn(),
     updateSeckillCampaign: jest.fn(),
@@ -239,5 +240,71 @@ describe('SeckillManagement RBAC status lock, product search reset, and permissi
     await waitFor(() => {
       expect(adminApi.getMyPermissions).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('hydrates summary metrics and filters seckill campaigns by keyword and state with reset', async () => {
+    (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
+      data: { role: 'ADMIN', permissions: ['seckill', 'seckill:write'] },
+    });
+    (adminApi.getSeckillSummary as jest.Mock).mockResolvedValue({
+      data: {
+        totalCampaigns: 2,
+        draftCampaigns: 1,
+        publishedCampaigns: 1,
+        pausedCampaigns: 0,
+        activeNowCampaigns: 1,
+        upcomingCampaigns: 0,
+        endedCampaigns: 0,
+        totalReservedStock: 12,
+        totalRemainingStock: 88,
+      },
+    });
+    (adminApi.getSeckillCampaigns as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 10,
+          title: 'Flash Cat Litter Deal',
+          subtitle: 'Weekend drop',
+          status: 'PUBLISHED',
+          state: 'ONGOING',
+          startAt: '2026-12-05T00:00:00',
+          endAt: '2026-12-06T00:00:00',
+          items: [{ id: 1, productId: 5, productName: 'Tofu Litter', seckillPrice: 59, originalPrice: 99, quota: 50, sold: 12, remaining: 38, limitPerUser: 2 }],
+        },
+        {
+          id: 11,
+          title: 'Upcoming Harness Drop',
+          subtitle: 'Next week',
+          status: 'DRAFT',
+          state: 'DRAFT',
+          startAt: '2026-12-10T00:00:00',
+          endAt: '2026-12-11T00:00:00',
+          items: [{ id: 2, productId: 6, productName: 'Walk Harness', seckillPrice: 89, originalPrice: 129, quota: 50, sold: 0, remaining: 50, limitPerUser: 1 }],
+        },
+      ],
+    });
+    (adminApi.getProducts as jest.Mock).mockResolvedValue({ data: { items: [] } });
+
+    render(
+      <MemoryRouter>
+        <SeckillManagement />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Flash Cat Litter Deal')).toBeInTheDocument();
+    expect(screen.getByText('Upcoming Harness Drop')).toBeInTheDocument();
+    expect(screen.getByText('88')).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText('pages.adminSeckill.searchPlaceholder');
+    fireEvent.change(searchInput, { target: { value: 'Harness' } });
+    expect(screen.queryByText('Flash Cat Litter Deal')).not.toBeInTheDocument();
+    expect(screen.getByText('Upcoming Harness Drop')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ongoing \(1\)/i }));
+    expect(screen.getByText('pages.adminSeckill.noMatchingTitle')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.reset' }));
+    expect(screen.getByText('Flash Cat Litter Deal')).toBeInTheDocument();
+    expect(screen.getByText('Upcoming Harness Drop')).toBeInTheDocument();
   });
 });

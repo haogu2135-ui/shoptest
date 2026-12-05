@@ -4,6 +4,7 @@ import type { OrderCustomer, OrderItemCustomer, UserProfile } from '../types';
 import { ProfileInfoPanel } from './profileInfoPanel';
 import { ProfileOrderDetailModal } from './profileOrderDetailModal';
 import { ProfileOrdersPanel } from './profileOrdersPanel';
+import { ProfileMyQuestionsPanel } from './profileActivityPanel';
 import { ProfileReturnModals } from './profileReturnModals';
 import ShopUpload from '../components/ShopUpload';
 
@@ -538,5 +539,69 @@ describe('Profile post-purchase Round 3 fixes', () => {
     expect(document.querySelector('[data-return-preview-unavailable="true"]')).toHaveTextContent('pages.profile.returnPreviewUnavailable');
     expect(screen.getByRole('button', { name: 'Submit Return' })).not.toBeDisabled();
     unmount();
+  });
+
+  it('allows editing unanswered questions and withdrawing customer questions while hiding Edit on answered questions', async () => {
+    const onDeleteQuestion = jest.fn().mockResolvedValue(undefined);
+    const onUpdateQuestion = jest.fn().mockResolvedValue(true);
+    const openProductDetail = jest.fn();
+    const navigate = jest.fn();
+
+    render(
+      <ProfileMyQuestionsPanel
+        myQuestions={[
+          {
+            id: 701,
+            productId: 12,
+            productName: 'Senior Cat Kibble',
+            question: 'Is this grain freee?',
+            answer: null,
+            createdAt: '2026-12-04T10:00:00Z',
+          },
+          {
+            id: 702,
+            productId: 15,
+            productName: 'Automatic Feeder',
+            question: 'Does it support 5GHz Wi-Fi?',
+            answer: 'It connects on 2.4GHz Wi-Fi.',
+            answeredAt: '2026-12-04T12:00:00Z',
+            createdAt: '2026-12-04T09:00:00Z',
+          },
+        ]}
+        myQuestionsLoading={false}
+        myQuestionsLoadFailed={false}
+        myQuestionsPage={0}
+        myQuestionsTotalPages={1}
+        myQuestionsTotal={2}
+        dateLocale="en-US"
+        fetchMyQuestions={jest.fn()}
+        onDeleteQuestion={onDeleteQuestion}
+        onUpdateQuestion={onUpdateQuestion}
+        openProductDetail={openProductDetail}
+        navigate={navigate}
+        t={translate}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'common.edit: Is this grain freee?' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'common.edit: Does it support 5GHz Wi-Fi?' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.edit: Is this grain freee?' }));
+    const editor = await screen.findByLabelText('pages.profile.editQuestionLabel');
+    fireEvent.change(editor, { target: { value: 'Is this recipe grain free?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+
+    await waitFor(() => {
+      expect(onUpdateQuestion).toHaveBeenCalledWith(701, 'Is this recipe grain free?');
+    });
+
+    const withdrawBtn = await screen.findByRole('button', { name: 'pages.profile.questionWithdraw: Is this grain freee?' });
+    fireEvent.click(withdrawBtn);
+    const confirmBtn = await screen.findByRole('button', { name: 'common.confirm' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(onDeleteQuestion).toHaveBeenCalledWith(701);
+    });
   });
 });

@@ -85,6 +85,15 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
                                                @Param("now") LocalDateTime now,
                                                Pageable pageable);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Coupon c set c.status = :status, c.updatedAt = :updatedAt where c.id in :ids")
+    int updateStatusByIds(@Param("ids") List<Long> ids,
+                          @Param("status") String status,
+                          @Param("updatedAt") LocalDateTime updatedAt);
+
+    @Query("select c.id from Coupon c where c.id in :ids")
+    List<Long> findExistingIdsByIdIn(@Param("ids") List<Long> ids);
+
     @Modifying
     @Query("update Coupon c set c.claimedQuantity = coalesce(c.claimedQuantity, 0) + 1, " +
             "c.updatedAt = current_timestamp " +

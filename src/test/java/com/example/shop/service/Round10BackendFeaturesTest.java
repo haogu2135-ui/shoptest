@@ -219,8 +219,8 @@ class Round10BackendFeaturesTest {
         sendReq.setUserIds(List.of(7L, 7L, 8L, 99L));
         sendReq.setType("SYSTEM");
         sendReq.setTitle("  Account Notice ");
-        sendReq.setMessage("<script>alert(1)</script>Order check complete");
-        sendReq.setContentFormat("TEXT");
+        sendReq.setMessage("<script>alert(1)</script><b>Order check complete</b>");
+        sendReq.setContentFormat("HTML");
 
         MockHttpServletRequest httpReq = new MockHttpServletRequest("POST", "/admin/notifications/send");
         ResponseEntity<?> sendResp = adminController.sendTargetedNotification(sendReq, adminAuth(1L), httpReq);
@@ -233,7 +233,7 @@ class Round10BackendFeaturesTest {
         ArgumentCaptor<List<Notification>> batchCaptor = ArgumentCaptor.forClass(List.class);
         verify(notificationMapper).insertBatch(batchCaptor.capture());
         assertEquals(2, batchCaptor.getValue().size());
-        assertEquals("Order check complete", batchCaptor.getValue().get(0).getMessage());
+        assertEquals("<b>Order check complete</b>", batchCaptor.getValue().get(0).getMessage());
         verify(auditLogService).record(
                 eq("NOTIFICATION_SEND"), eq("SUCCESS"), any(), eq("NOTIFICATION"), eq(null), any(), any(), any());
 
@@ -324,14 +324,8 @@ class Round10BackendFeaturesTest {
         SecurityAuditLogService auditLogService = mock(SecurityAuditLogService.class);
         when(adminRoleService.hasPermission(1L, AdminRoleService.COUPONS_WRITE_PERMISSION)).thenReturn(true);
 
-        Coupon c1 = new Coupon();
-        c1.setId(10L);
-        c1.setStatus("ACTIVE");
-        Coupon c2 = new Coupon();
-        c2.setId(11L);
-        c2.setStatus("ACTIVE");
-
-        when(couponRepo.findAllById(List.of(10L, 11L, 999L))).thenReturn(List.of(c1, c2));
+        when(couponRepo.findExistingIdsByIdIn(List.of(10L, 11L, 999L))).thenReturn(List.of(10L, 11L));
+        when(couponRepo.updateStatusByIds(eq(List.of(10L, 11L)), eq("INACTIVE"), any(LocalDateTime.class))).thenReturn(2);
 
         CouponService couponService = new CouponService(
                 couponRepo,
@@ -358,9 +352,7 @@ class Round10BackendFeaturesTest {
         assertEquals(2, body.get("updated"));
         assertEquals(List.of(999L), body.get("missingIds"));
         assertEquals("INACTIVE", body.get("status"));
-        assertEquals("INACTIVE", c1.getStatus());
-        assertEquals("INACTIVE", c2.getStatus());
-        verify(couponRepo).saveAll(any());
+        verify(couponRepo).updateStatusByIds(eq(List.of(10L, 11L)), eq("INACTIVE"), any(LocalDateTime.class));
         verify(auditLogService).record(
                 eq("COUPON_BATCH_STATUS"), eq("SUCCESS"), any(), eq("COUPON"), eq(null), any(), any(), any());
     }

@@ -344,19 +344,14 @@ public class CouponService implements CouponModule {
             throw new IllegalArgumentException("At most 200 coupons can be updated at once");
         }
         List<Long> requestedIds = new ArrayList<>(dedupedIds);
-        List<Coupon> found = couponRepository.findAllById(requestedIds);
-        Set<Long> foundIds = new LinkedHashSet<>();
-        LocalDateTime now = LocalDateTime.now();
-        if (found != null && !found.isEmpty()) {
-            for (Coupon coupon : found) {
-                if (coupon == null || coupon.getId() == null) {
-                    continue;
-                }
-                coupon.setStatus(normalizedStatus);
-                coupon.setUpdatedAt(now);
-                foundIds.add(coupon.getId());
-            }
-            couponRepository.saveAll(found);
+        List<Long> foundIdsList = couponRepository.findExistingIdsByIdIn(requestedIds);
+        Set<Long> foundIds = foundIdsList == null ? Set.of() : new LinkedHashSet<>(foundIdsList);
+        int updated = 0;
+        if (!foundIds.isEmpty()) {
+            updated = couponRepository.updateStatusByIds(
+                    new ArrayList<>(foundIds),
+                    normalizedStatus,
+                    LocalDateTime.now());
         }
         List<Long> missingIds = new ArrayList<>();
         for (Long id : requestedIds) {
@@ -366,7 +361,7 @@ public class CouponService implements CouponModule {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("requested", requestedIds.size());
-        result.put("updated", foundIds.size());
+        result.put("updated", updated);
         result.put("missingIds", missingIds);
         result.put("status", normalizedStatus);
         return result;

@@ -2,9 +2,11 @@ import { cartApi } from '../api';
 import {
   SAVE_FOR_LATER_UPDATED_EVENT,
   clearSavedForLaterItems,
+  clearSavedItemsAccountAware,
   getActiveSavedForLaterItems,
   getSavedForLaterItems,
   loadSavedForLaterItems,
+  moveAllSavedItemsToCartAccountAware,
   moveSavedItemToCartAccountAware,
   removeSavedForLaterItem,
   removeSavedForLaterProduct,
@@ -22,7 +24,9 @@ jest.mock('../api', () => ({
     saveForLater: jest.fn(),
     syncSaved: jest.fn(),
     moveSavedToCart: jest.fn(),
+    moveAllSavedToCart: jest.fn(),
     removeSaved: jest.fn(),
+    clearSaved: jest.fn(),
   },
 }));
 
@@ -378,6 +382,44 @@ describe('saveForLater', () => {
     expect(mockedCartApi.listSaved).toHaveBeenCalledTimes(1);
     expect(reconciled.map((item) => item.id)).toEqual([801, 802]);
     expect(getActiveSavedForLaterItems().map((item) => item.id)).toEqual([801, 802]);
+
+    window.removeEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
+  });
+
+  it('supports atomic batch move-all-to-cart retaining skipped items and clearSaved account-aware cleanup', async () => {
+    localStorage.setItem('token', 'jwt-batch-saved');
+    const events: SaveForLaterUpdatedEventDetail[] = [];
+    const listener = (event: Event) => {
+      events.push((event as CustomEvent<SaveForLaterUpdatedEventDetail>).detail);
+    };
+    window.addEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
+
+    mockedCartApi.moveAllSavedToCart.mockResolvedValueOnce({
+      data: {
+        message: 'Moved 1 item; 1 skipped',
+        movedCount: 1,
+        skippedCount: 1,
+        skippedItems: [{ id: 902, productId: 88, productName: 'Out of stock bed', reason: 'Out of stock' }],
+        cartItems: [{ id: 101, productId: 87, quantity: 1, productName: 'Cat Toy', imageUrl: '/toy.jpg', price: 49 }],
+        savedItems: [{ id: 902, productId: 88, quantity: 1, productName: 'Out of stock bed', imageUrl: '/bed.jpg', effectivePrice: 199, stock: 0 }],
+      },
+    } as never);
+
+    const movedAll = await moveAllSavedItemsToCartAccountAware();
+    expect(mockedCartApi.moveAllSavedToCart).toHaveBeenCalledTimes(1);
+    expect(movedAll.movedCount).toBe(1);
+    expect(movedAll.skippedCount).toBe(1);
+    expect(movedAll.items.map((item) => item.id)).toEqual([902]);
+    expect(getActiveSavedForLaterItems().map((item) => item.id)).toEqual([902]);
+
+    mockedCartApi.clearSaved.mockResolvedValueOnce({
+      data: { message: 'Saved items cleared', deletedCount: 1, savedItems: [] },
+    } as never);
+    const cleared = await clearSavedItemsAccountAware();
+    expect(mockedCartApi.clearSaved).toHaveBeenCalledTimes(1);
+    expect(cleared).toEqual([]);
+    expect(getActiveSavedForLaterItems()).toEqual([]);
+    expect(events.map((e) => e.source)).toEqual(['remote', 'clear']);
 
     window.removeEventListener(SAVE_FOR_LATER_UPDATED_EVENT, listener);
   });

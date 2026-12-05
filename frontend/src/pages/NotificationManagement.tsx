@@ -280,7 +280,7 @@ const NotificationManagement: React.FC = () => {
 
   const clearComposerForm = () => {
     form.resetFields();
-    form.setFieldsValue({ type: 'PROMOTION', contentFormat: 'HTML' });
+    form.setFieldsValue({ type: 'PROMOTION', contentFormat: 'HTML', title: '', message: '' });
     setTargetUserIds([]);
   };
 

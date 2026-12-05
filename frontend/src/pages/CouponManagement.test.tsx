@@ -20,6 +20,7 @@ jest.mock('../api/admin', () => ({
     createCoupon: jest.fn(),
     updateCoupon: jest.fn(),
     updateCouponStatus: jest.fn(),
+    batchUpdateCouponStatus: jest.fn(),
   },
 }));
 
@@ -559,6 +560,58 @@ describe('CouponManagement mobile popup stacking guards', () => {
 
     await waitFor(() => {
       expect(mockAdminApi.updateCouponStatus).toHaveBeenCalledWith(42, 'ACTIVE', expect.anything());
+    });
+    unmount();
+  });
+
+  it('supports batch coupon status updates with row selection and Popconfirm confirmation', async () => {
+    mockAdminApi.getMyPermissions.mockResolvedValue({
+      data: { role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN', permissions: ['coupons', 'coupons:write'] },
+    });
+    mockAdminApi.getPetBirthdayCouponConfig.mockResolvedValue({
+      data: { enabled: false, namePrefix: 'Birthday', couponType: 'FULL_REDUCTION', thresholdAmount: 50, reductionAmount: 10, validDays: 14, maxBenefitsPerUser: 1 },
+    });
+    mockAdminApi.getCoupons.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 42,
+            name: 'Holiday Deal',
+            code: 'PAW20',
+            couponType: 'DISCOUNT',
+            discountPercent: 80,
+            scope: 'PUBLIC',
+            status: 'ACTIVE',
+            claimedQuantity: 5,
+            totalQuantity: 100,
+          },
+        ],
+        total: 1,
+        page: 1,
+        size: 10,
+        totalPages: 1,
+      },
+    });
+    mockAdminApi.batchUpdateCouponStatus.mockResolvedValue({
+      data: { requested: 1, updated: 1, missingIds: [], status: 'INACTIVE' },
+    });
+
+    const { unmount } = render(<MemoryRouter><CouponManagement /></MemoryRouter>);
+
+    await screen.findByText('PAW20');
+    const batchDisableBtn = screen.getByTestId('coupon-batch-disable');
+    expect(batchDisableBtn).toBeDisabled();
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+    await waitFor(() => expect(batchDisableBtn).not.toBeDisabled());
+
+    fireEvent.click(batchDisableBtn);
+    const confirmBtn = await screen.findByRole('button', { name: 'common.confirm' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockAdminApi.batchUpdateCouponStatus).toHaveBeenCalledWith([42], 'INACTIVE', expect.anything());
     });
     unmount();
   });
