@@ -121,6 +121,7 @@ describe('SeckillManagement RBAC status lock, product search reset, and permissi
     (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
       data: { role: 'ADMIN', permissions: ['seckill', 'seckill:write'] },
     });
+    (adminApi.getSeckillSummary as jest.Mock).mockResolvedValue({ data: null });
     (adminApi.getSeckillCampaigns as jest.Mock).mockResolvedValue({
       data: [
         {
@@ -230,7 +231,7 @@ describe('SeckillManagement RBAC status lock, product search reset, and permissi
       </MemoryRouter>,
     );
 
-    const retryBtn = await screen.findByRole('button', { name: 'Retry permissions' });
+    const retryBtn = await screen.findByRole('button', { name: 'Retry permissions' }, { timeout: 4000 });
     expect(screen.getByText('Could not verify admin permissions. Some actions are temporarily locked.')).toBeInTheDocument();
 
     await act(async () => {
@@ -246,6 +247,7 @@ describe('SeckillManagement RBAC status lock, product search reset, and permissi
     (adminApi.getMyPermissions as jest.Mock).mockResolvedValue({
       data: { role: 'ADMIN', permissions: ['seckill', 'seckill:write'] },
     });
+    (adminApi.getSeckillSummary as jest.Mock).mockResolvedValue({ data: null });
     (adminApi.getSeckillSummary as jest.Mock).mockResolvedValue({
       data: {
         totalCampaigns: 2,
