@@ -4565,6 +4565,8 @@
       "reorderPriceChangeLine": "{name}：{oldPrice} → {currentPrice}",
       "reorderGoToCart": "前往购物车",
       "reorderNothingAdded": "该订单中的商品当前均无法加入购物车。",
+      "reorderPreviewReady": "可加入 {count}/{total} 件商品 · 预计小计 {subtotal}",
+      "reorderConfirmAdd": "确认加入购物车",
       "returnQtyAria": "{name} 的退货数量",
       "reviewsTab": "我的评价",
       "questionsTab": "我的问答",

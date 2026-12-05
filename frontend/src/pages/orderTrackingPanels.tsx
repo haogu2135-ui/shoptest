@@ -12,7 +12,7 @@ import ShopConfirm from '../components/ShopConfirm';
 import ShopUpload from '../components/ShopUpload';
 import PageEmpty from '../components/PageEmpty';
 import PageError from '../components/PageError';
-import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReceiptResponse, OrderReorderResponse, ReturnPreviewResponse } from '../types';
+import type { OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReceiptResponse, OrderReorderPreviewResponse, OrderReorderResponse, ReturnPreviewResponse } from '../types';
 import ReorderSummaryModal from '../components/ReorderSummaryModal';
 import { formatSelectedSpecs } from '../utils/selectedSpecs';
 import { paymentMethodLabel, type PaymentMethodOption } from '../utils/paymentMethods';
@@ -87,6 +87,8 @@ t: OrderTrackingTranslate;
   confirmingReceipt: boolean;
   reordering?: boolean;
   reorderSummary?: OrderReorderResponse | null;
+  reorderPreview?: OrderReorderPreviewResponse | null;
+  onConfirmReorderPreview?: () => void;
   onCloseReorderSummary?: () => void;
   returning: boolean;
   cancelingReturn?: boolean;
@@ -209,6 +211,8 @@ export const OrderTrackingMainPanels: React.FC<OrderTrackingPanelsProps> = ({
   confirmingReceipt,
   reordering,
   reorderSummary = null,
+  reorderPreview = null,
+  onConfirmReorderPreview,
   onCloseReorderSummary,
   returning,
   cancelingReturn = false,
@@ -1257,6 +1261,8 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   confirmingReceipt,
   reordering,
   reorderSummary = null,
+  reorderPreview = null,
+  onConfirmReorderPreview,
   onCloseReorderSummary,
   returning,
   cancelingReturn = false,
@@ -1960,6 +1966,9 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
       {onCloseReorderSummary ? (
         <ReorderSummaryModal
           summary={reorderSummary ?? null}
+          preview={reorderPreview ?? null}
+          confirmingReorder={Boolean(reordering)}
+          onConfirmReorder={onConfirmReorderPreview}
           onClose={onCloseReorderSummary}
           onGoToCart={() => {
             onCloseReorderSummary();

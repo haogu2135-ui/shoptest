@@ -3,7 +3,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentChannel, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
+import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPreviewResponse, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentChannel, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
@@ -79,6 +79,7 @@ const OrderTracking: React.FC = () => {
   const [receiptConfirmOpen, setReceiptConfirmOpen] = useState(false);
   const [confirmingReceipt, setConfirmingReceipt] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [reorderPreview, setReorderPreview] = useState<OrderReorderPreviewResponse | null>(null);
   const [reorderSummary, setReorderSummary] = useState<OrderReorderResponse | null>(null);
   const [returning, setReturning] = useState(false);
   const [cancelingReturn, setCancelingReturn] = useState(false);
@@ -719,6 +720,52 @@ const OrderTracking: React.FC = () => {
     };
   };
 
+  const executeSignedInTrackedReorder = async (orderId: number) => {
+    const response = await orderApi.reorder(orderId);
+    if (!mountedRef.current) return;
+    setReorderPreview(null);
+    const summary = normalizeReorderSummary(response?.data);
+    if (summary.addedCount > 0) {
+      dispatchDomEvent('shop:cart-updated');
+    }
+    const hasDiffs = hasReorderSummaryDiffs(summary);
+    if (summary.addedCount === 0) {
+      setReorderSummary(summary);
+      announceAccessibleMessage(t('pages.profile.reorderNothingAdded'), 'warning');
+      return;
+    }
+    if (hasDiffs) {
+      setReorderSummary(summary);
+      announceAccessibleMessage(
+        t('pages.profile.reorderAddedCount', { count: summary.addedCount }),
+        'warning',
+      );
+      return;
+    }
+    setReorderSummary(null);
+    announceAccessibleMessage(
+      t('pages.profile.reordered', { count: summary.addedCount }),
+      'success',
+    );
+    dispatchDomEvent('shop:open-cart');
+  };
+
+  const handleConfirmReorderPreview = async () => {
+    if (!mountedRef.current || reorderingRef.current || !order?.id || typeof orderApi?.reorder !== 'function') return;
+    reorderingRef.current = true;
+    setReordering(true);
+    try {
+      await executeSignedInTrackedReorder(order.id);
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.reorderFailed'), language), 'error');
+      }
+    } finally {
+      reorderingRef.current = false;
+      if (mountedRef.current) setReordering(false);
+    }
+  };
+
   const handleReorderTrackedItems = async () => {
     if (!mountedRef.current || reorderingRef.current || items.length === 0) return;
     reorderingRef.current = true;
@@ -747,13 +794,21 @@ const OrderTracking: React.FC = () => {
     };
     try {
       if (!canUseGuestActions && isSignedIn && order?.id && typeof orderApi?.reorder === 'function') {
-        const response = await orderApi.reorder(order.id);
-        if (!mountedRef.current) return;
-        const summary = normalizeReorderSummary(response?.data);
-        if (summary.addedCount > 0) {
-          dispatchDomEvent('shop:cart-updated');
+        if (typeof orderApi?.previewReorder === 'function') {
+          try {
+            const previewRes = await orderApi.previewReorder(order.id);
+            if (!mountedRef.current) return;
+            const preview = previewRes?.data;
+            if (preview && (!preview.canReorder || hasReorderSummaryDiffs(preview))) {
+              setReorderSummary(null);
+              setReorderPreview(preview);
+              return;
+            }
+          } catch (previewError: unknown) {
+            void previewError;
+          }
         }
-        applyReorderOutcome(summary);
+        await executeSignedInTrackedReorder(order.id);
         return;
       }
       const result = await restoreTrackedItemsToCart();
@@ -1529,7 +1584,12 @@ const OrderTracking: React.FC = () => {
             <OrderTrackingDialogs
               {...panelProps}
               reorderSummary={reorderSummary}
-              onCloseReorderSummary={() => setReorderSummary(null)}
+              reorderPreview={reorderPreview}
+              onConfirmReorderPreview={handleConfirmReorderPreview}
+              onCloseReorderSummary={() => {
+                setReorderPreview(null);
+                setReorderSummary(null);
+              }}
             />
           </>
         );

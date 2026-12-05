@@ -116,6 +116,82 @@ public class SiteAnnouncementController {
         }
     }
 
+    @PutMapping("/admin/announcements/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> updateStatus(@PathVariable Long id,
+                                          @RequestBody(required = false) Map<String, String> body,
+                                          Authentication authentication,
+                                          HttpServletRequest request) {
+        String rawStatus = body == null ? null : body.get("status");
+        requireAdminActionPermission(authentication, AdminRoleService.ANNOUNCEMENTS_WRITE_PERMISSION,
+                "ANNOUNCEMENT_STATUS_UPDATE", "SITE_ANNOUNCEMENT", id, request, "status=" + rawStatus);
+        if (body == null || rawStatus == null || rawStatus.isBlank()) {
+            auditLogService.record("ANNOUNCEMENT_STATUS_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    "Announcement status is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "status must be ACTIVE or INACTIVE"));
+        }
+        try {
+            SiteAnnouncement updated = announcementService.updateStatus(id, rawStatus);
+            auditLogService.record("ANNOUNCEMENT_STATUS_UPDATE", "SUCCESS", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    "Announcement status updated", announcementAuditMetadata(updated));
+            return ResponseEntity.ok(updated);
+        } catch (ResponseStatusException ex) {
+            auditLogService.record("ANNOUNCEMENT_STATUS_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    ex.getReason(), "status=" + rawStatus);
+            return ResponseEntity.status(ex.getStatus())
+                    .body(Map.of("error", safeErrorMessage(ex.getReason(), "Announcement not found")));
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ANNOUNCEMENT_STATUS_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", id, request,
+                    ex.getMessage(), "status=" + rawStatus);
+            return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(ex.getMessage(), "Invalid announcement status")));
+        }
+    }
+
+    @PostMapping("/admin/announcements/batch-status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> batchUpdateStatus(@RequestBody(required = false) Map<String, Object> body,
+                                               Authentication authentication,
+                                               HttpServletRequest request) {
+        String rawStatus = body == null || body.get("status") == null ? null : String.valueOf(body.get("status"));
+        Object rawIdsObj = body == null ? null : body.get("ids");
+        int requestedCount = rawIdsObj instanceof List<?> ? ((List<?>) rawIdsObj).size() : 0;
+        String metadata = "status=" + rawStatus + ",requested=" + requestedCount;
+        requireAdminActionPermission(authentication, AdminRoleService.ANNOUNCEMENTS_WRITE_PERMISSION,
+                "ANNOUNCEMENT_BATCH_STATUS_UPDATE", "SITE_ANNOUNCEMENT", null, request, metadata);
+        if (body == null || !(rawIdsObj instanceof List<?>)) {
+            auditLogService.record("ANNOUNCEMENT_BATCH_STATUS_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", null, request,
+                    "ids and status are required", metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", "ids and status are required"));
+        }
+        List<Long> ids = new java.util.ArrayList<>();
+        for (Object item : (List<?>) rawIdsObj) {
+            if (item instanceof Number) {
+                ids.add(((Number) item).longValue());
+            } else if (item != null) {
+                try {
+                    ids.add(Long.parseLong(String.valueOf(item).trim()));
+                } catch (NumberFormatException ex) {
+                    ids.add(-1L);
+                }
+            } else {
+                ids.add(-1L);
+            }
+        }
+        try {
+            Map<String, Object> result = announcementService.batchUpdateStatus(ids, rawStatus, 100);
+            auditLogService.record("ANNOUNCEMENT_BATCH_STATUS_UPDATE",
+                    Integer.valueOf(0).equals(result.get("failed")) ? "SUCCESS" : "FAILURE",
+                    authentication, "SITE_ANNOUNCEMENT", null, request,
+                    "Announcement batch status updated",
+                    metadata + ",updated=" + result.get("updated") + ",failed=" + result.get("failed"));
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException ex) {
+            auditLogService.record("ANNOUNCEMENT_BATCH_STATUS_UPDATE", "FAILURE", authentication, "SITE_ANNOUNCEMENT", null, request,
+                    ex.getMessage(), metadata);
+            return ResponseEntity.badRequest().body(Map.of("error", safeErrorMessage(ex.getMessage(), "Invalid batch status payload")));
+        }
+    }
+
     @DeleteMapping("/admin/announcements/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> delete(@PathVariable Long id,

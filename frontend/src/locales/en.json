@@ -3237,6 +3237,8 @@
       "reorderPriceChangeLine": "{name}: {oldPrice} → {currentPrice}",
       "reorderGoToCart": "Go to Cart",
       "reorderNothingAdded": "No items from this order could be added to your cart right now.",
+      "reorderPreviewReady": "{count} of {total} item(s) ready to add · Estimated subtotal {subtotal}",
+      "reorderConfirmAdd": "Confirm & add to cart",
       "returnQtyAria": "Return quantity for {name}",
       "reviewsTab": "My Reviews",
       "questionsTab": "My Q&A",

@@ -33,6 +33,7 @@ jest.mock('../api', () => ({
     fetchReturnImageBlob: jest.fn(),
     getTimeline: jest.fn(),
     previewGuestReturn: jest.fn(),
+    previewReorder: jest.fn(),
     previewReturn: jest.fn(),
     reorder: jest.fn(),
     requestReturn: jest.fn(),
@@ -1231,6 +1232,75 @@ describe('OrderTracking after-sales return and refund polish', () => {
       expect(document.querySelector('[data-profile-reorder-unavailable="true"]')).not.toBeNull();
       expect(document.querySelector('[data-profile-reorder-price-changes="true"]')).not.toBeNull();
       expect(document.querySelector('[data-profile-reorder-go-to-cart="true"]')).not.toBeNull();
+      unmount();
+    } finally {
+      (hasStoredValue as jest.Mock).mockImplementation(() => false);
+    }
+  });
+
+  it('previews stock and price diffs via orderApi.previewReorder before mutating the cart', async () => {
+    const { hasStoredValue } = require('../utils/safeStorage');
+    (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({
+      data: {
+        detailsRestricted: false,
+        items: [{ id: 10, productId: 501, quantity: 3, price: 40, productName: 'Orthopedic Bed' }],
+        order: makeTrackedOrder({
+          id: 90,
+          orderNo: 'SO202606080090',
+          status: 'COMPLETED',
+          guestOrder: false,
+        }),
+      },
+    });
+    (orderApi.previewReorder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        orderId: 90,
+        orderNo: 'SO202606080090',
+        totalItems: 2,
+        purchasableCount: 1,
+        purchasableItems: [{ productId: 501, productName: 'Orthopedic Bed', requestedQty: 3, addableQty: 2, unitPrice: 45, lineTotal: 90, adjusted: true }],
+        adjustedItems: [{ productId: 501, productName: 'Orthopedic Bed', requestedQty: 3, addedQty: 2 }],
+        unavailableItems: [{ productId: 502, productName: 'Catnip Mouse', reason: 'OUT_OF_STOCK' }],
+        priceChanges: [{ productId: 501, productName: 'Orthopedic Bed', oldPrice: 40, currentPrice: 45 }],
+        currentSubtotal: 90,
+        canReorder: true,
+      },
+    });
+    (orderApi.reorder as jest.Mock).mockResolvedValueOnce({
+      data: {
+        addedCount: 1,
+        adjustedItems: [{ productId: 501, productName: 'Orthopedic Bed', requestedQty: 3, addedQty: 2 }],
+        unavailableItems: [{ productId: 502, productName: 'Catnip Mouse', reason: 'OUT_OF_STOCK' }],
+        priceChanges: [{ productId: 501, productName: 'Orthopedic Bed', oldPrice: 40, currentPrice: 45 }],
+        cartItems: [],
+      },
+    });
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/track-order']}>
+          <OrderTracking />
+        </MemoryRouter>,
+      );
+
+      fireEvent.change(screen.getByLabelText('Order number'), { target: { value: 'SO202606080090' } });
+      fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'member@example.com' } });
+      fireEvent.submit(document.querySelector('form')!);
+
+      const reorderBtn = await screen.findByRole('button', { name: /Buy again/i });
+      fireEvent.click(reorderBtn);
+
+      await waitFor(() => expect(orderApi.previewReorder).toHaveBeenCalledWith(90));
+      expect(orderApi.reorder).not.toHaveBeenCalled();
+
+      const confirmBtn = await waitFor(() => {
+        const el = document.querySelector('[data-profile-reorder-confirm="true"]') as HTMLButtonElement | null;
+        if (!el) throw new Error('preview confirm not rendered');
+        return el;
+      });
+      fireEvent.click(confirmBtn);
+      await waitFor(() => expect(orderApi.reorder).toHaveBeenCalledWith(90));
       unmount();
     } finally {
       (hasStoredValue as jest.Mock).mockImplementation(() => false);

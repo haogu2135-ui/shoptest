@@ -2819,6 +2819,8 @@
       "reorderPriceChangeLine": "{name}: {oldPrice} → {currentPrice}",
       "reorderGoToCart": "Ir al carrito",
       "reorderNothingAdded": "Por ahora no se pudo agregar ningún artículo de este pedido al carrito.",
+      "reorderPreviewReady": "{count} de {total} artículo(s) listos · Subtotal estimado {subtotal}",
+      "reorderConfirmAdd": "Confirmar y agregar al carrito",
       "returnQtyAria": "Cantidad a devolver para {name}",
       "reviewsTab": "Mis reseñas",
       "questionsTab": "Mis preguntas",

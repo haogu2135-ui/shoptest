@@ -48,6 +48,14 @@ public class StockAlertController {
         return ResponseEntity.ok(stockAlertService.getSummary(userDetails.getId()));
     }
 
+    @GetMapping("/me/check")
+    public ResponseEntity<Map<String, Object>> checkMyStockAlert(
+            @org.springframework.web.bind.annotation.RequestParam @Positive(message = "productId must be positive") Long productId,
+            Authentication authentication) {
+        UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);
+        return ResponseEntity.ok(stockAlertService.checkSubscription(userDetails.getId(), productId));
+    }
+
     @DeleteMapping("/me/notified")
     public ResponseEntity<Map<String, Object>> clearNotifiedStockAlerts(Authentication authentication) {
         UserDetailsImpl userDetails = SecurityUtils.requireUser(authentication);

@@ -21,8 +21,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -186,6 +189,79 @@ public class SiteAnnouncementService {
         validate(existing);
         normalize(existing);
         return repository.save(existing);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public SiteAnnouncement updateStatus(Long id, String status) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("Announcement ID must be positive");
+        }
+        String normalized = normalizeStatus(status);
+        if (!"ACTIVE".equals(normalized) && !"INACTIVE".equals(normalized)) {
+            throw new IllegalArgumentException("status must be ACTIVE or INACTIVE");
+        }
+        SiteAnnouncement existing = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Announcement not found"));
+        existing.setStatus(normalized);
+        if ("ACTIVE".equals(normalized) && hasPlaceholderOrGibberishCopy(existing)) {
+            throw new IllegalArgumentException("Active announcement appears to contain QA/test placeholder content");
+        }
+        return repository.save(existing);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> batchUpdateStatus(List<Long> ids, String status, int maxBatchSize) {
+        String normalized = normalizeStatus(status);
+        if (!"ACTIVE".equals(normalized) && !"INACTIVE".equals(normalized)) {
+            throw new IllegalArgumentException("status must be ACTIVE or INACTIVE");
+        }
+        int safeMax = Math.max(1, Math.min(maxBatchSize <= 0 ? 100 : maxBatchSize, 500));
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("ids must not be empty");
+        }
+        if (ids.size() > safeMax) {
+            throw new IllegalArgumentException("too many announcement IDs");
+        }
+        LinkedHashSet<Long> uniqueIds = new LinkedHashSet<>(ids.size());
+        int failed = 0;
+        for (Long id : ids) {
+            if (id == null || id <= 0) {
+                failed++;
+            } else {
+                uniqueIds.add(id);
+            }
+        }
+        List<SiteAnnouncement> found = uniqueIds.isEmpty() ? List.of() : repository.findAllById(uniqueIds);
+        Map<Long, SiteAnnouncement> byId = new LinkedHashMap<>(found.size());
+        for (SiteAnnouncement item : found) {
+            if (item != null && item.getId() != null) {
+                byId.put(item.getId(), item);
+            }
+        }
+        List<SiteAnnouncement> toSave = new ArrayList<>(uniqueIds.size());
+        for (Long id : uniqueIds) {
+            SiteAnnouncement existing = byId.get(id);
+            if (existing == null) {
+                failed++;
+                continue;
+            }
+            if ("ACTIVE".equals(normalized) && hasPlaceholderOrGibberishCopy(existing)) {
+                failed++;
+                continue;
+            }
+            existing.setStatus(normalized);
+            toSave.add(existing);
+        }
+        if (!toSave.isEmpty()) {
+            repository.saveAll(toSave);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("requested", ids.size());
+        result.put("updated", toSave.size());
+        result.put("failed", failed);
+        result.put("max", safeMax);
+        result.put("status", normalized);
+        return result;
     }
 
     @Transactional(rollbackFor = Exception.class)

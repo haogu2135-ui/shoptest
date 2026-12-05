@@ -222,6 +222,14 @@ public class CartController {
         return ResponseEntity.ok(Map.of("message", "Cart cleared"));
     }
 
+    @DeleteMapping("/me/unavailable")
+    public ResponseEntity<Map<String, Object>> clearUnavailableItems(Authentication authentication) {
+        Map<String, Object> summary = cartService.clearUnavailable(SecurityUtils.requireUser(authentication).getId());
+        Map<String, Object> response = new LinkedHashMap<>(summary);
+        response.put("message", "Unavailable cart items removed");
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/me/saved")
     public ResponseEntity<List<SavedCartItemResponse>> getMySavedItems(Authentication authentication) {
         Long userId = SecurityUtils.requireUser(authentication).getId();

@@ -5,6 +5,7 @@ import com.example.shop.entity.CartItem;
 import org.springframework.security.core.Authentication;
 
 import java.util.List;
+import java.util.Map;
 
 /** Storefront cart boundary independent of the cart persistence service. */
 public interface CartModule {
@@ -28,5 +29,9 @@ public interface CartModule {
 
     default CartSummaryResponse getCartSummary(Long userId) {
         return CartSummaryResponse.empty(null);
+    }
+
+    default Map<String, Object> clearUnavailable(Long userId) {
+        return Map.of("removedCount", 0, "removedProductIds", List.of());
     }
 }

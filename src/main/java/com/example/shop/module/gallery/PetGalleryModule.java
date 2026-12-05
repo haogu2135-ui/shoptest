@@ -28,4 +28,8 @@ public interface PetGalleryModule {
     PetGalleryPhoto like(Long photoId, Long userId, String ipAddress);
 
     void deleteOwnUpload(Long photoId, Long userId);
+
+    default PetGalleryPhoto adminUpdatePhotoStatus(Long photoId, String status) {
+        throw new UnsupportedOperationException("Pet gallery status update is not supported");
+    }
 }

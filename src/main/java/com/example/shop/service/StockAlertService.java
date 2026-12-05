@@ -74,6 +74,18 @@ public class StockAlertService {
     }
 
     @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Object> checkSubscription(Long userId, Long productId) {
+        requirePositiveId(userId, "User");
+        requirePositiveId(productId, "Product");
+        Optional<StockAlert> existing = stockAlertRepository.findByUserIdAndProductId(userId, productId);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("productId", productId);
+        result.put("subscribed", existing.isPresent());
+        result.put("status", existing.map(StockAlert::getStatus).orElse(null));
+        return result;
+    }
+
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
     public StockAlertSummaryResponse getSummary(Long userId) {
         requirePositiveId(userId, "User");
         List<StockAlert> alerts = stockAlertRepository.findByUserIdOrderByCreatedAtDesc(userId);

@@ -13,6 +13,7 @@ import type {
   OrderInvoicePayload,
   OrderItemCustomer,
   OrderMySummary,
+  OrderReorderPreviewResponse,
   OrderReorderResponse,
   PaymentCustomer,
   PaymentChannel,
@@ -191,6 +192,7 @@ const Profile: React.FC = () => {
   const [orderItemPreviewFailedByOrderId, setOrderItemPreviewFailedByOrderId] = useState<Record<number, boolean>>({});
   const [reordering, setReordering] = useState(false);
   const [reorderingOrderId, setReorderingOrderId] = useState<number | null>(null);
+  const [reorderPreview, setReorderPreview] = useState<OrderReorderPreviewResponse | null>(null);
   const [reorderSummary, setReorderSummary] = useState<OrderReorderResponse | null>(null);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<PaymentCustomer | null>(null);
@@ -868,6 +870,7 @@ const Profile: React.FC = () => {
     handleBuyAgainOrder,
     handleCancelOrder,
     handleConfirmReceipt,
+    handleConfirmReorderPreview,
     handleReorder,
     handleReturnOrder,
     handleSubmitReturnShipment,
@@ -891,6 +894,7 @@ const Profile: React.FC = () => {
     setOrderDetailVisible,
     setOrderItems,
     setReceiptConfirmOrder,
+    setReorderPreview,
     setReorderSummary,
     setReordering,
     setReorderingOrderId,
@@ -1752,8 +1756,15 @@ const Profile: React.FC = () => {
       <ProfileMainShell {...shellProps} />
       <ReorderSummaryModal
         summary={reorderSummary}
-        onClose={() => setReorderSummary(null)}
+        preview={reorderPreview}
+        confirmingReorder={reordering}
+        onConfirmReorder={() => { void handleConfirmReorderPreview(reorderPreview?.orderId); }}
+        onClose={() => {
+          setReorderPreview(null);
+          setReorderSummary(null);
+        }}
         onGoToCart={() => {
+          setReorderPreview(null);
           setReorderSummary(null);
           setOrderDetailVisible(false);
           navigate('/cart');

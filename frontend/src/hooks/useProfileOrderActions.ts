@@ -2,7 +2,7 @@ import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } fro
 import { useNavigate } from 'react-router-dom';
 import { orderApi } from '../api';
 import type { Language } from '../i18n';
-import type { OrderCustomer, OrderItemCustomer, OrderReorderResponse } from '../types';
+import type { OrderCustomer, OrderItemCustomer, OrderReorderPreviewResponse, OrderReorderResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -40,6 +40,7 @@ type UseProfileOrderActionsParams = {
   setOrderDetailVisible: Dispatch<SetStateAction<boolean>>;
   setOrderItems: Dispatch<SetStateAction<OrderItemCustomer[]>>;
   setReceiptConfirmOrder: Dispatch<SetStateAction<OrderCustomer | null>>;
+  setReorderPreview?: Dispatch<SetStateAction<OrderReorderPreviewResponse | null>>;
   setReorderSummary?: Dispatch<SetStateAction<OrderReorderResponse | null>>;
   setReordering: Dispatch<SetStateAction<boolean>>;
   setReorderingOrderId?: Dispatch<SetStateAction<number | null>>;
@@ -77,6 +78,7 @@ export const useProfileOrderActions = ({
   setOrderDetailVisible,
   setOrderItems,
   setReceiptConfirmOrder,
+  setReorderPreview,
   setReorderSummary,
   setReordering,
   setReorderingOrderId,
@@ -121,7 +123,7 @@ export const useProfileOrderActions = ({
     navigate(`/products/${productId}`);
   };
 
-  const reorderOrderById = async (orderId: number, trackOrderId: boolean) => {
+  const executeReorderOrderById = async (orderId: number, trackOrderId: boolean) => {
     if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || !orderId) return;
     reorderingRef.current = true;
     setReordering(true);
@@ -131,6 +133,7 @@ export const useProfileOrderActions = ({
     try {
       const response = await orderApi.reorder(orderId);
       if (!mountedRef.current) return;
+      setReorderPreview?.(null);
       const summary = normalizeReorderResponse(response?.data);
       if (summary.addedCount > 0) {
         dispatchDomEvent('shop:cart-updated');
@@ -168,6 +171,43 @@ export const useProfileOrderActions = ({
         }
       }
     }
+  };
+
+  const reorderOrderById = async (orderId: number, trackOrderId: boolean) => {
+    if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || !orderId) return;
+    if (typeof orderApi?.previewReorder === 'function' && setReorderPreview) {
+      reorderingRef.current = true;
+      setReordering(true);
+      if (trackOrderId) setReorderingOrderId?.(orderId);
+      let shouldExecuteReorder = true;
+      try {
+        const previewRes = await orderApi.previewReorder(orderId);
+        if (!mountedRef.current) return;
+        const preview = previewRes?.data;
+        if (preview && (!preview.canReorder || hasReorderSummaryDiffs(preview))) {
+          setReorderSummary?.(null);
+          setReorderPreview(preview);
+          shouldExecuteReorder = false;
+          return;
+        }
+      } catch (previewError: unknown) {
+        void previewError;
+        // Fallback to direct reorder when preview is unavailable.
+      } finally {
+        reorderingRef.current = false;
+        if (mountedRef.current) {
+          setReordering(false);
+          if (trackOrderId) setReorderingOrderId?.(null);
+        }
+      }
+      if (!shouldExecuteReorder) return;
+    }
+    await executeReorderOrderById(orderId, trackOrderId);
+  };
+
+  const handleConfirmReorderPreview = async (orderId?: number | null) => {
+    if (!orderId) return;
+    await executeReorderOrderById(orderId, true);
   };
 
   const handleReorder = async () => {
@@ -294,6 +334,7 @@ export const useProfileOrderActions = ({
     handleBuyAgainOrder,
     handleCancelOrder,
     handleConfirmReceipt,
+    handleConfirmReorderPreview,
     handleReorder,
     handleReturnOrder,
     handleSubmitReturnShipment,

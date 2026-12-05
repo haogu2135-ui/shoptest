@@ -42,6 +42,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class PetGalleryService implements PetGalleryModule {
     private static final String ACTIVE_STATUS = "ACTIVE";
+    private static final String HIDDEN_STATUS = "HIDDEN";
     private static final String DELETED_STATUS = "DELETED";
     private static final String USER_UPLOAD_SOURCE = "USER_UPLOAD";
     private static final String SEED_SOURCE = "SEED";
@@ -245,6 +246,25 @@ public class PetGalleryService implements PetGalleryModule {
         photo.setStatus(DELETED_STATUS);
         photoRepository.save(photo);
         deleteUploadedFileIfLocalAfterCommit(photo);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PetGalleryPhoto adminUpdatePhotoStatus(Long photoId, String status) {
+        if (photoId == null || photoId <= 0) {
+            throw new IllegalArgumentException("Photo ID must be positive");
+        }
+        String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!ACTIVE_STATUS.equals(normalized) && !HIDDEN_STATUS.equals(normalized)) {
+            throw new IllegalArgumentException("status must be ACTIVE or HIDDEN");
+        }
+        PetGalleryPhoto photo = photoRepository.findById(photoId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Photo not found"));
+        if (DELETED_STATUS.equals(photo.getStatus())) {
+            throw new IllegalStateException("Deleted gallery photos cannot be restored");
+        }
+        photo.setStatus(normalized);
+        return photoRepository.save(photo);
     }
 
     public Page<PetGalleryPhoto> findForAdmin(String status, String source, String keyword, int page, int size) {
@@ -461,7 +481,7 @@ public class PetGalleryService implements PetGalleryModule {
             return null;
         }
         String normalized = status.trim().toUpperCase(Locale.ROOT);
-        if (ACTIVE_STATUS.equals(normalized) || DELETED_STATUS.equals(normalized)) {
+        if (ACTIVE_STATUS.equals(normalized) || HIDDEN_STATUS.equals(normalized) || DELETED_STATUS.equals(normalized)) {
             return normalized;
         }
         return null;

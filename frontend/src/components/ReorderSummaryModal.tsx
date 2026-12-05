@@ -1,5 +1,5 @@
 import React from 'react';
-import type { OrderReorderResponse } from '../types';
+import type { OrderReorderPreviewResponse, OrderReorderResponse } from '../types';
 import ShopAlert from './ShopAlert';
 import ShopButton from './ShopButton';
 import { ShopIcon, SI } from './ShopIcon';
@@ -32,6 +32,9 @@ export const hasReorderSummaryDiffs = (summary?: Partial<OrderReorderResponse> |
 
 export type ReorderSummaryModalProps = {
   summary: OrderReorderResponse | null;
+  preview?: OrderReorderPreviewResponse | null;
+  confirmingReorder?: boolean;
+  onConfirmReorder?: () => void;
   onClose: () => void;
   onGoToCart: () => void;
   formatMoney: (amount?: number | null) => string;
@@ -41,18 +44,22 @@ export type ReorderSummaryModalProps = {
 
 export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
   summary,
+  preview = null,
+  confirmingReorder = false,
+  onConfirmReorder,
   onClose,
   onGoToCart,
   formatMoney,
   t,
   className = 'profile-mobile-safe-modal profile-reorder-summary-modal',
 }) => {
-  const reorderHasChanges = hasReorderSummaryDiffs(summary);
+  const displayData = preview ?? summary;
+  const reorderHasChanges = hasReorderSummaryDiffs(displayData);
 
   return (
     <ShopModal
       title={t('pages.profile.reorderSummaryTitle')}
-      open={Boolean(summary)}
+      open={Boolean(displayData)}
       onClose={onClose}
       closeLabel={t('common.close')}
       width={520}
@@ -62,7 +69,19 @@ export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
           <ShopButton onClick={onClose}>
             {t('common.close')}
           </ShopButton>
-          {(summary?.addedCount ?? 0) > 0 ? (
+          {preview ? (
+            preview.canReorder && onConfirmReorder ? (
+              <ShopButton
+                type="primary"
+                loading={confirmingReorder}
+                icon={<ShopIcon path={SI.cart} />}
+                data-profile-reorder-confirm="true"
+                onClick={onConfirmReorder}
+              >
+                {t('pages.profile.reorderConfirmAdd')}
+              </ShopButton>
+            ) : null
+          ) : (summary?.addedCount ?? 0) > 0 ? (
             <ShopButton
               type="primary"
               icon={<ShopIcon path={SI.cart} />}
@@ -75,24 +94,35 @@ export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
         </div>
       )}
     >
-      {summary ? (
+      {displayData ? (
         <div
           className="profile-reorder-summary"
           data-profile-reorder-summary="true"
           data-reorder-summary-modal="true"
+          data-reorder-preview-mode={preview ? 'true' : 'false'}
         >
           <ShopAlert
-            type={summary.addedCount > 0 ? (reorderHasChanges ? 'warning' : 'success') : 'warning'}
+            type={preview
+              ? (preview.purchasableCount > 0 ? (reorderHasChanges ? 'warning' : 'success') : 'warning')
+              : ((summary?.addedCount ?? 0) > 0 ? (reorderHasChanges ? 'warning' : 'success') : 'warning')}
             showIcon
-            message={summary.addedCount > 0
-              ? t('pages.profile.reorderAddedCount', { count: summary.addedCount })
-              : t('pages.profile.reorderNothingAdded')}
+            message={preview
+              ? (preview.purchasableCount > 0
+                ? t('pages.profile.reorderPreviewReady', {
+                  count: preview.purchasableCount,
+                  total: preview.totalItems,
+                  subtotal: formatMoney(preview.currentSubtotal),
+                })
+                : t('pages.profile.reorderNothingAdded'))
+              : ((summary?.addedCount ?? 0) > 0
+                ? t('pages.profile.reorderAddedCount', { count: summary?.addedCount ?? 0 })
+                : t('pages.profile.reorderNothingAdded'))}
           />
-          {summary.adjustedItems.length > 0 ? (
+          {displayData.adjustedItems.length > 0 ? (
             <div className="profile-reorder-summary__section" data-profile-reorder-adjusted="true">
               <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderAdjustedTitle')}</h4>
               <ul className="profile-reorder-summary__list">
-                {summary.adjustedItems.map((item, idx) => (
+                {displayData.adjustedItems.map((item, idx) => (
                   <li key={`${item.productId}-${idx}`}>
                     {t('pages.profile.reorderAdjustedLine', {
                       name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
@@ -104,11 +134,11 @@ export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
               </ul>
             </div>
           ) : null}
-          {summary.unavailableItems.length > 0 ? (
+          {displayData.unavailableItems.length > 0 ? (
             <div className="profile-reorder-summary__section" data-profile-reorder-unavailable="true">
               <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderUnavailableTitle')}</h4>
               <ul className="profile-reorder-summary__list">
-                {summary.unavailableItems.map((item, idx) => (
+                {displayData.unavailableItems.map((item, idx) => (
                   <li key={`${item.productId}-${idx}`}>
                     {t('pages.profile.reorderUnavailableLine', {
                       name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
@@ -119,11 +149,11 @@ export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
               </ul>
             </div>
           ) : null}
-          {summary.priceChanges.length > 0 ? (
+          {displayData.priceChanges.length > 0 ? (
             <div className="profile-reorder-summary__section" data-profile-reorder-price-changes="true">
               <h4 className="profile-reorder-summary__sectionTitle">{t('pages.profile.reorderPriceChangesTitle')}</h4>
               <ul className="profile-reorder-summary__list">
-                {summary.priceChanges.map((item, idx) => (
+                {displayData.priceChanges.map((item, idx) => (
                   <li key={`${item.productId}-${idx}`}>
                     {t('pages.profile.reorderPriceChangeLine', {
                       name: item.productName || t('pages.profile.productFallback', { id: item.productId }),

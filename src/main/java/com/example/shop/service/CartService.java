@@ -152,6 +152,57 @@ public class CartService implements CartModule {
         );
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> clearUnavailable(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User ID must be positive");
+        }
+        List<CartItem> items = cartItemMapper.findByUserIdLimited(userId, maxLinesPerUser());
+        if (items == null || items.isEmpty()) {
+            return Map.of("removedCount", 0, "removedProductIds", List.of());
+        }
+        Set<Long> productIds = new LinkedHashSet<>(items.size());
+        for (CartItem item : items) {
+            if (item != null && item.getProductId() != null && item.getProductId() > 0) {
+                productIds.add(item.getProductId());
+            }
+        }
+        Map<Long, Product> productById = new HashMap<>(productIds.size());
+        if (!productIds.isEmpty()) {
+            for (Product product : productRepository.findAllById(productIds)) {
+                if (product != null && product.getId() != null) {
+                    productById.put(product.getId(), product);
+                }
+            }
+        }
+        List<Long> unavailableCartIds = new ArrayList<>();
+        Set<Long> removedProductIds = new LinkedHashSet<>();
+        for (CartItem item : items) {
+            if (item == null || item.getId() == null) {
+                continue;
+            }
+            Product product = productById.get(item.getProductId());
+            refreshCartItemSnapshot(item, product);
+            boolean unavailable = product == null
+                    || !ProductStatusUtils.isPublicProduct(product)
+                    || item.getStock() == null
+                    || item.getStock() <= 0
+                    || item.getPrice() == null;
+            if (unavailable) {
+                unavailableCartIds.add(item.getId());
+                if (item.getProductId() != null && item.getProductId() > 0) {
+                    removedProductIds.add(item.getProductId());
+                }
+            }
+        }
+        int deleted = unavailableCartIds.isEmpty() ? 0 : cartItemMapper.deleteByIds(unavailableCartIds);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("removedCount", deleted > 0 ? deleted : unavailableCartIds.size());
+        result.put("removedProductIds", new ArrayList<>(removedProductIds));
+        return result;
+    }
+
     public CartItem getCartItem(Long cartItemId) {
         return cartItemMapper.findById(cartItemId);
     }

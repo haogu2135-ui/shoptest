@@ -2057,6 +2057,19 @@ public class AdminController {
         return summary;
     }
 
+    @GetMapping("/orders/summary")
+    public ResponseEntity<Map<String, Object>> getOrdersSummary(@RequestParam(required = false) String search,
+                                                                Authentication authentication,
+                                                                HttpServletRequest request) {
+        String safeSearch = normalizeAdminFilter(search, 120);
+        requireAnyAdminPermission(authentication,
+                List.of("orders", AdminRoleService.ORDER_STATUS_PERMISSION),
+                "ORDER_SUMMARY_VIEW", "ORDER", null, request,
+                safeSearch == null ? null : "search=" + safeAuditFilter(safeSearch),
+                "Missing admin action permission");
+        return ResponseEntity.ok(buildAdminOrdersSummary(safeSearch));
+    }
+
     @GetMapping("/orders/{id}")
     public ResponseEntity<AdminOrderResponse> getOrder(@PathVariable Long id) {
         Order order = orderService.getOrderById(id);
@@ -5045,6 +5058,38 @@ public class AdminController {
         response.put("totalPages", result.getTotalPages());
         response.put("summary", petGalleryService.summarizeForAdmin(status, source, keyword));
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/pet-gallery/{id}/status")
+    public ResponseEntity<?> updateGalleryPhotoStatus(@PathVariable Long id,
+                                                      @RequestBody(required = false) Map<String, String> body,
+                                                      Authentication authentication,
+                                                      HttpServletRequest httpRequest) {
+        String rawStatus = body == null ? null : body.get("status");
+        requireAnyAdminPermission(authentication,
+                List.of("pet-gallery", AdminRoleService.PET_GALLERY_DELETE_PERMISSION),
+                "PET_GALLERY_PHOTO_STATUS_UPDATE", "PET_GALLERY", id, httpRequest,
+                "status=" + rawStatus,
+                "Missing admin action permission");
+        if (body == null || rawStatus == null || rawStatus.isBlank()) {
+            auditLogService.record("PET_GALLERY_PHOTO_STATUS_UPDATE", "FAILURE", authentication, "PET_GALLERY", id, httpRequest,
+                    "status must be ACTIVE or HIDDEN", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "status must be ACTIVE or HIDDEN"));
+        }
+        try {
+            PetGalleryPhoto updated = petGalleryService.adminUpdatePhotoStatus(id, rawStatus);
+            auditLogService.record("PET_GALLERY_PHOTO_STATUS_UPDATE", "SUCCESS", authentication, "PET_GALLERY", id, httpRequest,
+                    "Gallery photo status updated", "status=" + updated.getStatus());
+            return ResponseEntity.ok(updated);
+        } catch (ResponseStatusException e) {
+            auditLogService.record("PET_GALLERY_PHOTO_STATUS_UPDATE", "FAILURE", authentication, "PET_GALLERY", id, httpRequest,
+                    e.getReason(), "status=" + rawStatus);
+            return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getReason() != null ? e.getReason() : "Photo not found"));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            auditLogService.record("PET_GALLERY_PHOTO_STATUS_UPDATE", "FAILURE", authentication, "PET_GALLERY", id, httpRequest,
+                    e.getMessage(), "status=" + rawStatus);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     @DeleteMapping("/pet-gallery/{id}")
