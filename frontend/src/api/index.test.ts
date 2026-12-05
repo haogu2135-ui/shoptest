@@ -4436,14 +4436,22 @@ const { adminApi } = require('./admin');
     });
     const treeRes = await categoryApi.getTree({ bypassCache: true });
     expect(treeRes.data[0].children).toHaveLength(1);
-    expect(mockGet).toHaveBeenLastCalledWith('/categories/tree', {});
+    expect(mockGet).toHaveBeenLastCalledWith('/categories/tree', expect.objectContaining({
+      allowAnonymousRetry: true,
+      skipAuthHeader: true,
+      skipAuthRedirect: true,
+    }));
 
     mockGet.mockResolvedValueOnce({
       data: { id: 5, name: 'PawPrime', productCount: 18 },
     });
     const brandRes = await brandApi.getById(5);
     expect(brandRes.data.productCount).toBe(18);
-    expect(mockGet).toHaveBeenLastCalledWith('/brands/5', {});
+    expect(mockGet).toHaveBeenLastCalledWith('/brands/5', expect.objectContaining({
+      allowAnonymousRetry: true,
+      skipAuthHeader: true,
+      skipAuthRedirect: true,
+    }));
 
     mockPost.mockResolvedValueOnce({
       data: { orderId: 90, orderNo: 'ORD-90', totalItems: 2, purchasableCount: 1, purchasableItems: [], adjustedItems: [], unavailableItems: [], priceChanges: [], currentSubtotal: 120, canReorder: true },

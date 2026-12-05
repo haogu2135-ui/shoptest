@@ -383,7 +383,7 @@ const ReviewManagement: React.FC = () => {
         downloadBlob(response.data, `reviews-export-${new Date().toISOString().slice(0, 10)}.csv`);
       }
       if (response.truncated) {
-        message.warning(t('pages.adminReviews.exportTruncated', { count: response.returnedCount || 0 }));
+        message.warning(t('pages.adminReviews.exportTruncated', { count: response.rowCount || 0 }));
       } else {
         message.success(t('pages.adminReviews.exportSuccess'));
       }

@@ -655,7 +655,7 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
     await screen.findByText('Orthopedic Bed');
 
     expect(wishlistApi.getSummary).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('wishlist-total-savings')).toHaveTextContent('$35.00');
+    expect(screen.getByText(/pages\.wishlist\.totalSavings:.*\$35\.00/)).toBeInTheDocument();
 
     const clearAllBtn = screen.getByTestId('wishlist-clear-all-btn');
     fireEvent.click(clearAllBtn);

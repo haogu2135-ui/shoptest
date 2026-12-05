@@ -51,7 +51,7 @@ public class SeckillItemResponse {
         int safeClaimed = Math.max(0, claimedQty);
         int remainingQuota = Math.max(0, limit - safeClaimed);
         boolean stockOk = remaining != null && remaining > 0 && (productStock == null || productStock > 0);
-        boolean active = "ACTIVE".equalsIgnoreCase(campaignState);
+        boolean active = "ONGOING".equalsIgnoreCase(campaignState) || "ACTIVE".equalsIgnoreCase(campaignState);
         this.userClaimedQuantity = safeClaimed;
         this.remainingUserQuota = remainingQuota;
         this.canPurchase = active && stockOk && remainingQuota > 0;

@@ -176,10 +176,11 @@ describe('ReviewManagement StrictMode & fatal error recovery behavior', () => {
     (adminApi.exportReviewsCsv as jest.Mock).mockResolvedValueOnce({
       data: new Blob(['id,rating\n202,1\n'], { type: 'text/csv' }),
       truncated: false,
-      returnedCount: 1,
-      exportLimit: 5000,
+      rowCount: 1,
     });
-    fireEvent.click(screen.getByTestId('admin-reviews-export-csv'));
+    const exportBtn = screen.getByTestId('admin-reviews-export-csv');
+    await waitFor(() => expect(exportBtn).not.toBeDisabled());
+    fireEvent.click(exportBtn);
     await waitFor(() => {
       expect(adminApi.exportReviewsCsv).toHaveBeenCalledWith(expect.objectContaining({
         quick: 'REPORTED',

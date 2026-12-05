@@ -16,7 +16,6 @@ import com.example.shop.entity.OrderItem;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.SeckillCampaign;
 import com.example.shop.entity.SeckillItem;
-import com.example.shop.module.cart.CartModule;
 import com.example.shop.repository.BrandRepository;
 import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.OrderItemRepository;
@@ -207,7 +206,7 @@ class Round7BackendFeaturesTest {
         OrderRepository orderRepo = mock(OrderRepository.class);
         OrderItemRepository itemRepo = mock(OrderItemRepository.class);
         ProductRepository productRepo = mock(ProductRepository.class);
-        CartModule cartModule = mock(CartModule.class);
+        CartService cartService = mock(CartService.class);
 
         Order order = new Order();
         order.setId(80L);
@@ -247,13 +246,13 @@ class Round7BackendFeaturesTest {
         when(orderRepo.findById(80L)).thenReturn(order);
         when(itemRepo.findByOrderId(80L)).thenReturn(List.of(availableItem, inactiveItem));
         when(productRepo.findAllById(any())).thenReturn(List.of(p1, p2));
-        when(cartModule.getCartItems(7L)).thenReturn(List.of());
+        when(cartService.getCartItems(7L)).thenReturn(List.of());
 
         OrderService orderService = new OrderService();
         ReflectionTestUtils.setField(orderService, "orderRepository", orderRepo);
         ReflectionTestUtils.setField(orderService, "orderItemRepository", itemRepo);
         ReflectionTestUtils.setField(orderService, "productRepository", productRepo);
-        ReflectionTestUtils.setField(orderService, "cartService", cartModule);
+        ReflectionTestUtils.setField(orderService, "cartService", cartService);
 
         OrderController controller = new OrderController(
                 orderService,
@@ -272,8 +271,8 @@ class Round7BackendFeaturesTest {
         assertEquals(1, ((List<?>) body.get("adjustedItems")).size());
         assertEquals(1, ((List<?>) body.get("unavailableItems")).size());
         assertEquals(1, ((List<?>) body.get("priceChanges")).size());
-        verify(cartModule).getCartItems(7L);
-        verify(cartModule, org.mockito.Mockito.never()).addToCart(any(), any(), any(), any());
+        verify(cartService).getCartItems(7L);
+        verify(cartService, org.mockito.Mockito.never()).addToCart(any(), any(), any(), any());
     }
 
     @Test
