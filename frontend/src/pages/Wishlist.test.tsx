@@ -659,8 +659,7 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
 
     const clearAllBtn = screen.getByTestId('wishlist-clear-all-btn');
     fireEvent.click(clearAllBtn);
-    const confirmBtn = await screen.findByRole('button', { name: 'common.confirm' });
-    fireEvent.click(confirmBtn);
+    fireEvent.click(await screen.findByText('common.confirm'));
 
     await waitFor(() => expect(wishlistApi.clear).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText('Orthopedic Bed')).not.toBeInTheDocument());
