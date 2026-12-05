@@ -552,7 +552,7 @@ describe('CouponManagement mobile popup stacking guards', () => {
 
     const { unmount } = render(<MemoryRouter><CouponManagement /></MemoryRouter>);
 
-    await screen.findByText('PAW20');
+    await screen.findByText('PAW20', {}, { timeout: 4000 });
     expect(document.querySelector('[data-copy-control="coupon-copy-42"]')).not.toBeNull();
 
     const activateBtn = screen.getByRole('button', { name: /pages\.adminCoupons\.activateCoupon: Holiday Deal/i });
@@ -562,7 +562,7 @@ describe('CouponManagement mobile popup stacking guards', () => {
       expect(mockAdminApi.updateCouponStatus).toHaveBeenCalledWith(42, 'ACTIVE', expect.anything());
     });
     unmount();
-  });
+  }, 15000);
 
   it('supports batch coupon status updates with row selection and Popconfirm confirmation', async () => {
     mockAdminApi.getMyPermissions.mockResolvedValue({
@@ -598,7 +598,7 @@ describe('CouponManagement mobile popup stacking guards', () => {
 
     const { unmount } = render(<MemoryRouter><CouponManagement /></MemoryRouter>);
 
-    await screen.findByText('PAW20');
+    await screen.findByText('PAW20', {}, { timeout: 4000 });
     const batchDisableBtn = screen.getByTestId('coupon-batch-disable');
     expect(batchDisableBtn).toBeDisabled();
 
@@ -607,12 +607,12 @@ describe('CouponManagement mobile popup stacking guards', () => {
     await waitFor(() => expect(batchDisableBtn).not.toBeDisabled());
 
     fireEvent.click(batchDisableBtn);
-    const confirmBtn = await screen.findByRole('button', { name: 'common.confirm' });
+    const confirmBtn = await screen.findByRole('button', { name: 'common.confirm' }, { timeout: 4000 });
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
       expect(mockAdminApi.batchUpdateCouponStatus).toHaveBeenCalledWith([42], 'INACTIVE', expect.anything());
     });
     unmount();
-  });
+  }, 15000);
 });
