@@ -1343,7 +1343,10 @@
       "petShopForChip": "Comprar para {pet}",
       "petSwitcherLabel": "Cambiar perfil de mascota",
       "petActivePill": "Comprando para {name}",
-      "fitsPetBadge": "Ideal para {pet}"
+      "fitsPetBadge": "Ideal para {pet}",
+      "brandProductCount": "{count} productos",
+      "brandOfficialSite": "Sitio oficial",
+      "clearBrand": "Quitar marca"
     },
     "compare": {
       "title": "Comparación de productos",

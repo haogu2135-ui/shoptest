@@ -6,9 +6,9 @@ import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
-import type { ProductPublic as Product } from '../types';
+import type { BrandPublic, ProductPublic as Product } from '../types';
 import { productImageFallback } from '../utils/productMedia';
-import { getOptimizedImageUrl } from '../utils/mediaAssets';
+import { getOptimizedImageUrl, imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import { getLowStockCount } from '../utils/conversionConfig';
 import {
   MAX_SEARCH_LENGTH,
@@ -86,6 +86,8 @@ export type ProductListMainShellProps = {
   sortBy: string;
   applySort: (value: string) => void;
   sortOptions: Array<{ value: string; label: string }>;
+  activeBrandDetail?: BrandPublic | null;
+  onClearBrand?: () => void;
   currentSortLabel: string;
   openFilterDrawerActionLabel: string;
   openMobileFilterDrawer: () => void;
@@ -207,6 +209,8 @@ language,
   sortBy,
   applySort,
   sortOptions,
+  activeBrandDetail = null,
+  onClearBrand,
   currentSortLabel,
   openFilterDrawerActionLabel,
   openMobileFilterDrawer,
@@ -535,6 +539,55 @@ language,
             ) : null}
           </div>
           </section>
+          {activeBrandDetail ? (
+            <section
+              className="product-list__brandBanner product-list__panel"
+              data-testid="product-list-brand-banner"
+              aria-label={activeBrandDetail.name}
+            >
+              <div className="product-list__brandBannerBody">
+                {activeBrandDetail.logoUrl ? (
+                  <img
+                    src={resolveApiAssetUrl(activeBrandDetail.logoUrl, imageFallbacks.brand)}
+                    alt={activeBrandDetail.name}
+                    className="product-list__brandBannerLogo"
+                  />
+                ) : null}
+                <div className="product-list__brandBannerCopy">
+                  <div className="product-list__brandBannerHead">
+                    <strong>{activeBrandDetail.name}</strong>
+                    {typeof activeBrandDetail.productCount === 'number' && activeBrandDetail.productCount > 0 ? (
+                      <ShopTag color="green">
+                        {t('pages.productList.brandProductCount', { count: activeBrandDetail.productCount })}
+                      </ShopTag>
+                    ) : null}
+                  </div>
+                  {activeBrandDetail.description ? (
+                    <span className="product-list__text product-list__text--secondary">
+                      {activeBrandDetail.description}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="product-list__brandBannerActions">
+                  {activeBrandDetail.websiteUrl && /^https?:\/\//i.test(activeBrandDetail.websiteUrl.trim()) ? (
+                    <a
+                      href={activeBrandDetail.websiteUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="product-list__brandBannerLink"
+                    >
+                      {t('pages.productList.brandOfficialSite')}
+                    </a>
+                  ) : null}
+                  {onClearBrand ? (
+                    <ShopButton size="small" onClick={onClearBrand}>
+                      {t('pages.productList.clearBrand')}
+                    </ShopButton>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          ) : null}
           <section className="product-list__mobileDiscovery" aria-label={t('home.categories')}>
             {mobileDiscoveryActions.map((action) => (
               <button

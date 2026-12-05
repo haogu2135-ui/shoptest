@@ -98,6 +98,7 @@ export type ProductListDiscoveryAction = {
 export type ProductListCategoryRow = {
   id: number;
   title: string;
+  productCount?: number;
 };
 
 export type ProductListFilterOption = {
@@ -171,7 +172,10 @@ export const ProductListCategoryPanel: React.FC<{
           className="product-list__categoryButton"
           style={{ paddingLeft: 12 + ((categoryDepthById.get(cat.id) || 1) - 1) * 14 }}
         >
-          {cat.title}
+          <span>{cat.title}</span>
+          {typeof cat.productCount === 'number' && cat.productCount > 0 ? (
+            <span className="product-list__facetCount"> ({cat.productCount})</span>
+          ) : null}
         </ShopButton>
       );
     })}

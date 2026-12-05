@@ -99,6 +99,7 @@ const ProductList: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryPublic[]>([]);
   const [brands, setBrands] = useState<BrandPublic[]>([]);
+  const [activeBrandDetail, setActiveBrandDetail] = useState<BrandPublic | null>(null);
   const [catalogFacets, setCatalogFacets] = useState<CatalogFacetsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -297,6 +298,16 @@ const ProductList: React.FC = () => {
     return options.sort((left, right) => left.label.localeCompare(right.label));
   }, [brand, brands, catalogFacets?.brands, products]);
 
+  const matchedBrand = useMemo(() => {
+    const normalized = brand.trim().toLowerCase();
+    if (!normalized) return null;
+    return brands.find((item) => item.name.trim().toLowerCase() === normalized) || null;
+  }, [brand, brands]);
+  const activeBrandContext = useMemo(
+    () => (brand.trim() ? (activeBrandDetail || matchedBrand) : null),
+    [activeBrandDetail, brand, matchedBrand],
+  );
+
   useProductListSessionData({
     language,
     t,
@@ -305,6 +316,8 @@ const ProductList: React.FC = () => {
     setAuthSessionVersion,
     setCategories,
     setBrands,
+    activeBrandId: matchedBrand?.id ?? null,
+    setActiveBrandDetail,
     setWishlistedProductIds,
     setPersonalizedProducts,
     setAlertedStockProductIds,
@@ -1040,6 +1053,7 @@ const ProductList: React.FC = () => {
     () => categoryRows.map((category) => ({
       id: category.id,
       title: normalizeCategoryTitle(category),
+      productCount: category.productCount,
     })),
     [categoryRows, normalizeCategoryTitle],
   );
@@ -1213,6 +1227,8 @@ const ProductList: React.FC = () => {
     sortBy,
     applySort,
     sortOptions,
+    activeBrandDetail: activeBrandContext,
+    onClearBrand: () => updateBrand(''),
     currentSortLabel,
     openFilterDrawerActionLabel,
     openMobileFilterDrawer,

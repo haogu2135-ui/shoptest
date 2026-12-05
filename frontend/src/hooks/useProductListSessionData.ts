@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { BrandPublic, CategoryPublic, ProductPublic as Product } from '../types';
 import { categoryApi, createApiAbortController, productApi, wishlistApi } from '../api';
 import { brandApi } from '../api';
+import { flattenCategoryTree } from '../utils/categoryTree';
 import { localizeProduct } from '../utils/localizedProduct';
 import {
   buildProductCatalogFallbackCategories,
@@ -43,6 +44,8 @@ type UseProductListSessionDataArgs = {
   setAuthSessionVersion: Dispatch<SetStateAction<number>>;
   setCategories: Dispatch<SetStateAction<CategoryPublic[]>>;
   setBrands?: Dispatch<SetStateAction<BrandPublic[]>>;
+  activeBrandId?: number | null;
+  setActiveBrandDetail?: Dispatch<SetStateAction<BrandPublic | null>>;
   setWishlistedProductIds: Dispatch<SetStateAction<Set<number>>>;
   setPersonalizedProducts: Dispatch<SetStateAction<Product[]>>;
   setAlertedStockProductIds: Dispatch<SetStateAction<Set<number>>>;
@@ -57,6 +60,8 @@ export const useProductListSessionData = ({
   setAuthSessionVersion,
   setCategories,
   setBrands,
+  activeBrandId,
+  setActiveBrandDetail,
   setWishlistedProductIds,
   setPersonalizedProducts,
   setAlertedStockProductIds,
@@ -90,7 +95,19 @@ export const useProductListSessionData = ({
       // The request is shared across mounted consumers, so one consumer's
       // cleanup must not abort it for the others. The API timeout bounds it.
       const abortController = createApiAbortController();
-      const request = categoryApi.getTopLevel({ signal: abortController.signal })
+      const loadCategories = async () => {
+        if (typeof categoryApi?.getTree === 'function') {
+          try {
+            const treeRes = await categoryApi.getTree({ signal: abortController.signal });
+            const flattened = flattenCategoryTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
+            if (flattened.length > 0) return { data: flattened };
+          } catch (treeError: unknown) {
+            if (abortController.signal.aborted) throw treeError;
+          }
+        }
+        return categoryApi.getTopLevel({ signal: abortController.signal });
+      };
+      const request = loadCategories()
         .then((res) => {
           if (cacheGeneration === getProductListSessionCacheGeneration()) {
             setCategoryCache({ expiresAt: Date.now() + CATEGORY_CACHE_TTL, items: res.data });
@@ -276,4 +293,30 @@ export const useProductListSessionData = ({
       abortController.abort();
     };
   }, [authSessionVersion, isAuthenticated, language, setPersonalizedProducts]);
+
+  useEffect(() => {
+    if (!setActiveBrandDetail) return;
+    if (!activeBrandId || activeBrandId <= 0 || typeof brandApi?.getById !== 'function') {
+      setActiveBrandDetail(null);
+      return;
+    }
+    let disposed = false;
+    const abortController = createApiAbortController();
+    Promise.resolve(brandApi.getById(activeBrandId, { signal: abortController.signal }))
+      .then((response) => {
+        if (!disposed && !abortController.signal.aborted) {
+          setActiveBrandDetail(response?.data || null);
+        }
+      })
+      .catch((error) => {
+        if (!disposed && !abortController.signal.aborted) {
+          reportNonBlockingError('ProductList.fetchBrandById', error);
+          setActiveBrandDetail(null);
+        }
+      });
+    return () => {
+      disposed = true;
+      abortController.abort();
+    };
+  }, [activeBrandId, setActiveBrandDetail]);
 };

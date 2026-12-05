@@ -185,13 +185,13 @@ public class AdminRoleService {
     private static final List<String> DEFAULT_ADMIN_PERMISSIONS = defaultAdminPermissions();
 
     public Map<String, List<String>> getPermissionCatalog() {
-        Map<String, List<String>> catalog = new LinkedHashMap<>();
+        Map<String, List<String>> catalog = new java.util.LinkedHashMap<>();
         catalog.put("pagePermissions", ADMIN_PAGES);
         catalog.put("actionPermissions", ADMIN_ACTION_PERMISSIONS);
         catalog.put("allPermissions", ALL_ADMIN_PERMISSIONS);
         List<String> superAdminOnly = new ArrayList<>(SUPER_ADMIN_ONLY_PERMISSIONS);
-        Collections.sort(superAdminOnly);
-        catalog.put("superAdminOnlyPermissions", Collections.unmodifiableList(superAdminOnly));
+        java.util.Collections.sort(superAdminOnly);
+        catalog.put("superAdminOnlyPermissions", java.util.Collections.unmodifiableList(superAdminOnly));
         return catalog;
     }
     private static final List<String> CUSTOMER_SERVICE_PERMISSIONS = List.of(

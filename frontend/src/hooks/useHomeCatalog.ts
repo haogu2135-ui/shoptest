@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { CategoryPublic, ProductPublic as Product } from '../types';
 import { categoryApi, createApiAbortController, productApi, wishlistApi } from '../api';
+import { flattenCategoryTree } from '../utils/categoryTree';
 import { localizeProduct } from '../utils/localizedProduct';
 import {
   buildProductCatalogFallbackCategories,
@@ -101,10 +102,22 @@ export const useHomeCatalog = ({
       }
       setLoadError(false);
       try {
+        const loadHomeCategories = async () => {
+          if (typeof categoryApi?.getTree === 'function') {
+            try {
+              const treeRes = await categoryApi.getTree({ signal: abortController.signal });
+              const flattened = flattenCategoryTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
+              if (flattened.length > 0) return { data: flattened };
+            } catch (treeError: unknown) {
+              if (abortController.signal.aborted) throw treeError;
+            }
+          }
+          return categoryApi.getTopLevel({ signal: abortController.signal });
+        };
         const [productsResult, featuredResult, categoriesResult] = await Promise.allSettled([
           productApi.getAll(undefined, undefined, undefined, { page: 0, size: HOME_PRODUCT_PAGE_SIZE }, { signal: abortController.signal }),
           productApi.getFeatured(HOME_FEATURED_LIMIT, { signal: abortController.signal }),
-          categoryApi.getTopLevel({ signal: abortController.signal }),
+          loadHomeCategories(),
         ]);
         if (disposed || abortController.signal.aborted) return;
         if (productsResult.status === 'rejected' && featuredResult.status === 'rejected') {

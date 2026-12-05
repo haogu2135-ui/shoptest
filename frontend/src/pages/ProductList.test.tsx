@@ -44,9 +44,9 @@ let mockScrollListener: EventListenerOrEventListenerObject | undefined;
 const mockStorage = (jest.requireMock('../utils/safeStorage') as { __mockStore: Map<string, string> }).__mockStore;
 
 jest.mock('../api', () => ({
-  brandApi: { getAll: jest.fn() },
+  brandApi: { getAll: jest.fn(), getById: jest.fn() },
   cartApi: { addItem: jest.fn() },
-  categoryApi: { getTopLevel: jest.fn() },
+  categoryApi: { getTopLevel: jest.fn(), getTree: jest.fn() },
   createApiAbortController: () => new AbortController(),
   petProfileApi: { getMine: jest.fn(() => Promise.resolve({ data: [] })) },
   productApi: {
@@ -1316,5 +1316,47 @@ describe('ProductList active result context', () => {
       expect(stockFacet).toHaveTextContent('(9)');
     });
     expect(document.querySelector('[data-facet-count="rating-4"]')).toHaveTextContent('(7)');
+  });
+
+  it('renders nested category tree counts and Brand Context banner via categoryApi.getTree and brandApi.getById', async () => {
+    (categoryApi.getTree as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 3,
+          name: 'Dogs',
+          productCount: 14,
+          children: [{ id: 31, name: 'Smart Feeders', parentId: 3, productCount: 4, children: [] }],
+        },
+      ],
+    });
+    (brandApi.getAll as jest.Mock).mockResolvedValue({
+      data: [{ id: 5, name: 'PawTech', productCount: 7 }],
+    });
+    (brandApi.getById as jest.Mock).mockResolvedValue({
+      data: {
+        id: 5,
+        name: 'PawTech',
+        description: 'Connected hydration & feeding essentials',
+        websiteUrl: 'https://pawtech.example.com',
+        productCount: 7,
+      },
+    });
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [{ ...catalogProduct, brand: 'PawTech' }],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    renderProductList('/products?brand=PawTech');
+    await screen.findAllByText('Smart feeder bowl');
+
+    expect(await screen.findByTestId('product-list-brand-banner')).toHaveTextContent('Connected hydration & feeding essentials');
+    expect(screen.getByTestId('product-list-brand-banner')).toHaveTextContent('7 products');
+    expect(screen.getByRole('button', { name: 'Smart Feeders' })).toHaveTextContent('(4)');
+    expect(brandApi.getById).toHaveBeenCalledWith(5, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 });

@@ -3,7 +3,7 @@ import { categoryApi, productApi } from '../api';
 import { useHomeCatalog } from './useHomeCatalog';
 
 jest.mock('../api', () => ({
-  categoryApi: { getTopLevel: jest.fn() },
+  categoryApi: { getTopLevel: jest.fn(), getTree: jest.fn() },
   productApi: {
     getAll: jest.fn(),
     getFeatured: jest.fn(),
@@ -58,5 +58,31 @@ describe('useHomeCatalog resilience', () => {
     expect(args.setCategories).toHaveBeenCalledWith(expect.any(Array));
     expect(args.setLoadError).toHaveBeenCalledWith(false);
     expect(args.setUsingCatalogSnapshot).toHaveBeenCalledWith(false);
+  });
+
+  it('hydrates nested categories from categoryApi.getTree when available', async () => {
+    (productApi.getAll as jest.Mock).mockResolvedValue({ data: [{ id: 1, name: 'Smart feeder', price: 24, stock: 5 }] });
+    (productApi.getFeatured as jest.Mock).mockResolvedValue({ data: [] });
+    (categoryApi.getTree as jest.Mock).mockResolvedValue({
+      data: [
+        {
+          id: 2,
+          name: 'Cats',
+          children: [{ id: 22, name: 'Litter Boxes', parentId: 2, children: [] }],
+        },
+      ],
+    });
+    const args = makeArgs();
+    renderHook(() => useHomeCatalog(args));
+
+    await act(async () => {
+      await waitFor(() => expect(args.setCategories).toHaveBeenCalled());
+    });
+
+    expect(categoryApi.getTree).toHaveBeenCalledTimes(1);
+    expect(args.setCategories).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 2, name: 'Cats' }),
+      expect.objectContaining({ id: 22, name: 'Litter Boxes', parentId: 2 }),
+    ]);
   });
 });

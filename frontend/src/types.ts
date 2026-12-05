@@ -2750,3 +2750,25 @@ export interface CustomerSegmentsResponse {
     segments: CustomerRfmSegmentSummary[];
     customers: CustomerRfmCustomerItem[];
 }
+
+export interface AdminBrandSummary {
+    totalBrands: number;
+    activeBrands: number;
+    inactiveBrands: number;
+    brandsWithProducts: number;
+}
+
+export interface AdminCategorySummary {
+    totalCategories: number;
+    rootCategories: number;
+    childCategories: number;
+    maxDepth: number;
+    categoriesWithProducts: number;
+}
+
+export interface AdminRolePermissionRegistry {
+    pagePermissions: string[];
+    actionPermissions: string[];
+    allPermissions: string[];
+    superAdminOnlyPermissions: string[];
+}

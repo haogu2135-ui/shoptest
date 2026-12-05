@@ -73,6 +73,9 @@ import type {
   SecurityAuditPurgeResponse,
   SecurityAuditSummary,
   AdminRole,
+  AdminBrandSummary,
+  AdminCategorySummary,
+  AdminRolePermissionRegistry,
   PetBirthdayCouponConfig,
   AdminOrderPage,
   AdminReviewPage,
@@ -741,6 +744,7 @@ export const adminApi = {
         () => api.get<AdminRole[]>('/admin/roles', withRequestOptions({}, cacheLoaderOptions(options))),
         options,
     ),
+    getRolePermissions: (options?: ApiRequestOptions) => api.get<AdminRolePermissionRegistry>('/admin/roles/permissions', withRequestOptions({}, options)),
     saveRole: (role: Partial<AdminRole>, options?: ApiRequestOptions) => postWithOptions<AdminRole>('/admin/roles', normalizeAdminRolePayload(role), options)
         .then((response) => {
             clearAdminRoleCache();
@@ -1157,6 +1161,7 @@ export const adminApi = {
                 return api.get<Brand[]>('/admin/brands', withRequestOptions({ params: { activeOnly: params?.activeOnly === undefined ? undefined : Boolean(params.activeOnly), limit: 500 } }, options)).then(withArrayData);
             }),
     getCategories: (options?: ApiRequestOptions) => api.get<Category[]>('/admin/categories', withRequestOptions({ params: { limit: 500 } }, options)).then(withArrayData),
+    getCategorySummary: (options?: ApiRequestOptions) => api.get<AdminCategorySummary>('/admin/categories/summary', withRequestOptions({}, options)),
     createCategory: (category: Partial<Category>) => api.post<Category>('/admin/categories', normalizeCategoryPayload(category)).finally(() => {
         clearCategoryCache();
         clearProductCache();
@@ -1173,6 +1178,7 @@ export const adminApi = {
         api.get<Brand[]>('/admin/brands', withRequestOptions({
             params: { activeOnly: params?.activeOnly === undefined ? undefined : Boolean(params.activeOnly), limit: 500 },
         }, options)).then(withArrayData),
+    getBrandSummary: (options?: ApiRequestOptions) => api.get<AdminBrandSummary>('/admin/brands/summary', withRequestOptions({}, options)),
     createBrand: (brand: Partial<Brand>) => api.post<Brand>('/admin/brands', normalizeBrandPayload(brand)).finally(() => {
         clearBrandCache();
         clearProductCache();
@@ -1181,6 +1187,11 @@ export const adminApi = {
         clearBrandCache();
         clearProductCache();
     }),
+    updateBrandStatus: (id: number, status: 'ACTIVE' | 'INACTIVE', options?: ApiRequestOptions) =>
+        api.put<Brand>(`/admin/brands/${toPathId(id)}/status`, { status }, withRequestOptions({}, options)).finally(() => {
+            clearBrandCache();
+            clearProductCache();
+        }),
     deleteBrand: (id: number) => api.delete(`/admin/brands/${toPathId(id)}`).finally(() => {
         clearBrandCache();
         clearProductCache();

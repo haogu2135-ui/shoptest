@@ -4814,7 +4814,10 @@
       "petShopForChip": "Shop for {pet}",
       "petSwitcherLabel": "Switch pet profile",
       "petActivePill": "Shopping for {name}",
-      "fitsPetBadge": "Fits {pet}"
+      "fitsPetBadge": "Fits {pet}",
+      "brandProductCount": "{count} products",
+      "brandOfficialSite": "Official site",
+      "clearBrand": "Clear brand"
     },
     "compare": {
       "title": "Product comparison",

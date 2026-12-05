@@ -1699,6 +1699,11 @@ export const questionApi = {
             withRequestOptions({ params: { page, size } }, options),
         );
     },
+    deleteMine: (questionId: number, options?: ApiRequestOptions) =>
+        api.delete<{ message: string; questionId: number }>(
+            `/product-questions/me/${toPathId(questionId)}`,
+            withRequestOptions({}, options),
+        ).finally(() => clearQuestionCache()),
 };
 
 export const categoryApi = {
@@ -1766,6 +1771,7 @@ export const logisticsCarrierApi = {
     },
     create: (carrier: LogisticsCarrierWritePayload, options?: ApiRequestOptions) => api.post<LogisticsCarrier>('/admin/logistics-carriers', normalizeLogisticsCarrierPayload(carrier), withRequestOptions({}, options)).finally(clearLogisticsCarrierCache),
     update: (id: number, carrier: LogisticsCarrierWritePayload, options?: ApiRequestOptions) => api.put<LogisticsCarrier>(`/admin/logistics-carriers/${toPathId(id)}`, normalizeLogisticsCarrierPayload(carrier), withRequestOptions({}, options)).finally(clearLogisticsCarrierCache),
+    updateStatus: (id: number, status: 'ACTIVE' | 'INACTIVE', options?: ApiRequestOptions) => api.put<LogisticsCarrier>(`/admin/logistics-carriers/${toPathId(id)}/status`, { status }, withRequestOptions({}, options)).finally(clearLogisticsCarrierCache),
     delete: (id: number, options?: ApiRequestOptions) => api.delete(`/admin/logistics-carriers/${toPathId(id)}`, withRequestOptions({}, options)).finally(clearLogisticsCarrierCache),
 };
 

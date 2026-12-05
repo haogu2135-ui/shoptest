@@ -5,8 +5,9 @@ import com.example.shop.controller.ProductQuestionController;
 import com.example.shop.entity.Brand;
 import com.example.shop.entity.Category;
 import com.example.shop.entity.LogisticsCarrier;
+import com.example.shop.entity.Product;
 import com.example.shop.entity.ProductQuestion;
-import com.example.shop.repository.AdminRoleRepository;
+import com.example.shop.entity.User;
 import com.example.shop.repository.BrandRepository;
 import com.example.shop.repository.CategoryRepository;
 import com.example.shop.repository.LogisticsCarrierRepository;
@@ -14,7 +15,9 @@ import com.example.shop.repository.PaymentRepository;
 import com.example.shop.repository.ProductQuestionHelpfulVoteRepository;
 import com.example.shop.repository.ProductQuestionRepository;
 import com.example.shop.repository.ProductRepository;
+import com.example.shop.repository.UserMapper;
 import com.example.shop.repository.UserRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.impl.CategoryServiceImpl;
 import com.example.shop.service.impl.ProductQuestionServiceImpl;
@@ -179,17 +182,25 @@ class Round9BackendFeaturesTest {
         ProductQuestionRepository questionRepo = mock(ProductQuestionRepository.class);
         ProductQuestionHelpfulVoteRepository voteRepo = mock(ProductQuestionHelpfulVoteRepository.class);
 
+        Product product = new Product();
+        product.setId(101L);
+        User owner = new User();
+        owner.setId(7L);
+
         ProductQuestion own = new ProductQuestion();
         own.setId(12L);
-        own.setProductId(101L);
-        own.setUserId(7L);
+        own.setProduct(product);
+        own.setUser(owner);
         own.setQuestion("Does this fit a medium corgi?");
 
         when(questionRepo.findById(12L)).thenReturn(Optional.of(own));
         when(questionRepo.findById(999L)).thenReturn(Optional.empty());
 
-        ProductQuestionServiceImpl service = new ProductQuestionServiceImpl();
-        ReflectionTestUtils.setField(service, "questionRepository", questionRepo);
+        ProductQuestionServiceImpl service = new ProductQuestionServiceImpl(
+                questionRepo,
+                mock(ProductRepository.class),
+                mock(UserRepository.class),
+                mock(RuntimeConfigService.class));
         ReflectionTestUtils.setField(service, "helpfulVoteRepository", voteRepo);
 
         ProductQuestionController controller = new ProductQuestionController(service);
@@ -214,7 +225,7 @@ class Round9BackendFeaturesTest {
     @Test
     void adminRolePermissionCatalogRequiresSuperAdminAndListsRegistry() {
         AdminRoleService adminRoleService = new AdminRoleService(
-                mock(AdminRoleRepository.class), mock(UserRepository.class));
+                mock(JdbcTemplate.class), mock(UserMapper.class));
         SecurityAuditLogService auditLogService = mock(SecurityAuditLogService.class);
 
         AdminController adminController = createAdminController(

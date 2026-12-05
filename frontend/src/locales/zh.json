@@ -1621,7 +1621,10 @@
       "petShopForChip": "为 {pet} 挑选",
       "petSwitcherLabel": "切换宠物档案",
       "petActivePill": "正在为 {name} 挑选",
-      "fitsPetBadge": "适合 {pet}"
+      "fitsPetBadge": "适合 {pet}",
+      "brandProductCount": "{count} 件商品",
+      "brandOfficialSite": "品牌官网",
+      "clearBrand": "清除品牌"
     },
     "compare": {
       "title": "商品对比",
