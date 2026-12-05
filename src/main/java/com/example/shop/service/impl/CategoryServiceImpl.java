@@ -136,6 +136,40 @@ public class CategoryServiceImpl implements CategoryService {
         return roots;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Long> adminSummary() {
+        List<Category> categories = findAll(HARD_CATEGORY_REFERENCE_LIST_LIMIT);
+        long total = categories.size();
+        long roots = 0L;
+        long children = 0L;
+        long maxDepth = 0L;
+        long withProducts = 0L;
+        for (Category category : categories) {
+            if (category == null) {
+                continue;
+            }
+            if (category.getParentId() == null) {
+                roots++;
+            } else {
+                children++;
+            }
+            if (category.getLevel() != null && category.getLevel() > maxDepth) {
+                maxDepth = category.getLevel();
+            }
+            if (category.getProductCount() != null && category.getProductCount() > 0L) {
+                withProducts++;
+            }
+        }
+        Map<String, Long> summary = new LinkedHashMap<>();
+        summary.put("totalCategories", total);
+        summary.put("rootCategories", roots);
+        summary.put("childCategories", children);
+        summary.put("maxDepth", maxDepth);
+        summary.put("categoriesWithProducts", withProducts);
+        return summary;
+    }
+
     private long rollUpTreeCounts(CategoryTreeNodeResponse node, Set<Long> visited) {
         if (node == null || node.getId() == null || !visited.add(node.getId())) {
             return 0L;

@@ -14,3 +14,7 @@ export const isFormValidationError = (err: unknown): err is FormValidationError 
 export const resolveDateLocale = (language: string): string => (
   language === 'zh' ? 'zh-CN' : language === 'es' ? 'es-MX' : 'en-US'
 );
+
+export const adminTableCell = (label: string): { 'data-label': string } => ({
+  'data-label': label,
+});

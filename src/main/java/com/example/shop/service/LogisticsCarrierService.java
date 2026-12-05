@@ -6,8 +6,10 @@ import com.example.shop.entity.LogisticsCarrier;
 import com.example.shop.repository.LogisticsCarrierRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
@@ -84,6 +86,21 @@ public class LogisticsCarrierService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(Long id) {
         logisticsCarrierRepository.deleteById(id);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public LogisticsCarrier updateStatus(Long id, String status) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("Carrier ID must be positive");
+        }
+        String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_STATUSES.contains(normalized)) {
+            throw new IllegalArgumentException("Carrier status must be ACTIVE or INACTIVE");
+        }
+        LogisticsCarrier existing = logisticsCarrierRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Logistics carrier not found"));
+        existing.setStatus(normalized);
+        return logisticsCarrierRepository.save(existing);
     }
 
     private String normalizeStatus(String status) {

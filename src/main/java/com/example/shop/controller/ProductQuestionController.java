@@ -93,4 +93,16 @@ public class ProductQuestionController {
                 body == null ? null : body.getQuestion());
         return ResponseEntity.ok(ProductQuestionPublicResponse.from(question, productId));
     }
+
+    @DeleteMapping("/me/{questionId}")
+    public ResponseEntity<Map<String, Object>> deleteMyQuestion(
+            @Positive @PathVariable Long questionId,
+            Authentication authentication) {
+        Long userId = SecurityUtils.requireUser(authentication).getId();
+        questionService.deleteOwnQuestion(questionId, userId);
+        return ResponseEntity.ok(Map.of(
+                "message", "Question deleted",
+                "questionId", questionId
+        ));
+    }
 }

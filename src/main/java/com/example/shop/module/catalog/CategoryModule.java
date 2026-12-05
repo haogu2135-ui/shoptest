@@ -4,6 +4,7 @@ import com.example.shop.dto.CategoryTreeNodeResponse;
 import com.example.shop.entity.Category;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Catalog category boundary used by the category HTTP facade. */
@@ -24,5 +25,9 @@ public interface CategoryModule {
 
     default List<CategoryTreeNodeResponse> findTree() {
         return List.of();
+    }
+
+    default Map<String, Long> adminSummary() {
+        return Map.of();
     }
 }

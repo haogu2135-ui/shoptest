@@ -19,4 +19,12 @@ public interface BrandModule {
     default Map<String, Long> findPublicProductCountsByBrand() {
         return Map.of();
     }
+
+    default Brand updateStatus(Long id, String status) {
+        throw new UnsupportedOperationException("Brand status update is not supported");
+    }
+
+    default Map<String, Long> adminSummary() {
+        return Map.of();
+    }
 }

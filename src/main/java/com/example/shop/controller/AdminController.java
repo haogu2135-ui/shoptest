@@ -637,6 +637,16 @@ public class AdminController {
         return limitedAdminListResponse(brandService.findAll(activeOnly, safeLimit + 1), safeLimit);
     }
 
+    @GetMapping("/brands/summary")
+    public ResponseEntity<Map<String, Long>> getBrandsSummary(Authentication authentication,
+                                                              HttpServletRequest request) {
+        requireAnyAdminPermission(authentication,
+                List.of("brands", AdminRoleService.BRANDS_WRITE_PERMISSION),
+                "BRAND_SUMMARY_VIEW", "BRAND", null, request, null,
+                "Missing admin action permission");
+        return ResponseEntity.ok(brandService.adminSummary());
+    }
+
     @PostMapping("/brands")
     public ResponseEntity<?> createBrand(@Valid @RequestBody(required = false) Brand brand,
                                          Authentication authentication,
@@ -694,6 +704,36 @@ public class AdminController {
         }
     }
 
+    @PutMapping("/brands/{id}/status")
+    public ResponseEntity<?> updateBrandStatus(@PathVariable Long id,
+                                                @RequestBody(required = false) Map<String, String> body,
+                                                Authentication authentication,
+                                                HttpServletRequest request) {
+        String rawStatus = body == null ? null : body.get("status");
+        requireAdminActionPermission(authentication, AdminRoleService.BRANDS_WRITE_PERMISSION,
+                "BRAND_STATUS_UPDATE", "BRAND", id, request, "status=" + rawStatus,
+                "Missing admin action permission");
+        if (body == null || rawStatus == null || rawStatus.isBlank()) {
+            auditLogService.record("BRAND_STATUS_UPDATE", "FAILURE", authentication, "BRAND", id, request,
+                    "Brand status is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Brand status must be ACTIVE or INACTIVE"));
+        }
+        try {
+            Brand saved = brandService.updateStatus(id, rawStatus);
+            auditLogService.record("BRAND_STATUS_UPDATE", "SUCCESS", authentication, "BRAND", id, request,
+                    "Brand status updated", brandAuditMetadata(saved));
+            return ResponseEntity.ok(saved);
+        } catch (ResponseStatusException e) {
+            auditLogService.record("BRAND_STATUS_UPDATE", "FAILURE", authentication, "BRAND", id, request,
+                    e.getReason(), "status=" + rawStatus);
+            return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getReason() != null ? e.getReason() : "Brand not found"));
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("BRAND_STATUS_UPDATE", "FAILURE", authentication, "BRAND", id, request,
+                    e.getMessage(), "status=" + rawStatus);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @DeleteMapping("/brands/{id}")
     public ResponseEntity<?> deleteBrand(@PathVariable Long id,
                                          Authentication authentication,
@@ -717,6 +757,16 @@ public class AdminController {
     public ResponseEntity<List<Category>> getCategories(@RequestParam(required = false) Integer limit) {
         int safeLimit = resolveAdminListLimit("admin.categories.list-max-rows", limit, 500);
         return limitedAdminListResponse(categoryService.findAll(safeLimit + 1), safeLimit);
+    }
+
+    @GetMapping("/categories/summary")
+    public ResponseEntity<Map<String, Long>> getCategoriesSummary(Authentication authentication,
+                                                                  HttpServletRequest request) {
+        requireAnyAdminPermission(authentication,
+                List.of("categories", AdminRoleService.CATEGORIES_WRITE_PERMISSION),
+                "CATEGORY_SUMMARY_VIEW", "CATEGORY", null, request, null,
+                "Missing admin action permission");
+        return ResponseEntity.ok(categoryService.adminSummary());
     }
 
     @PostMapping("/categories")
@@ -1717,6 +1767,19 @@ public class AdminController {
         return limitedAdminListResponse(adminRoleService.findAll(safeLimit + 1), safeLimit);
     }
 
+    @GetMapping("/roles/permissions")
+    public ResponseEntity<Map<String, List<String>>> getRolePermissionCatalog(Authentication authentication,
+                                                                              HttpServletRequest request) {
+        try {
+            SecurityUtils.assertSuperAdmin(authentication);
+        } catch (RuntimeException e) {
+            auditLogService.record("ADMIN_ROLE_PERMISSIONS_VIEW", "FAILURE", authentication, "ADMIN_ROLE", null, request,
+                    e.getMessage(), null);
+            throw e;
+        }
+        return ResponseEntity.ok(adminRoleService.getPermissionCatalog());
+    }
+
     @PostMapping("/roles")
     public ResponseEntity<?> saveRole(@Valid @RequestBody(required = false) AdminRole role,
                                       Authentication authentication,
@@ -2539,6 +2602,36 @@ public class AdminController {
         } catch (IllegalArgumentException e) {
             auditLogService.record("LOGISTICS_CARRIER_UPDATE", "FAILURE", authentication, "LOGISTICS_CARRIER", id, request,
                     e.getMessage(), logisticsCarrierAuditMetadata(carrier));
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/logistics-carriers/{id}/status")
+    public ResponseEntity<?> updateLogisticsCarrierStatus(@PathVariable Long id,
+                                                          @RequestBody(required = false) Map<String, String> body,
+                                                          Authentication authentication,
+                                                          HttpServletRequest request) {
+        String rawStatus = body == null ? null : body.get("status");
+        requireAdminActionPermission(authentication, AdminRoleService.LOGISTICS_CARRIERS_WRITE_PERMISSION,
+                "LOGISTICS_CARRIER_STATUS_UPDATE", "LOGISTICS_CARRIER", id, request, "status=" + rawStatus,
+                "Missing admin action permission");
+        if (body == null || rawStatus == null || rawStatus.isBlank()) {
+            auditLogService.record("LOGISTICS_CARRIER_STATUS_UPDATE", "FAILURE", authentication, "LOGISTICS_CARRIER", id, request,
+                    "Carrier status is required", null);
+            return ResponseEntity.badRequest().body(Map.of("error", "Carrier status must be ACTIVE or INACTIVE"));
+        }
+        try {
+            LogisticsCarrier saved = logisticsCarrierService.updateStatus(id, rawStatus);
+            auditLogService.record("LOGISTICS_CARRIER_STATUS_UPDATE", "SUCCESS", authentication, "LOGISTICS_CARRIER", id, request,
+                    "Logistics carrier status updated", logisticsCarrierAuditMetadata(saved));
+            return ResponseEntity.ok(saved);
+        } catch (ResponseStatusException e) {
+            auditLogService.record("LOGISTICS_CARRIER_STATUS_UPDATE", "FAILURE", authentication, "LOGISTICS_CARRIER", id, request,
+                    e.getReason(), "status=" + rawStatus);
+            return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getReason() != null ? e.getReason() : "Logistics carrier not found"));
+        } catch (IllegalArgumentException e) {
+            auditLogService.record("LOGISTICS_CARRIER_STATUS_UPDATE", "FAILURE", authentication, "LOGISTICS_CARRIER", id, request,
+                    e.getMessage(), "status=" + rawStatus);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }

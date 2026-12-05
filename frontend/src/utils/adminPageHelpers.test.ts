@@ -1,4 +1,4 @@
-import { isFormValidationError, resolveDateLocale } from './adminPageHelpers';
+import { adminTableCell, isFormValidationError, resolveDateLocale } from './adminPageHelpers';
 
 describe('adminPageHelpers', () => {
   describe('isFormValidationError', () => {
@@ -23,6 +23,12 @@ describe('adminPageHelpers', () => {
       expect(resolveDateLocale('es')).toBe('es-MX');
       expect(resolveDateLocale('en')).toBe('en-US');
       expect(resolveDateLocale('fr')).toBe('en-US');
+    });
+  });
+
+  describe('adminTableCell', () => {
+    it('returns mobile data-label attributes for responsive admin table cells', () => {
+      expect(adminTableCell('Brand Name')).toEqual({ 'data-label': 'Brand Name' });
     });
   });
 });

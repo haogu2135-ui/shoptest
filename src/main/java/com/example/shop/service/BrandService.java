@@ -12,8 +12,10 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,6 +109,54 @@ public class BrandService implements BrandModule {
     @CacheEvict(cacheNames = "brandReferenceData", allEntries = true)
     public void deleteById(Long id) {
         brandRepository.deleteById(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(cacheNames = "brandReferenceData", allEntries = true)
+    public Brand updateStatus(Long id, String status) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("Brand ID must be positive");
+        }
+        String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_STATUSES.contains(normalized)) {
+            throw new IllegalArgumentException("Brand status must be ACTIVE or INACTIVE");
+        }
+        Brand existing = brandRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Brand not found"));
+        existing.setStatus(normalized);
+        return brandRepository.save(existing);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, readOnly = true)
+    public Map<String, Long> adminSummary() {
+        List<Brand> brands = findAll(false, HARD_BRAND_REFERENCE_LIST_LIMIT);
+        Map<String, Long> productCounts = findPublicProductCountsByBrand();
+        long total = brands.size();
+        long active = 0L;
+        long inactive = 0L;
+        long withProducts = 0L;
+        for (Brand brand : brands) {
+            if (brand == null) {
+                continue;
+            }
+            if ("INACTIVE".equalsIgnoreCase(brand.getStatus())) {
+                inactive++;
+            } else {
+                active++;
+            }
+            String key = brand.getName() == null ? "" : brand.getName().trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty() && productCounts.getOrDefault(key, 0L) > 0L) {
+                withProducts++;
+            }
+        }
+        Map<String, Long> summary = new LinkedHashMap<>();
+        summary.put("totalBrands", total);
+        summary.put("activeBrands", active);
+        summary.put("inactiveBrands", inactive);
+        summary.put("brandsWithProducts", withProducts);
+        return summary;
     }
 
     private String normalizeStatus(String status) {

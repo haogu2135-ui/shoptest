@@ -28,4 +28,8 @@ public interface ProductQuestionModule {
     default long countMyQuestions(Long userId) {
         return 0L;
     }
+
+    default void deleteOwnQuestion(Long questionId, Long userId) {
+        throw new UnsupportedOperationException("Product question deletion is not supported");
+    }
 }

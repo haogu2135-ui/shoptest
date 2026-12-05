@@ -351,6 +351,26 @@ public class ProductQuestionServiceImpl implements ProductQuestionService {
         return question;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteOwnQuestion(Long questionId, Long userId) {
+        if (questionId == null || questionId <= 0) {
+            throw new IllegalArgumentException("Invalid questionId");
+        }
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("Invalid userId");
+        }
+        ProductQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
+        if (question.getUserId() == null || !question.getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only delete your own questions");
+        }
+        if (helpfulVoteRepository != null) {
+            helpfulVoteRepository.deleteByQuestionId(questionId);
+        }
+        questionRepository.delete(question);
+    }
+
     private String normalizeText(String value, int maxChars, String label) {
         String normalized = normalizeWhitespace(stripHtml(value));
         if (normalized.length() > maxChars) {
