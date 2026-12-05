@@ -1967,7 +1967,13 @@
       "urlLabel": "URL",
       "dbLabel": "Base de datos",
       "pingLabel": "PING",
-      "dataIdLabel": "ID de datos"
+      "dataIdLabel": "ID de datos",
+      "autoRefreshLabel": "Intervalo de actualización automática",
+      "autoRefreshOff": "Auto: No",
+      "autoRefreshInterval": "Auto: {seconds}s",
+      "copyDiagnostics": "Copiar diagnóstico",
+      "diagnosticsCopied": "Diagnóstico copiado al portapapeles",
+      "diagnosticsCopyFailed": "Portapapeles no disponible"
     },
     "trafficControl": {
       "title": "Control de tráfico",

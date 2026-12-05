@@ -280,7 +280,8 @@ const SystemMonitor: React.FC = () => {
         return;
       }
     } catch (error: unknown) {
-      // Fall through to warning toast below when clipboard permission is unavailable
+      message.warning(t('pages.systemMonitor.diagnosticsCopyFailed'));
+      return;
     }
     message.warning(t('pages.systemMonitor.diagnosticsCopyFailed'));
   };

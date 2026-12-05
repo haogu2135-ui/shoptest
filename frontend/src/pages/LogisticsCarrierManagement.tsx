@@ -13,7 +13,6 @@ import { useLanguage } from '../i18n';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
 import PageError from '../components/PageError';
 import { getApiErrorMessage } from '../utils/apiError';
-import { adminTableCell } from '../utils/adminPageHelpers';
 import {
   LOGISTICS_CARRIERS_DELETE_PERMISSION,
   LOGISTICS_CARRIERS_WRITE_PERMISSION,
@@ -36,6 +35,10 @@ type LogisticsCarrierFormValues = Pick<LogisticsCarrier, 'name' | 'trackingCode'
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
 );
+
+const carrierTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => ({
+  'data-label': label,
+});
 
 const LogisticsCarrierManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -466,21 +469,21 @@ const LogisticsCarrierManagement: React.FC = () => {
             title: t('pages.logisticsCarriers.name'),
             dataIndex: 'name',
             key: 'name',
-            onCell: () => adminTableCell(t('pages.logisticsCarriers.name')),
+            onCell: () => carrierTableCell(t('pages.logisticsCarriers.name')),
           },
           {
             title: t('pages.logisticsCarriers.trackingCode'),
             dataIndex: 'trackingCode',
             key: 'trackingCode',
             width: 180,
-            onCell: () => adminTableCell(t('pages.logisticsCarriers.trackingCode')),
+            onCell: () => carrierTableCell(t('pages.logisticsCarriers.trackingCode')),
           },
           {
             title: t('common.status'),
             dataIndex: 'status',
             key: 'status',
             width: 120,
-            onCell: () => adminTableCell(t('common.status')),
+            onCell: () => carrierTableCell(t('common.status')),
             render: (status: string) => (
               <ShopTag color={String(status || '').trim().toUpperCase() === 'ACTIVE' ? 'green' : 'default'}>
                 {formatCarrierStatus(status)}
@@ -491,7 +494,7 @@ const LogisticsCarrierManagement: React.FC = () => {
             title: t('pages.logisticsCarriers.readiness'),
             key: 'readiness',
             width: 150,
-            onCell: () => adminTableCell(t('pages.logisticsCarriers.readiness')),
+            onCell: () => carrierTableCell(t('pages.logisticsCarriers.readiness')),
             render: (_: unknown, carrier: LogisticsCarrier) => {
               const readySignals = getCarrierReadiness(carrier);
               return (
@@ -506,13 +509,13 @@ const LogisticsCarrierManagement: React.FC = () => {
             dataIndex: 'sortOrder',
             key: 'sortOrder',
             width: 100,
-            onCell: () => adminTableCell(t('pages.logisticsCarriers.sortOrder')),
+            onCell: () => carrierTableCell(t('pages.logisticsCarriers.sortOrder')),
           },
           {
             title: t('common.actions'),
             key: 'actions',
             width: 240,
-            onCell: () => adminTableCell(t('common.actions')),
+            onCell: () => carrierTableCell(t('common.actions')),
             render: (_: unknown, carrier: LogisticsCarrier) => {
               const carrierName = carrier.name || `#${carrier.id}`;
               const isActive = String(carrier.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';

@@ -37,6 +37,7 @@ const Text = ShopTypography.Text;
 const brandImageFallback = imageFallbacks.brand;
 const resolveBrandImage = (imageUrl?: string) => resolveApiAssetUrl(imageUrl, brandImageFallback);
 const mobilePopupClassNames = { popup: { root: 'shop-mobile-popup-layer' } };
+const brandAdminTableCell = (label: string): React.TdHTMLAttributes<HTMLElement> & Record<'data-label', string> => adminTableCell(label);
 const isFormValidationError = (error: unknown): error is { errorFields: unknown[] } => (
   Boolean(error) && typeof error === 'object' && Array.isArray((error as { errorFields?: unknown }).errorFields)
 );
@@ -390,7 +391,7 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'logoUrl',
       key: 'logoUrl',
       width: 88,
-      onCell: () => adminTableCell(t('pages.brandAdmin.logo')),
+      onCell: () => brandAdminTableCell(t('pages.brandAdmin.logo')),
       render: (url?: string, record?: Brand) => {
         const brandLabel = getBrandLabel(record);
         const logoLabel = `${t('pages.brandAdmin.logo')}: ${brandLabel}`;
@@ -407,7 +408,7 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       width: 220,
-      onCell: () => adminTableCell(t('pages.brandAdmin.brand')),
+      onCell: () => brandAdminTableCell(t('pages.brandAdmin.brand')),
       render: (name: string, record: Brand) => (
         <ShopSpace direction="vertical" size={0}>
           <Text strong>{name}</Text>
@@ -420,14 +421,14 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
-      onCell: () => adminTableCell(t('pages.brandAdmin.description')),
+      onCell: () => brandAdminTableCell(t('pages.brandAdmin.description')),
     },
     {
       title: t('common.status'),
       dataIndex: 'status',
       key: 'status',
       width: 110,
-      onCell: () => adminTableCell(t('common.status')),
+      onCell: () => brandAdminTableCell(t('common.status')),
       render: (status = 'ACTIVE') => {
         const normalizedStatus = String(status || 'ACTIVE').trim().toUpperCase();
         return <ShopTag color={statusColors[normalizedStatus] || 'default'}>{formatBrandStatus(status)}</ShopTag>;
@@ -437,7 +438,7 @@ const BrandManagement: React.FC = () => {
       title: t('pages.brandAdmin.readiness'),
       key: 'readiness',
       width: 140,
-      onCell: () => adminTableCell(t('pages.brandAdmin.readiness')),
+      onCell: () => brandAdminTableCell(t('pages.brandAdmin.readiness')),
       render: (_: unknown, record: Brand) => {
         const readySignals = getBrandReadiness(record);
         return (
@@ -452,13 +453,13 @@ const BrandManagement: React.FC = () => {
       dataIndex: 'sortOrder',
       key: 'sortOrder',
       width: 90,
-      onCell: () => adminTableCell(t('pages.brandAdmin.sortOrder')),
+      onCell: () => brandAdminTableCell(t('pages.brandAdmin.sortOrder')),
     },
     {
       title: t('common.actions'),
       key: 'actions',
       width: 260,
-      onCell: () => adminTableCell(t('common.actions')),
+      onCell: () => brandAdminTableCell(t('common.actions')),
       render: (_: unknown, record: Brand) => {
         const brandName = getBrandLabel(record);
         const isActive = String(record.status || 'ACTIVE').trim().toUpperCase() === 'ACTIVE';
