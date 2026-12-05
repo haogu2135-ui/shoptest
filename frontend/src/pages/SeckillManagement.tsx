@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
-import { ClockCircleOutlined, DeleteOutlined, EditOutlined, FireOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { Product, SeckillCampaign, SeckillCampaignWritePayload, SeckillItemWritePayload } from '../types';
@@ -520,7 +521,7 @@ const SeckillManagement: React.FC = () => {
       </section>
 
       <section className="admin-seckill__stats" aria-label={t('pages.adminSeckill.statsLabel')}>
-        <div><FireOutlined /><strong>{liveCount}</strong><span>{t('pages.adminSeckill.live')}</span></div>
+        <div><ShopIcon path={SI.fire} /><strong>{liveCount}</strong><span>{t('pages.adminSeckill.live')}</span></div>
         <div><ClockCircleOutlined /><strong>{scheduledCount}</strong><span>{t('pages.adminSeckill.scheduled')}</span></div>
         <div><ThunderboltOutlined /><strong>{soldUnits}</strong><span>{t('pages.adminSeckill.soldUnits')}</span></div>
       </section>
@@ -573,7 +574,7 @@ const SeckillManagement: React.FC = () => {
               <ShopCard key={campaign.id} className="admin-seckill__campaign">
                 <div className="admin-seckill__campaignHeader">
                   <div>
-                    <ShopTag color={statusColor(campaign)} icon={campaign.state === 'ONGOING' ? <FireOutlined /> : <ClockCircleOutlined />}>{statusLabel(campaign)}</ShopTag>
+                    <ShopTag color={statusColor(campaign)} icon={campaign.state === 'ONGOING' ? <ShopIcon path={SI.fire} /> : <ClockCircleOutlined />}>{statusLabel(campaign)}</ShopTag>
                     <Title level={4}>{campaign.title}</Title>
                     {campaign.subtitle ? <Text type="secondary">{campaign.subtitle}</Text> : null}
                   </div>

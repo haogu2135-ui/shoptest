@@ -4,7 +4,8 @@ import { Form, Table } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopCheckbox from '../components/ShopCheckbox';
 import ShopPopconfirm from '../components/ShopPopconfirm';
-import { CheckCircleOutlined, CloudSyncOutlined, CodeOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CloudSyncOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminConfigCenterSnapshot } from '../types';
@@ -362,7 +363,7 @@ const ConfigCenter: React.FC = () => {
                 <ShopStatistic title={t('pages.configCenter.nacosAddress')} value={snapshot?.nacosServerAddr || '-'} prefix={<CloudSyncOutlined />} />
               </ShopCard>
               <ShopCard>
-                <ShopStatistic title={t('pages.configCenter.properties')} value={snapshot?.propertyCount || 0} prefix={<CodeOutlined />} />
+                <ShopStatistic title={t('pages.configCenter.properties')} value={snapshot?.propertyCount || 0} prefix={<ShopIcon path={SI.settings} />} />
               </ShopCard>
               <ShopCard>
                 <ShopStatistic

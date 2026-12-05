@@ -5,7 +5,8 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
-import { DeleteOutlined, DownloadOutlined, EyeInvisibleOutlined, CheckOutlined, MessageOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, MessageOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { Review } from '../types';
@@ -555,7 +556,7 @@ const ReviewManagement: React.FC = () => {
               okButtonProps={{ disabled: actionsDisabledByStaleData, 'aria-label': approveActionLabel, title: approveActionLabel }}
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${approveActionLabel}`, title: `${t('common.cancel')}: ${approveActionLabel}` }}
             >
-              <ShopButton size="small" icon={<CheckOutlined />} aria-label={approveActionLabel} title={approveActionLabel} disabled={actionsDisabledByStaleData}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.check} />} aria-label={approveActionLabel} title={approveActionLabel} disabled={actionsDisabledByStaleData}>
                 {t('pages.adminReviews.approve')}
               </ShopButton>
             </ShopPopconfirm>
@@ -570,7 +571,7 @@ const ReviewManagement: React.FC = () => {
               okButtonProps={{ danger: true, disabled: actionsDisabledByStaleData, 'aria-label': hideActionLabel, title: hideActionLabel }}
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${hideActionLabel}`, title: `${t('common.cancel')}: ${hideActionLabel}` }}
             >
-              <ShopButton size="small" icon={<EyeInvisibleOutlined />} aria-label={hideActionLabel} title={hideActionLabel} disabled={actionsDisabledByStaleData}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.eyeOff} />} aria-label={hideActionLabel} title={hideActionLabel} disabled={actionsDisabledByStaleData}>
                 {t('pages.adminReviews.hide')}
               </ShopButton>
             </ShopPopconfirm>
@@ -700,7 +701,7 @@ const ReviewManagement: React.FC = () => {
             onClick={toggleApprovedQuickFilter}
             onKeyDown={(event) => handleMetricKeyDown(event, toggleApprovedQuickFilter)}
           >
-            <CheckOutlined />
+            <ShopIcon path={SI.check} />
             <strong>{reviewSnapshotLoaded ? reviewStats.approved : '-'}</strong>
             <span>{t('pages.adminReviews.approvedReviews')}</span>
           </div>
@@ -762,7 +763,7 @@ const ReviewManagement: React.FC = () => {
               disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
             >
               <ShopButton
-                icon={<CheckOutlined />}
+                icon={<ShopIcon path={SI.check} />}
                 disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
                 loading={batchModerating === 'APPROVED'}
               >
@@ -779,7 +780,7 @@ const ReviewManagement: React.FC = () => {
               okButtonProps={{ danger: true }}
             >
               <ShopButton
-                icon={<EyeInvisibleOutlined />}
+                icon={<ShopIcon path={SI.eyeOff} />}
                 danger
                 disabled={actionsDisabledByStaleData || selectedVisibleReviewIds.length === 0 || Boolean(batchModerating)}
                 loading={batchModerating === 'HIDDEN'}

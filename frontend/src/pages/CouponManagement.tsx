@@ -10,7 +10,8 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, EditOutlined, FireOutlined, GiftOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, EditOutlined, GiftOutlined, PlusOutlined, SearchOutlined, SendOutlined, ThunderboltOutlined, UpOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import type { ApiRequestOptions } from '../api';
@@ -1195,12 +1196,12 @@ const CouponManagement: React.FC = () => {
                   okButtonProps={{ disabled: couponMutationDisabled, 'aria-label': toggleLabel, title: toggleLabel }}
                   cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${couponName}`, title: `${t('common.cancel')}: ${couponName}` }}
                 >
-                  <ShopButton size="small" icon={<PauseCircleOutlined />} loading={statusToggleId === record.id} disabled={couponMutationDisabled} aria-label={toggleLabel} title={toggleLabel}>
+                  <ShopButton size="small" icon={<ShopIcon path={SI.pause} />} loading={statusToggleId === record.id} disabled={couponMutationDisabled} aria-label={toggleLabel} title={toggleLabel}>
                     {t('pages.adminCoupons.pauseCoupon')}
                   </ShopButton>
                 </ShopPopconfirm>
               ) : (
-                <ShopButton size="small" icon={<PlayCircleOutlined />} loading={statusToggleId === record.id} disabled={couponMutationDisabled} aria-label={toggleLabel} title={toggleLabel} onClick={() => { void toggleCouponStatus(record); }}>
+                <ShopButton size="small" icon={<ShopIcon path={SI.play} />} loading={statusToggleId === record.id} disabled={couponMutationDisabled} aria-label={toggleLabel} title={toggleLabel} onClick={() => { void toggleCouponStatus(record); }}>
                   {t('pages.adminCoupons.activateCoupon')}
                 </ShopButton>
               )
@@ -1369,7 +1370,7 @@ const CouponManagement: React.FC = () => {
               },
               {
                 key: 'lowRemaining' as const,
-                icon: <FireOutlined />,
+                icon: <ShopIcon path={SI.fire} />,
                 count: couponOpsStats.lowRemaining,
                 label: t('pages.adminCoupons.filterLowRemaining'),
                 ariaLabel: couponInsightLabels.lowRemaining,

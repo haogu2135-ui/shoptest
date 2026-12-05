@@ -5,7 +5,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker, { type ShopRangeValue } from '../components/ShopRangePicker';
 import ShopInputNumber from '../components/ShopInputNumber';
-import { AlertOutlined, DeleteOutlined, DownloadOutlined, KeyOutlined, MailOutlined, SafetyCertificateOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
+import { AlertOutlined, DeleteOutlined, DownloadOutlined, MailOutlined, SafetyCertificateOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -1081,7 +1082,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={passwordChangeMetricLabel}
             onClick={applyPasswordChangeFilter}
           >
-            <KeyOutlined />
+            <ShopIcon path={SI.lock} />
             <strong>{auditInsights.passwordChanges}</strong>
             <span>{opsText('passwordChanges')}</span>
           </button>

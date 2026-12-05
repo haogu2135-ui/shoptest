@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Table } from 'antd';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import type { ColumnsType } from 'antd/es/table';
-import { DashboardOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -340,7 +340,7 @@ const TrafficControl: React.FC = () => {
         <>
         {loadError && !status ? null : <div className="traffic-control__stats">
           <ShopCard>
-            <ShopStatistic title={t('pages.trafficControl.rateLimitStatus')} value={rateLimit?.enabled ? t('pages.trafficControl.enabled') : t('pages.trafficControl.disabled')} prefix={<DashboardOutlined />} />
+            <ShopStatistic title={t('pages.trafficControl.rateLimitStatus')} value={rateLimit?.enabled ? t('pages.trafficControl.enabled') : t('pages.trafficControl.disabled')} prefix={<ShopIcon path={SI.barChart} />} />
           </ShopCard>
           <ShopCard>
             <ShopStatistic title={t('pages.trafficControl.accepted')} value={rateLimit?.acceptedRequests || 0} />

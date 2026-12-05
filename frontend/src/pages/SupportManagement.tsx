@@ -6,7 +6,8 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { AlertOutlined, CheckCircleOutlined, CopyOutlined, CrownOutlined, CustomerServiceOutlined, EyeOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
+import { AlertOutlined, CheckCircleOutlined, CopyOutlined, CrownOutlined, EyeOutlined, GiftOutlined, SearchOutlined, SendOutlined, ShoppingOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
 import { adminApi, adminSupportApi } from '../api/admin';
@@ -1192,7 +1193,7 @@ const SupportManagement: React.FC = () => {
     <div className={`support-management support-management--${language}`}>
       <div className="support-management__header">
         <ShopSpace>
-          <CustomerServiceOutlined className="support-management-page__titleIcon" />
+          <ShopIcon path={SI.support} className="support-management-page__titleIcon" />
           <Title level={4} className="support-management-page__titleText">{t('pages.adminSupport.title')}</Title>
           <ShopBadge status={connected ? 'success' : 'default'} text={connected ? t('pages.support.online') : t('pages.support.offline')} />
         </ShopSpace>

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { CloudServerOutlined, ReloadOutlined, PlayCircleOutlined, PauseCircleOutlined, SyncOutlined } from '@ant-design/icons';
+import { CloudServerOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type { AdminDockerContainer, AdminDockerStatus } from '../types';
@@ -174,8 +175,8 @@ const DockerManagement: React.FC = () => {
         const stopAriaLabel = t('pages.dockerAdmin.stopContainerAria', { name: row.name, defaultValue: `Stop container ${row.name}` });
         const restartAriaLabel = t('pages.dockerAdmin.restartContainerAria', { name: row.name, defaultValue: `Restart container ${row.name}` });
         return <ShopSpace wrap size="small">
-          <ShopButton size="small" icon={<PlayCircleOutlined />} aria-label={startAriaLabel} title={startAriaLabel} disabled={!canAction || Boolean(acting) || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
-          <ShopButton size="small" danger icon={<PauseCircleOutlined />} aria-label={stopAriaLabel} title={stopAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
+          <ShopButton size="small" icon={<ShopIcon path={SI.play} />} aria-label={startAriaLabel} title={startAriaLabel} disabled={!canAction || Boolean(acting) || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
+          <ShopButton size="small" danger icon={<ShopIcon path={SI.pause} />} aria-label={stopAriaLabel} title={stopAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
           <ShopButton size="small" icon={<SyncOutlined />} aria-label={restartAriaLabel} title={restartAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
         </ShopSpace>;
       },

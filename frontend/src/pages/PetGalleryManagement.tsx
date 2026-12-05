@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
 import type { TablePaginationConfig } from 'antd/es/table';
-import { CameraOutlined, CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined, ReloadOutlined, SearchOutlined, UserOutlined, WarningOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -391,7 +391,7 @@ const PetGalleryManagement: React.FC = () => {
               {!isDeleted ? (
                 <ShopButton
                   size="small"
-                  icon={isHidden ? <CheckOutlined /> : <EyeInvisibleOutlined />}
+                  icon={isHidden ? <ShopIcon path={SI.check} /> : <ShopIcon path={SI.eyeOff} />}
                   disabled={galleryActionDisabled}
                   loading={statusUpdatingId === record.id}
                   data-testid={`pet-gallery-status-toggle-${record.id}`}
@@ -512,7 +512,7 @@ const PetGalleryManagement: React.FC = () => {
         <>
       <section className="pet-gallery-management-page__stats" aria-label={pageLabel}>
         <ShopCard>
-          <ShopStatistic title={t('pages.petGalleryAdmin.visiblePhotos')} value={galleryStats.visiblePhotos} prefix={<CameraOutlined />} />
+          <ShopStatistic title={t('pages.petGalleryAdmin.visiblePhotos')} value={galleryStats.visiblePhotos} prefix={<ShopIcon path={SI.camera} />} />
         </ShopCard>
         <ShopCard>
           <ShopStatistic title={t('pages.petGalleryAdmin.userUploads')} value={galleryStats.userUploads} prefix={<UserOutlined />} />

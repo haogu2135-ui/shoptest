@@ -4,7 +4,8 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopSegmented from '../components/ShopSegmented';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
-import { CheckCircleOutlined, LinkOutlined, NotificationOutlined, ReloadOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, LinkOutlined, ReloadOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { useLanguage } from '../i18n';
 import { useAdminPermissions } from '../hooks/useAdminPermissions';
@@ -141,7 +142,7 @@ const NotificationManagement: React.FC = () => {
   return (
     <div className={`notification-management-page notification-management-page--${language}`}>
       <ShopSpace align="center">
-        <NotificationOutlined className="notification-management-page__titleIcon" />
+        <ShopIcon path={SI.bell} className="notification-management-page__titleIcon" />
         <Title level={3} className="notification-management-page__title">{t('pages.notificationAdmin.title')}</Title>
       </ShopSpace>
       <ShopDivider />
@@ -160,7 +161,7 @@ const NotificationManagement: React.FC = () => {
           <ShopTag color={readinessSignals.hasTitle ? 'green' : 'orange'} icon={<CheckCircleOutlined />}>
             {t('pages.notificationAdmin.checkTitle')}
           </ShopTag>
-          <ShopTag color={readinessSignals.hasContent ? 'green' : 'orange'} icon={<NotificationOutlined />}>
+          <ShopTag color={readinessSignals.hasContent ? 'green' : 'orange'} icon={<ShopIcon path={SI.bell} />}>
             {t('pages.notificationAdmin.checkContent')}
           </ShopTag>
           <ShopTag color={readinessSignals.hasLink ? 'green' : 'orange'} icon={<LinkOutlined />}>

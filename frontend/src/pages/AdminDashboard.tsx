@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Col, Row, Table } from 'antd';
 import {
-  ShopOutlined, ShoppingOutlined, TeamOutlined, DollarOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, RiseOutlined, TruckOutlined, DownloadOutlined, GiftOutlined, MailOutlined,
+  ShoppingOutlined, TeamOutlined, CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, DownloadOutlined, GiftOutlined, MailOutlined,
 } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -1076,7 +1077,7 @@ const AdminDashboard: React.FC = () => {
   const commercialReadinessItems = [
     {
       key: 'payment',
-      icon: <DollarOutlined />,
+      icon: <ShopIcon path={SI.wallet} />,
       label: t('pages.adminDashboard.commercialReadiness.payment'),
       value: pendingPaymentOrders,
       target: '/admin/orders?status=PENDING_PAYMENT',
@@ -1085,7 +1086,7 @@ const AdminDashboard: React.FC = () => {
     },
     {
       key: 'fulfillment',
-      icon: <TruckOutlined />,
+      icon: <ShopIcon path={SI.truck} />,
       label: t('pages.adminDashboard.commercialReadiness.fulfillment'),
       value: pendingShipmentOrders,
       target: '/admin/orders?status=PENDING_SHIPMENT',
@@ -1094,7 +1095,7 @@ const AdminDashboard: React.FC = () => {
     },
     {
       key: 'stock',
-      icon: <ShopOutlined />,
+      icon: <ShopIcon path={SI.shop} />,
       label: t('pages.adminDashboard.commercialReadiness.stock'),
       value: lowStockProducts,
       target: '/admin/inventory?level=low',
@@ -1679,7 +1680,7 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
             {renderScopeBadge('allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.revenue')} value={Number(stats.totalRevenue || 0)} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+            <ShopStatistic title={t('pages.adminDashboard.revenue')} value={Number(stats.totalRevenue || 0)} prefix={<ShopIcon path={SI.wallet} />} formatter={(value) => formatMoney(Number(value || 0))} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -1691,7 +1692,7 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--catalog">
             {renderScopeBadge('allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.products')} value={stats.totalProducts} prefix={<ShopOutlined />} />
+            <ShopStatistic title={t('pages.adminDashboard.products')} value={stats.totalProducts} prefix={<ShopIcon path={SI.shop} />} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -1813,7 +1814,7 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--growth">
             {renderScopeBadge('allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.conversionRate')} value={stats.conversionRate || 0} suffix="%" prefix={<RiseOutlined />} precision={2} />
+            <ShopStatistic title={t('pages.adminDashboard.conversionRate')} value={stats.conversionRate || 0} suffix="%" prefix={<ShopIcon path={SI.rise} />} precision={2} />
           </ShopCard>
         </Col>
       </Row>
@@ -1821,17 +1822,17 @@ const AdminDashboard: React.FC = () => {
       <div className="admin-dashboard__statRow admin-dashboard__kpiGridFive">
         <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
           {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
-          <ShopStatistic title={t('pages.adminDashboard.averageOrderValue')} value={periodComparison ? periodComparison.current.averageOrderValue : (stats.averageOrderValue || 0)} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} precision={2} />
+          <ShopStatistic title={t('pages.adminDashboard.averageOrderValue')} value={periodComparison ? periodComparison.current.averageOrderValue : (stats.averageOrderValue || 0)} prefix={<ShopIcon path={SI.wallet} />} formatter={(value) => formatMoney(Number(value || 0))} precision={2} />
           {renderDeltaBadge(periodDelta?.averageOrderValue)}
         </ShopCard>
         <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--money">
           {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
-          <ShopStatistic title={t('pages.adminDashboard.netRevenue')} value={periodComparison ? periodComparison.current.netRevenue : netRevenue} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+          <ShopStatistic title={t('pages.adminDashboard.netRevenue')} value={periodComparison ? periodComparison.current.netRevenue : netRevenue} prefix={<ShopIcon path={SI.wallet} />} formatter={(value) => formatMoney(Number(value || 0))} />
           {renderDeltaBadge(periodDelta?.netRevenue)}
         </ShopCard>
         <ShopCard className={refundedAmount > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
           {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
-          <ShopStatistic title={t('pages.adminDashboard.refundedAmount')} value={periodComparison ? periodComparison.current.refundedAmount : refundedAmount} prefix={<DollarOutlined />} formatter={(value) => formatMoney(Number(value || 0))} />
+          <ShopStatistic title={t('pages.adminDashboard.refundedAmount')} value={periodComparison ? periodComparison.current.refundedAmount : refundedAmount} prefix={<ShopIcon path={SI.wallet} />} formatter={(value) => formatMoney(Number(value || 0))} />
           {renderDeltaBadge(periodDelta?.refundedAmount, true)}
         </ShopCard>
         <ShopCard className={refundedOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
@@ -1840,7 +1841,7 @@ const AdminDashboard: React.FC = () => {
         </ShopCard>
         <ShopCard className={refundRate > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
           {renderScopeBadge('allTime')}
-          <ShopStatistic title={t('pages.adminDashboard.refundRate')} value={refundRate} suffix="%" prefix={<RiseOutlined />} precision={2} />
+          <ShopStatistic title={t('pages.adminDashboard.refundRate')} value={refundRate} suffix="%" prefix={<ShopIcon path={SI.rise} />} precision={2} />
         </ShopCard>
       </div>
 
@@ -2542,7 +2543,7 @@ const AdminDashboard: React.FC = () => {
       <Row gutter={[16, 16]} className="admin-dashboard__contentRow">
         <Col xs={24} lg={8}>
           <ShopCard className={trackingCoverage < 80 ? 'admin-dashboard__panel admin-dashboard__panel--watch' : 'admin-dashboard__panel admin-dashboard__panel--ready'} title={t('pages.adminDashboard.logisticsHealth')}>
-            <ShopStatistic title={t('pages.adminDashboard.trackingCoverage')} value={trackingCoverage} suffix="%" prefix={<TruckOutlined />} />
+            <ShopStatistic title={t('pages.adminDashboard.trackingCoverage')} value={trackingCoverage} suffix="%" prefix={<ShopIcon path={SI.truck} />} />
             <ShopProgress percent={trackingCoverage} strokeColor={trackingCoverage < 80 ? '#faad14' : '#52c41a'} />
             <ShopSpace direction="vertical" className="admin-dashboard__metricList">
               <div>

@@ -13,9 +13,10 @@ import ShopConfirm from '../components/ShopConfirm';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, StarOutlined, StarFilled,
-  SearchOutlined, MinusCircleOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined, LinkOutlined,
+  SearchOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined, LinkOutlined,
   DownOutlined, UpOutlined,
 } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
 import type {
@@ -3322,7 +3323,7 @@ const ProductManagement: React.FC = () => {
                             <ShopButton
                               type="text"
                               danger
-                              icon={<MinusCircleOutlined />}
+                              icon={<ShopIcon path={SI.minus} />}
                               aria-label={productEditorRemoveRowLabel(t('pages.productAdmin.removeImage'), t('pages.productAdmin.media'), index)}
                               title={productEditorRemoveRowLabel(t('pages.productAdmin.removeImage'), t('pages.productAdmin.media'), index)}
                               onClick={() => remove(name)}
@@ -3443,7 +3444,7 @@ const ProductManagement: React.FC = () => {
                             type="text"
                             danger
                             disabled={!bundleEnabledWatch}
-                            icon={<MinusCircleOutlined />}
+                            icon={<ShopIcon path={SI.minus} />}
                             aria-label={productEditorRemoveRowLabel(t('bundle.removeBundleItem'), t('bundle.bundleDeal'), index)}
                             title={productEditorRemoveRowLabel(t('bundle.removeBundleItem'), t('bundle.bundleDeal'), index)}
                             onClick={() => remove(name)}
@@ -3521,7 +3522,7 @@ const ProductManagement: React.FC = () => {
 	                          <ShopButton
 	                            type="text"
 	                            danger
-	                            icon={<MinusCircleOutlined />}
+	                            icon={<ShopIcon path={SI.minus} />}
 	                            aria-label={productEditorRemoveRowLabel(t('pages.productAdmin.removeOptionGroup'), t('pages.productAdmin.variants'), index)}
 	                            title={productEditorRemoveRowLabel(t('pages.productAdmin.removeOptionGroup'), t('pages.productAdmin.variants'), index)}
 	                            onClick={() => remove(name)}
@@ -3590,7 +3591,7 @@ const ProductManagement: React.FC = () => {
 	                          <ShopButton
 	                            type="text"
 	                            danger
-	                            icon={<MinusCircleOutlined />}
+	                            icon={<ShopIcon path={SI.minus} />}
 	                            aria-label={productEditorRemoveRowLabel(t('pages.productAdmin.removeVariant'), t('pages.productAdmin.variantCombinations'), index)}
 	                            title={productEditorRemoveRowLabel(t('pages.productAdmin.removeVariant'), t('pages.productAdmin.variantCombinations'), index)}
 	                            onClick={() => remove(name)}
@@ -3625,7 +3626,7 @@ const ProductManagement: React.FC = () => {
 	                            <ShopButton
 	                              type="text"
 	                              danger
-	                              icon={<MinusCircleOutlined />}
+	                              icon={<ShopIcon path={SI.minus} />}
 	                              aria-label={productEditorRemoveRowLabel(t('pages.productAdmin.removeSpec'), t('pages.productAdmin.specs'), index)}
 	                              title={productEditorRemoveRowLabel(t('pages.productAdmin.removeSpec'), t('pages.productAdmin.specs'), index)}
 	                              onClick={() => remove(name)}

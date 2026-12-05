@@ -8,7 +8,8 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopDatePicker from '../components/ShopDatePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { ClockCircleOutlined, CopyOutlined, LinkOutlined, PlusOutlined, SearchOutlined, SoundOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, LinkOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -600,7 +601,7 @@ const AnnouncementManagement: React.FC = () => {
             aria-pressed={kpiFilter === 'expired'}
             onClick={() => toggleKpiFilter('expired')}
           >
-            <SoundOutlined />
+            <ShopIcon path={SI.sound} />
             <strong>{announcementStats.expired}</strong>
             <span>{t('pages.announcementAdmin.expired')}</span>
           </button>
@@ -839,7 +840,7 @@ const AnnouncementManagement: React.FC = () => {
         <div className="announcement-management__livePreview" aria-live="polite">
           <span className="announcement-management__livePreviewLabel">{t('pages.announcementAdmin.livePreviewTitle')}</span>
           <div className={`announcement-management__livePreviewBar${String(watchedStatus || 'ACTIVE').toUpperCase() !== 'ACTIVE' ? ' is-inactive' : ''}`}>
-            <SoundOutlined aria-hidden="true" />
+            <ShopIcon path={SI.sound} aria-hidden="true" />
             <span className="announcement-management__livePreviewTitle">
               {String(watchedTitle || '').trim() || t('pages.announcementAdmin.titlePlaceholder')}
             </span>

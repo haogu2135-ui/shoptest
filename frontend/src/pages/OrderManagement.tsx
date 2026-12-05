@@ -9,7 +9,7 @@ import ShopSearchField from '../components/ShopSearchField';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import { DownloadOutlined, PrinterOutlined } from '@ant-design/icons';
+import { DownloadOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
 import { adminApi } from '../api/admin';
@@ -2376,7 +2376,7 @@ const OrderManagement: React.FC = () => {
               ) : null}
               {selectedVisibleOrders.length > 0 ? (
                 <ShopButton
-                  icon={<PrinterOutlined />}
+                  icon={<ShopIcon path={SI.printer} />}
                   disabled={orderActionDisabled}
                   data-testid="admin-order-print-packing-slips-btn"
                   aria-label={t('pages.adminOrders.printPackingSlips', { count: selectedVisibleOrders.length })}
@@ -3511,7 +3511,7 @@ const OrderManagement: React.FC = () => {
             </ShopButton>
             <ShopButton
               type="primary"
-              icon={<PrinterOutlined />}
+              icon={<ShopIcon path={SI.printer} />}
               disabled={packingSlipsLoading || packingSlipEntries.length === 0}
               loading={packingSlipsLoading}
               data-testid="admin-order-packing-slips-print-trigger"

@@ -1,13 +1,7 @@
 import React from 'react';
 import ShopInput, { ShopTextArea } from './ShopInput';
-import {
-  ArrowDownOutlined,
-  ArrowUpOutlined,
-  DeleteOutlined,
-  FileImageOutlined,
-  FontSizeOutlined,
-  VideoCameraOutlined,
-} from '@ant-design/icons';
+import { DeleteOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from './ShopIcon';
 import type { ProductDetailBlock } from '../types';
 import { useLanguage } from '../i18n';
 import { imageFallbacks } from '../utils/mediaAssets';
@@ -106,9 +100,9 @@ const ProductRichDetailEditor: React.FC<ProductRichDetailEditorProps> = ({ value
   return (
     <div className="product-rich-detail-editor" aria-label={editorLabel}>
       <div className="product-rich-detail-editor__toolbar" aria-label={`${editorLabel}: ${blocks.length}`}>
-        <ShopButton icon={<FontSizeOutlined />} aria-label={addRichTextLabel} title={addRichTextLabel} onClick={() => addBlock('text')}>{t('pages.productAdmin.addRichText')}</ShopButton>
-        <ShopButton icon={<FileImageOutlined />} aria-label={addRichImageLabel} title={addRichImageLabel} onClick={() => addBlock('image')}>{t('pages.productAdmin.addRichImage')}</ShopButton>
-        <ShopButton icon={<VideoCameraOutlined />} aria-label={addRichVideoLabel} title={addRichVideoLabel} onClick={() => addBlock('video')}>{t('pages.productAdmin.addRichVideo')}</ShopButton>
+        <ShopButton icon={<ShopIcon path={SI.edit} />} aria-label={addRichTextLabel} title={addRichTextLabel} onClick={() => addBlock('text')}>{t('pages.productAdmin.addRichText')}</ShopButton>
+        <ShopButton icon={<ShopIcon path={SI.camera} />} aria-label={addRichImageLabel} title={addRichImageLabel} onClick={() => addBlock('image')}>{t('pages.productAdmin.addRichImage')}</ShopButton>
+        <ShopButton icon={<ShopIcon path={SI.play} />} aria-label={addRichVideoLabel} title={addRichVideoLabel} onClick={() => addBlock('video')}>{t('pages.productAdmin.addRichVideo')}</ShopButton>
       </div>
 
       {blocks.length === 0 ? (
@@ -157,14 +151,14 @@ const ProductRichDetailEditor: React.FC<ProductRichDetailEditorProps> = ({ value
                 }</div><div className="shop-panel__extra">{
                   <div className="product-rich-detail-editor__blockActions" aria-label={`${blockLabel}: ${t('common.actions')}`}>
                     <ShopButton
-                      icon={<ArrowUpOutlined />}
+                      icon={<ShopIcon path={SI.arrowUp} />}
                       disabled={index === 0}
                       aria-label={moveUpLabel}
                       title={moveUpLabel}
                       onClick={() => moveBlock(index, -1)}
                     />
                     <ShopButton
-                      icon={<ArrowDownOutlined />}
+                      icon={<ShopIcon path={SI.arrowDown} />}
                       disabled={index === blocks.length - 1}
                       aria-label={moveDownLabel}
                       title={moveDownLabel}
