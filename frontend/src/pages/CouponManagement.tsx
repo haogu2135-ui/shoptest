@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { CopyOutlined, DeleteOutlined, EditOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -1242,8 +1242,8 @@ const CouponManagement: React.FC = () => {
                 </ShopButton>
               )
             ) : null}
-            {canWriteCoupons ? <ShopButton size="small" icon={<CopyOutlined />} disabled={couponMutationDisabled} aria-label={cloneActionLabel} title={cloneActionLabel} onClick={() => openClone(record)}>{t('pages.adminCoupons.cloneCoupon')}</ShopButton> : null}
-            {canWriteCoupons ? <ShopButton size="small" icon={<EditOutlined />} disabled={couponMutationDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openEdit(record)}>{t('common.edit')}</ShopButton> : null}
+            {canWriteCoupons ? <ShopButton size="small" icon={<ShopIcon path={SI.copy} />} disabled={couponMutationDisabled} aria-label={cloneActionLabel} title={cloneActionLabel} onClick={() => openClone(record)}>{t('pages.adminCoupons.cloneCoupon')}</ShopButton> : null}
+            {canWriteCoupons ? <ShopButton size="small" icon={<ShopIcon path={SI.edit} />} disabled={couponMutationDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openEdit(record)}>{t('common.edit')}</ShopButton> : null}
             {canDeleteCoupons ? (
               <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
                 title={t('pages.adminCoupons.deleteConfirm')}
@@ -1255,7 +1255,7 @@ const CouponManagement: React.FC = () => {
                 okButtonProps={{ danger: true, disabled: couponMutationDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${couponName}`, title: `${t('common.cancel')}: ${couponName}` }}
               >
-                <ShopButton size="small" danger icon={<DeleteOutlined />} disabled={couponMutationDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>{t('common.delete')}</ShopButton>
+                <ShopButton size="small" danger icon={<ShopIcon path={SI.delete} />} disabled={couponMutationDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>{t('common.delete')}</ShopButton>
               </ShopPopconfirm>
             ) : null}
           </ShopSpace>

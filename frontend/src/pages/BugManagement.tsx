@@ -7,7 +7,7 @@ import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopSwitch from '../components/ShopSwitch';
 import type { ColumnsType } from 'antd/es/table';
-import { EditOutlined, UploadOutlined } from '@ant-design/icons';
+import { UploadOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../api/admin';
@@ -855,7 +855,7 @@ const BugManagement: React.FC = () => {
         return (
           <ShopSpace wrap className="bug-management__rowActions">
             {withPermissionTooltip(
-              <ShopButton size="small" icon={<EditOutlined />} onClick={() => openEditor(bug)} disabled={!canWriteBugs || bugMutationDisabled} aria-label={editActionLabel} title={editActionLabel}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.edit} />} onClick={() => openEditor(bug)} disabled={!canWriteBugs || bugMutationDisabled} aria-label={editActionLabel} title={editActionLabel}>
                 {tx('edit', 'Edit')}
               </ShopButton>,
               canWriteBugs,

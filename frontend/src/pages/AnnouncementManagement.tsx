@@ -8,7 +8,7 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopDatePicker from '../components/ShopDatePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { CopyOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -800,7 +800,7 @@ const AnnouncementManagement: React.FC = () => {
                 return (
                   <ShopSpace wrap>
                     {canWriteAnnouncements ? <ShopButton size="small" disabled={announcementActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openEditor(record)}>{t('common.edit')}</ShopButton> : null}
-                    {canWriteAnnouncements ? <ShopButton size="small" icon={<CopyOutlined />} disabled={announcementActionDisabled} aria-label={duplicateActionLabel} title={duplicateActionLabel} onClick={() => duplicateAnnouncement(record)}>{t('pages.announcementAdmin.duplicateAnnouncement')}</ShopButton> : null}
+                    {canWriteAnnouncements ? <ShopButton size="small" icon={<ShopIcon path={SI.copy} />} disabled={announcementActionDisabled} aria-label={duplicateActionLabel} title={duplicateActionLabel} onClick={() => duplicateAnnouncement(record)}>{t('pages.announcementAdmin.duplicateAnnouncement')}</ShopButton> : null}
                     {canDeleteAnnouncements ? (
                       <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
                         title={t('pages.announcementAdmin.deleteConfirm')}

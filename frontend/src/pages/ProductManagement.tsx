@@ -12,7 +12,7 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { EditOutlined, DeleteOutlined, StarOutlined, StarFilled, UploadOutlined, CopyOutlined } from '@ant-design/icons';
+import { UploadOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -2015,7 +2015,7 @@ const ProductManagement: React.FC = () => {
         ) : null}
         {result.importId ? (
           <ShopTag
-            icon={<CopyOutlined />}
+            icon={<ShopIcon path={SI.copy} />}
             role="button"
             tabIndex={0}
             aria-label={`${t('pages.productAdmin.importId')}: ${result.importId}`}
@@ -2037,7 +2037,7 @@ const ProductManagement: React.FC = () => {
         {result.fileSha256 ? (
           <ShopTooltip title={result.fileSha256}>
             <ShopTag
-              icon={<CopyOutlined />}
+              icon={<ShopIcon path={SI.copy} />}
               role="button"
               tabIndex={0}
               aria-label={`${t('pages.productAdmin.importFileFingerprint')}: ${result.fileSha256}`}
@@ -2435,7 +2435,7 @@ const ProductManagement: React.FC = () => {
       key: 'isFeatured',
       width: 80,
       onCell: () => productAdminTableCell(t('pages.productAdmin.featuredColumn')),
-      render: (v: boolean) => v ? <ShopTag color="gold" icon={<StarFilled />}>{t('pages.productAdmin.featuredYes')}</ShopTag> : <ShopTag icon={<StarOutlined />}>{t('pages.productAdmin.featuredNo')}</ShopTag>,
+      render: (v: boolean) => v ? <ShopTag color="gold" icon={<ShopIcon path={SI.star} />}>{t('pages.productAdmin.featuredYes')}</ShopTag> : <ShopTag icon={<ShopIcon path={SI.starOutline} />}>{t('pages.productAdmin.featuredNo')}</ShopTag>,
     },
     {
       title: t('pages.productAdmin.listingQualityColumn'),
@@ -2488,7 +2488,7 @@ const ProductManagement: React.FC = () => {
 	                >
 	                  <ShopButton
 	                    className={record.isFeatured ? 'product-feature-button product-feature-button--active' : 'product-feature-button'}
-	                    icon={record.isFeatured ? <StarFilled /> : <StarOutlined />}
+	                    icon={record.isFeatured ? <ShopIcon path={SI.star} /> : <ShopIcon path={SI.starOutline} />}
 	                    aria-pressed={Boolean(record.isFeatured)}
 	                    aria-label={featureActionLabel}
 	                    title={featureActionLabel}
@@ -2498,11 +2498,11 @@ const ProductManagement: React.FC = () => {
 	                </ShopPopconfirm>
 	              ) : <span />}
 	            </ShopTooltip>
-            {canWriteProducts ? <ShopButton type="primary" icon={<EditOutlined />} aria-label={editActionLabel} title={editActionLabel} disabled={productActionDisabled} onClick={() => handleEdit(record)} size="small">{t('common.edit')}</ShopButton> : null}
+            {canWriteProducts ? <ShopButton type="primary" icon={<ShopIcon path={SI.edit} />} aria-label={editActionLabel} title={editActionLabel} disabled={productActionDisabled} onClick={() => handleEdit(record)} size="small">{t('common.edit')}</ShopButton> : null}
             {canWriteProducts ? (
               <ShopTooltip title={duplicateActionLabel}>
                 <ShopButton
-                  icon={<CopyOutlined />}
+                  icon={<ShopIcon path={SI.copy} />}
                   aria-label={duplicateActionLabel}
                   title={duplicateActionLabel}
                   disabled={productActionDisabled}
@@ -2560,7 +2560,7 @@ const ProductManagement: React.FC = () => {
                 okButtonProps={{ danger: true, disabled: productActionDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`, title: `${t('common.cancel')}: ${deleteActionLabel}` }}
               >
-                <ShopButton danger icon={<DeleteOutlined />} size="small" disabled={productActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>{t('common.delete')}</ShopButton>
+                <ShopButton danger icon={<ShopIcon path={SI.delete} />} size="small" disabled={productActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>{t('common.delete')}</ShopButton>
               </ShopPopconfirm>
             ) : null}
           </ShopSpace>
@@ -2844,7 +2844,7 @@ const ProductManagement: React.FC = () => {
         <ShopSpace wrap className="product-management-page__actions">
           {canWriteProducts ? (
             <ShopButton
-              icon={<EditOutlined />}
+              icon={<ShopIcon path={SI.edit} />}
               disabled={productActionDisabled || selectedVisibleProductIds.length === 0 || batchEditSubmitting}
               onClick={openBatchEditModal}
               aria-label={batchEditActionLabel}

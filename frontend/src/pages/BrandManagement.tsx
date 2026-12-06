@@ -6,7 +6,6 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -490,7 +489,7 @@ const BrandManagement: React.FC = () => {
                 {t(isActive ? 'pages.brandAdmin.disable' : 'pages.brandAdmin.enable')}
               </ShopButton>
             ) : null}
-            {canWriteBrands ? <ShopButton icon={<EditOutlined />} size="small" disabled={brandActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(record)}>
+            {canWriteBrands ? <ShopButton icon={<ShopIcon path={SI.edit} />} size="small" disabled={brandActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(record)}>
               {t('common.edit')}
             </ShopButton> : null}
             {canDeleteBrands ? (
@@ -504,7 +503,7 @@ const BrandManagement: React.FC = () => {
                 okButtonProps={{ danger: true, disabled: brandActionDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`, title: `${t('common.cancel')}: ${deleteActionLabel}` }}
               >
-                <ShopButton icon={<DeleteOutlined />} danger size="small" disabled={brandActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>
+                <ShopButton icon={<ShopIcon path={SI.delete} />} danger size="small" disabled={brandActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>
                   {t('common.delete')}
                 </ShopButton>
               </ShopPopconfirm>
@@ -683,7 +682,7 @@ const BrandManagement: React.FC = () => {
             title={weakDescriptionMetricLabel}
             onClick={() => toggleHealthFilter('weakDescription')}
           >
-            <EditOutlined />
+            <ShopIcon path={SI.edit} />
             <strong>{brandHealth.weakDescription}</strong>
             <span>{t('pages.brandAdmin.weakDescription')}</span>
           </button>

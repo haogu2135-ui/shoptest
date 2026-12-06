@@ -5,7 +5,6 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { CopyOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs, { Dayjs } from 'dayjs';
 import { createApiAbortController } from '../api';
@@ -527,7 +526,7 @@ const LogManagement: React.FC = () => {
                       {t('pages.logAdmin.previewAction')}
                     </ShopButton>
                     <ShopButton
-                      icon={<CopyOutlined />}
+                      icon={<ShopIcon path={SI.copy} />}
                       disabled={!previewData?.lines?.length}
                       aria-label={copyPreviewActionLabel}
                       title={copyPreviewActionLabel}

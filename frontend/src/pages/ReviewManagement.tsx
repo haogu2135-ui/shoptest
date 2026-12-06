@@ -5,7 +5,6 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
-import { DeleteOutlined, StarOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -592,7 +591,7 @@ const ReviewManagement: React.FC = () => {
               okButtonProps={{ danger: true, disabled: actionsDisabledByStaleData, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`, title: `${t('common.cancel')}: ${deleteActionLabel}` }}
             >
-              <ShopButton size="small" danger icon={<DeleteOutlined />} aria-label={deleteActionLabel} title={deleteActionLabel} disabled={actionsDisabledByStaleData}>{t('common.delete')}</ShopButton>
+              <ShopButton size="small" danger icon={<ShopIcon path={SI.delete} />} aria-label={deleteActionLabel} title={deleteActionLabel} disabled={actionsDisabledByStaleData}>{t('common.delete')}</ShopButton>
             </ShopPopconfirm>
           ) : null,
         ].filter(Boolean);
@@ -649,7 +648,7 @@ const ReviewManagement: React.FC = () => {
             onClick={clearAllQuickFilters}
             onKeyDown={(event) => handleMetricKeyDown(event, clearAllQuickFilters)}
           >
-            <StarOutlined />
+            <ShopIcon path={SI.starOutline} />
             <strong>{reviewSnapshotLoaded ? reviewStats.averageRating.toFixed(1) : '-'}</strong>
             <span>{t('pages.adminReviews.averageRating')}</span>
           </div>

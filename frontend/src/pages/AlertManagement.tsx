@@ -6,7 +6,6 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import type { ColumnsType } from 'antd/es/table';
-import { DeleteOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -1136,7 +1135,7 @@ const AlertManagement: React.FC = () => {
                       cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${emailPurgeActionLabel}`, title: `${t('common.cancel')}: ${emailPurgeActionLabel}` }}
                     >
                       <ShopButton
-                        icon={<DeleteOutlined />}
+                        icon={<ShopIcon path={SI.delete} />}
                         loading={acting === 'purge-email-deliveries'}
                         disabled={Boolean(acting) || emailDeliveryLoading}
                         aria-label={emailPurgeActionLabel}
@@ -1461,7 +1460,7 @@ const AlertManagement: React.FC = () => {
                   okButtonProps={{ danger: true, 'aria-label': purgeResolvedActionLabel, title: purgeResolvedActionLabel }}
                   cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${purgeResolvedActionLabel}`, title: `${t('common.cancel')}: ${purgeResolvedActionLabel}` }}
                 >
-                  <ShopButton icon={<DeleteOutlined />} loading={acting === 'purge-resolved'} disabled={alertActionDisabled} aria-label={purgeResolvedActionLabel} title={purgeResolvedActionLabel}>
+                  <ShopButton icon={<ShopIcon path={SI.delete} />} loading={acting === 'purge-resolved'} disabled={alertActionDisabled} aria-label={purgeResolvedActionLabel} title={purgeResolvedActionLabel}>
                     {t('pages.alertAdmin.purge')}
                   </ShopButton>
                 </ShopPopconfirm>

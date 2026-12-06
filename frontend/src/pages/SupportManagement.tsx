@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { CopyOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
@@ -2024,7 +2024,7 @@ const SupportManagement: React.FC = () => {
                   <ShopSpace wrap size="small">
                     <ShopButton
                       size="small"
-                      icon={<CopyOutlined />}
+                      icon={<ShopIcon path={SI.copy} />}
                       onClick={() => { void handleCopyOrderTracking(); }}
                     >
                       {t('pages.supportAdmin.copyTracking')}

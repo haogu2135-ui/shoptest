@@ -6,7 +6,6 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
 import type { TablePaginationConfig } from 'antd/es/table';
-import { DeleteOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -417,7 +416,7 @@ const PetGalleryManagement: React.FC = () => {
                 okButtonProps={{ danger: true, disabled: galleryActionDisabled, 'aria-label': removeActionLabel, title: removeActionLabel }}
                 onConfirm={() => handleDelete(record)}
               >
-                <ShopButton danger size="small" icon={<DeleteOutlined />} disabled={galleryActionDisabled} aria-label={removeActionLabel} title={removeActionLabel} loading={deletingId === record.id}>
+                <ShopButton danger size="small" icon={<ShopIcon path={SI.delete} />} disabled={galleryActionDisabled} aria-label={removeActionLabel} title={removeActionLabel} loading={deletingId === record.id}>
                   {t('pages.petGalleryAdmin.remove')}
                 </ShopButton>
               </ShopPopconfirm>

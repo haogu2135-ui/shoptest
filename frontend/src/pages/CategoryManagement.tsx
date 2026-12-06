@@ -5,7 +5,6 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -533,7 +532,7 @@ const CategoryManagement: React.FC = () => {
                 {t('pages.categoryAdmin.child')}
               </ShopButton>
             ) : null}
-            {canWriteCategories ? <ShopButton icon={<EditOutlined />} size="small" disabled={categoryActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(record)}>
+            {canWriteCategories ? <ShopButton icon={<ShopIcon path={SI.edit} />} size="small" disabled={categoryActionDisabled} aria-label={editActionLabel} title={editActionLabel} onClick={() => openModal(record)}>
               {t('common.edit')}
             </ShopButton> : null}
             {canDeleteCategories ? (
@@ -547,7 +546,7 @@ const CategoryManagement: React.FC = () => {
                 okButtonProps={{ danger: true, disabled: categoryActionDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${categoryName}`, title: `${t('common.cancel')}: ${categoryName}` }}
               >
-                <ShopButton icon={<DeleteOutlined />} danger size="small" disabled={categoryActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>
+                <ShopButton icon={<ShopIcon path={SI.delete} />} danger size="small" disabled={categoryActionDisabled} aria-label={deleteActionLabel} title={deleteActionLabel}>
                   {t('common.delete')}
                 </ShopButton>
               </ShopPopconfirm>

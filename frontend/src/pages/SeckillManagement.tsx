@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
-import { DeleteOutlined, EditOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -735,7 +735,7 @@ const SeckillManagement: React.FC = () => {
                 <ShopSpace className="admin-seckill__actions" wrap>
                   <ShopButton
                     size="small"
-                    icon={<EditOutlined />}
+                    icon={<ShopIcon path={SI.edit} />}
                     disabled={!canWriteSeckill || statusUpdatingId !== null || deletingId !== null}
                     onClick={() => openEditor(campaign)}
                     aria-label={editActionLabel}
@@ -828,7 +828,7 @@ const SeckillManagement: React.FC = () => {
                       <ShopButton
                         size="small"
                         danger
-                        icon={<DeleteOutlined />}
+                        icon={<ShopIcon path={SI.delete} />}
                         loading={deletingId === campaign.id}
                         disabled={!canWriteSeckill || statusUpdatingId !== null || deletingId !== null}
                         aria-label={deleteActionLabel}

@@ -34,13 +34,13 @@ describe('ProductManagement editor popup guards', () => {
     expect(pageSource).toContain("const reviewActionLabel = `${t('pages.productAdmin.review')}: ${productName}`;");
     expect(pageSource).toContain("const deleteActionLabel = `${t('common.delete')}: ${productName}`;");
 
-    expect(pageSource).toMatch(/icon=\{record\.isFeatured \? <StarFilled \/> : <StarOutlined \/>\}[\s\S]*?aria-pressed=\{Boolean\(record\.isFeatured\)\}[\s\S]*?aria-label=\{featureActionLabel\}[\s\S]*?title=\{featureActionLabel\}/);
-    expect(pageSource).toMatch(/<ShopButton type="primary" icon=\{<EditOutlined \/>\} aria-label=\{editActionLabel\} title=\{editActionLabel\}[\s\S]*?>\{t\('common\.edit'\)\}<\/ShopButton>/);
-    expect(pageSource).toMatch(/icon=\{<CopyOutlined \/>}[\s\S]*?aria-label=\{duplicateActionLabel\}[\s\S]*?title=\{duplicateActionLabel\}/);
+    expect(pageSource).toMatch(/icon=\{record\.isFeatured \? <ShopIcon path=\{SI\.star\} \/> : <ShopIcon path=\{SI\.starOutline\} \/>\}[\s\S]*?aria-pressed=\{Boolean\(record\.isFeatured\)\}[\s\S]*?aria-label=\{featureActionLabel\}[\s\S]*?title=\{featureActionLabel\}/);
+    expect(pageSource).toMatch(/<ShopButton type="primary" icon=\{<ShopIcon path=\{SI\.edit\} \/>\} aria-label=\{editActionLabel\} title=\{editActionLabel\}[\s\S]*?>\{t\('common\.edit'\)\}<\/ShopButton>/);
+    expect(pageSource).toMatch(/icon=\{<ShopIcon path=\{SI\.copy\} \/>\}[\s\S]*?aria-label=\{duplicateActionLabel\}[\s\S]*?title=\{duplicateActionLabel\}/);
     expect(pageSource).toMatch(/<ShopButton size="small"[\s\S]*?aria-label=\{approveActionLabel\}[\s\S]*?title=\{approveActionLabel\}[\s\S]*?>\{t\('pages\.productAdmin\.approve'\)\}<\/ShopButton>/);
     expect(pageSource).toMatch(/<ShopButton size="small"[\s\S]*?danger[\s\S]*?aria-label=\{rejectActionLabel\}[\s\S]*?title=\{rejectActionLabel\}[\s\S]*?>\{t\('pages\.productAdmin\.reject'\)\}<\/ShopButton>/);
     expect(pageSource).toMatch(/<ShopButton size="small"[\s\S]*?aria-label=\{reviewActionLabel\}[\s\S]*?title=\{reviewActionLabel\}[\s\S]*?>\{t\('pages\.productAdmin\.review'\)\}<\/ShopButton>/);
-    expect(pageSource).toMatch(/<ShopButton danger icon=\{<DeleteOutlined \/>} size="small"[\s\S]*?aria-label=\{deleteActionLabel\}[\s\S]*?title=\{deleteActionLabel\}[\s\S]*?>\{t\('common\.delete'\)\}<\/ShopButton>/);
+    expect(pageSource).toMatch(/<ShopButton danger icon=\{<ShopIcon path=\{SI\.delete\} \/>\} size="small"[\s\S]*?aria-label=\{deleteActionLabel\}[\s\S]*?title=\{deleteActionLabel\}[\s\S]*?>\{t\('common\.delete'\)\}<\/ShopButton>/);
   });
 
   it('uses scoped product-editor popup layers for modal editor controls', () => {

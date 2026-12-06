@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker, { type ShopRangeValue } from '../components/ShopRangePicker';
 import ShopInputNumber from '../components/ShopInputNumber';
-import { DeleteOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -983,7 +983,7 @@ const SecurityAuditLogManagement: React.FC = () => {
                 okButtonProps={{ danger: true, 'aria-label': auditPurgeActionLabel, title: auditPurgeActionLabel }}
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${auditPurgeActionLabel}`, title: `${t('common.cancel')}: ${auditPurgeActionLabel}` }}
               >
-                <ShopButton danger icon={<DeleteOutlined />} aria-label={auditPurgeActionLabel} title={auditPurgeActionLabel} loading={purging} disabled={auditActionDisabled}>
+                <ShopButton danger icon={<ShopIcon path={SI.delete} />} aria-label={auditPurgeActionLabel} title={auditPurgeActionLabel} loading={purging} disabled={auditActionDisabled}>
                   {adminText('purge')}
                 </ShopButton>
               </ShopPopconfirm>

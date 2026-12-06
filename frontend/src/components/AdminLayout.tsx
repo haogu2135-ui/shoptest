@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layout, Menu, type MenuProps } from 'antd';
-import { DatabaseOutlined, StarOutlined, SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined, ThunderboltOutlined, ControlOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined, ThunderboltOutlined, ControlOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from './ShopIcon';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { clearStoredAuthSession, createApiAbortController, userApi } from '../api';
@@ -174,7 +174,7 @@ const AdminLayout: React.FC = () => {
       canSee('users') ? { key: '/admin/users', icon: <ShopIcon path={SI.team}  />, label: t('adminLayout.users') } : null,
       canSee(LOYALTY_PAGE_PERMISSION) ? { key: '/admin/loyalty', icon: <ShopIcon path={SI.crown}  />, label: t('adminLayout.loyaltyNav') } : null,
       isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
-      canSee('reviews') ? { key: '/admin/reviews', icon: <StarOutlined />, label: t('adminLayout.reviews') } : null,
+      canSee('reviews') ? { key: '/admin/reviews', icon: <ShopIcon path={SI.starOutline} />, label: t('adminLayout.reviews') } : null,
       canSee('questions') ? { key: '/admin/questions', icon: <ShopIcon path={SI.help} />, label: t('adminLayout.questions') } : null,
       canSee('coupons') ? { key: '/admin/coupons', icon: <ShopIcon path={SI.gift}  />, label: t('adminLayout.coupons') } : null,
       canSee('notifications') ? { key: '/admin/notifications', icon: <ShopIcon path={SI.bell} />, label: t('adminLayout.notifications') } : null,

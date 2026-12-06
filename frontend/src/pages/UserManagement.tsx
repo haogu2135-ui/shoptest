@@ -7,7 +7,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
-import { DeleteOutlined, SafetyCertificateOutlined, EditOutlined } from '@ant-design/icons';
+import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
@@ -795,7 +795,7 @@ const UserManagement: React.FC = () => {
                 {t('pages.adminLoyalty.manageButton')}
               </ShopButton>
             ) : null}
-            <ShopButton size="small" icon={<EditOutlined />} aria-label={editActionLabel} title={editActionLabel} disabled={profileEditDisabled} onClick={() => openProfileModal(record)}>
+            <ShopButton size="small" icon={<ShopIcon path={SI.edit} />} aria-label={editActionLabel} title={editActionLabel} disabled={profileEditDisabled} onClick={() => openProfileModal(record)}>
               {t('common.edit')}
             </ShopButton>
             <ShopPopconfirm rootClassName="shop-mobile-popup-layer"
@@ -828,7 +828,7 @@ const UserManagement: React.FC = () => {
               okButtonProps={{ danger: true, disabled: userActionDisabled, 'aria-label': deleteActionLabel, title: deleteActionLabel }}
               cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${deleteActionLabel}`, title: `${t('common.cancel')}: ${deleteActionLabel}` }}
             >
-              <ShopButton size="small" danger icon={<DeleteOutlined />} aria-label={deleteActionLabel} title={deleteActionLabel} disabled={deleteDisabled}>
+              <ShopButton size="small" danger icon={<ShopIcon path={SI.delete} />} aria-label={deleteActionLabel} title={deleteActionLabel} disabled={deleteDisabled}>
                 {t('common.delete')}
               </ShopButton>
             </ShopPopconfirm>

@@ -1,6 +1,5 @@
 import React from 'react';
 import ShopInput, { ShopTextArea } from './ShopInput';
-import { DeleteOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from './ShopIcon';
 import type { ProductDetailBlock } from '../types';
 import { useLanguage } from '../i18n';
@@ -166,7 +165,7 @@ const ProductRichDetailEditor: React.FC<ProductRichDetailEditorProps> = ({ value
                     />
                     <ShopButton
                       danger
-                      icon={<DeleteOutlined />}
+                      icon={<ShopIcon path={SI.delete} />}
                       aria-label={deleteLabel}
                       title={deleteLabel}
                       onClick={() => removeBlock(index)}
