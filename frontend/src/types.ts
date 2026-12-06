@@ -1853,6 +1853,8 @@ export interface PetProfile {
     birthday?: string;
     weight?: number;
     size?: 'SMALL' | 'MEDIUM' | 'LARGE';
+    lifeStage?: 'JUNIOR' | 'ADULT' | 'SENIOR' | null;
+    ageMonths?: number | null;
 }
 
 export interface PetGalleryPhotoPublic {
@@ -1988,6 +1990,8 @@ export interface CatalogFacetsResponse {
     petSizes: CatalogValueFacet[];
     materials: CatalogValueFacet[];
     colors: CatalogValueFacet[];
+    petTypes?: CatalogValueFacet[];
+    lifeStages?: CatalogValueFacet[];
     ratingThresholds: Record<string, number>;
 }
 

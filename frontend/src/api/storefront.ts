@@ -225,9 +225,17 @@ import type {
   SupportSessionQuery,
 } from './core';
 
+export type StorefrontProductListFilters = ProductListFilters & {
+    petType?: string;
+    lifeStage?: string;
+};
+
+const VALID_CATALOG_PET_TYPES = new Set(['DOG', 'CAT', 'SMALL_PET']);
+const VALID_CATALOG_LIFE_STAGES = new Set(['JUNIOR', 'ADULT', 'SENIOR']);
+
 const appendProductListFilterParams = (
     params: URLSearchParams,
-    filters?: ProductListFilters,
+    filters?: StorefrontProductListFilters,
 ) => {
     const normalizedBrand = normalizeTextParam(filters?.brand, 120);
     const normalizedInStockOnly = filters?.inStockOnly === true ? true : undefined;
@@ -238,6 +246,10 @@ const appendProductListFilterParams = (
     const normalizedPetSizes = normalizeStringListParam(filters?.petSizes, 12, 40);
     const normalizedMaterials = normalizeStringListParam(filters?.materials, 12, 40);
     const normalizedColors = normalizeStringListParam(filters?.colors, 12, 40);
+    const rawPetType = normalizeTextParam(filters?.petType, 24).toUpperCase();
+    const normalizedPetType = VALID_CATALOG_PET_TYPES.has(rawPetType) ? rawPetType : '';
+    const rawLifeStage = normalizeTextParam(filters?.lifeStage, 24).toUpperCase();
+    const normalizedLifeStage = VALID_CATALOG_LIFE_STAGES.has(rawLifeStage) ? rawLifeStage : '';
     const normalizedCollection = normalizeTextParam(filters?.collection, 40);
     const normalizedIncludeChildren = typeof filters?.includeChildren === 'boolean' ? filters.includeChildren : undefined;
     const { minPrice: normalizedMinPrice, maxPrice: normalizedMaxPrice } = normalizePriceRange(filters?.minPrice, filters?.maxPrice);
@@ -251,12 +263,14 @@ const appendProductListFilterParams = (
     normalizedPetSizes.forEach((value) => params.append('petSize', value));
     normalizedMaterials.forEach((value) => params.append('material', value));
     normalizedColors.forEach((value) => params.append('color', value));
+    if (normalizedPetType) params.append('petType', normalizedPetType);
+    if (normalizedLifeStage) params.append('lifeStage', normalizedLifeStage);
     if (normalizedCollection) params.append('collection', normalizedCollection);
     if (normalizedSort) params.append('sort', normalizedSort);
 };
 
 export const productApi = {
-    getAll: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+    getAll: (keyword?: string, categoryId?: number, discount?: boolean, filters?: StorefrontProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const normalizedPage = filters?.page == null ? undefined : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
@@ -280,7 +294,7 @@ export const productApi = {
                     return normalized;
                 }), options);
     },
-    getPage: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+    getPage: (keyword?: string, categoryId?: number, discount?: boolean, filters?: StorefrontProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const normalizedPage = filters?.page == null ? 0 : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
@@ -303,7 +317,7 @@ export const productApi = {
                     return normalized;
                 }), options);
     },
-    getFacets: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+    getFacets: (keyword?: string, categoryId?: number, discount?: boolean, filters?: StorefrontProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const params = new URLSearchParams();
@@ -500,7 +514,7 @@ export const searchApi = {
             },
         }, options));
     },
-    search: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+    search: (keyword?: string, categoryId?: number, discount?: boolean, filters?: StorefrontProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const normalizedPage = filters?.page == null ? 0 : normalizeNonNegativeIntParam(filters.page, 0, 1_000_000);
@@ -515,7 +529,7 @@ export const searchApi = {
         return api.get<ProductPublicPage | ProductPublic[]>('/search', anonymousGetConfig({ params }, options))
             .then((response) => normalizeProductPublicPageResponse(response));
     },
-    getFacets: (keyword?: string, categoryId?: number, discount?: boolean, filters?: ProductListFilters, options?: ApiRequestOptions) => {
+    getFacets: (keyword?: string, categoryId?: number, discount?: boolean, filters?: StorefrontProductListFilters, options?: ApiRequestOptions) => {
         const normalizedKeyword = normalizeTextParam(keyword, 120);
         const normalizedCategoryId = normalizePositiveInt(categoryId);
         const params = new URLSearchParams();

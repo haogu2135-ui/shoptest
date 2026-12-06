@@ -4502,4 +4502,36 @@ const { adminApi } = require('./admin');
     expect(carrierStatusRes.data.status).toBe('INACTIVE');
     expect(mockPut).toHaveBeenLastCalledWith('/admin/logistics-carriers/3/status', { status: 'INACTIVE' }, {});
   });
+
+  it('wires Round 11 petType and lifeStage query params in productApi and searchApi', async () => {
+    const { productApi, searchApi } = require('./storefront');
+
+    mockGet.mockResolvedValueOnce({
+      data: { items: [], total: 0, page: 0, size: 12, totalPages: 0 },
+    });
+    await productApi.getPage(undefined, undefined, undefined, { petType: 'CAT', lifeStage: 'SENIOR' });
+    const pageConfig = mockGet.mock.calls[mockGet.mock.calls.length - 1][1] as { params: URLSearchParams };
+    expect(pageConfig.params.get('petType')).toBe('CAT');
+    expect(pageConfig.params.get('lifeStage')).toBe('SENIOR');
+
+    mockGet.mockResolvedValueOnce({
+      data: {
+        totalMatching: 4,
+        inStockCount: 4,
+        discountCount: 1,
+        brands: [],
+        petSizes: [],
+        materials: [],
+        colors: [],
+        petTypes: [{ value: 'CAT', count: 4 }],
+        lifeStages: [{ value: 'SENIOR', count: 2 }],
+        ratingThresholds: {},
+      },
+    });
+    await searchApi.getFacets('kibble', undefined, undefined, { petType: 'CAT', lifeStage: 'SENIOR' });
+    const facetsConfig = mockGet.mock.calls[mockGet.mock.calls.length - 1][1] as { params: URLSearchParams };
+    expect(facetsConfig.params.get('q')).toBe('kibble');
+    expect(facetsConfig.params.get('petType')).toBe('CAT');
+    expect(facetsConfig.params.get('lifeStage')).toBe('SENIOR');
+  });
 });

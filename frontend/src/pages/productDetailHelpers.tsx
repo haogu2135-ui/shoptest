@@ -631,7 +631,7 @@ export const resolvePetProfileAutoFit = (params: {
   const rawWeight = Number(petProfile.weight);
   const validWeight = Number.isFinite(rawWeight) && rawWeight > 0 ? rawWeight : 0;
   const weightText = validWeight > 0 ? normalizeSizeCalculatorWeight(String(validWeight)) : '';
-  const estimatedSize = estimatePetSize(String(petProfile.breed || ''), validWeight > 0 ? validWeight : null);
+  const estimatedSize = estimatePetSize(String(petProfile.breed || ''), validWeight > 0 ? validWeight : null, petProfile.petType);
   const fallbackSize = petProfile.size ? PET_PROFILE_SIZE_FALLBACK[String(petProfile.size).toUpperCase()] : undefined;
   const recommendedSize = estimatedSize || fallbackSize || null;
   if (!recommendedSize) return null;

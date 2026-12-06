@@ -35,6 +35,8 @@ type UseProductListDerivedCatalogArgs = {
   petSizes: string[];
   materials: string[];
   colors: string[];
+  petType?: string;
+  lifeStage?: string;
   sortBy: string;
   categoryId?: number;
   productTotal: number;
@@ -58,6 +60,8 @@ export const useProductListDerivedCatalog = ({
   petSizes,
   materials,
   colors,
+  petType = '',
+  lifeStage = '',
   sortBy,
   categoryId,
   productTotal,
@@ -76,7 +80,9 @@ export const useProductListDerivedCatalog = ({
     || minRating !== undefined
     || petSizes.length > 0
     || materials.length > 0
-    || colors.length > 0;
+    || colors.length > 0
+    || Boolean(petType)
+    || Boolean(lifeStage);
 
   const maxCatalogPrice = useMemo(() => {
     const pageMaxPrice = resolveMaxCatalogPrice(collectionProducts);
@@ -105,7 +111,7 @@ export const useProductListDerivedCatalog = ({
 
   const hasOpenUpperBound = priceFilterTouched && priceMax === null && displayedPriceRange[0] > 0;
   const priceFilterActive = hasOpenUpperBound || isPriceFilterActive(priceFilterTouched, displayedPriceRange, maxCatalogPrice);
-  const activeFilterCount = resolveActiveFilterCount(priceFilterActive, petSizes, materials, colors, brand, inStockOnly, minRating);
+  const activeFilterCount = resolveActiveFilterCount(priceFilterActive, petSizes, materials, colors, brand, inStockOnly, minRating, petType, lifeStage);
   const activeRefinementCount = activeFilterCount + (categoryId ? 1 : 0);
 
   const filteredProducts = useMemo(
@@ -122,8 +128,10 @@ export const useProductListDerivedCatalog = ({
         petSizes,
         materials,
         colors,
+        petType,
+        lifeStage,
       })),
-    [brand, collectionProducts, colors, displayedPriceRange, hasOpenUpperBound, inStockOnly, materials, minRating, petSizes, priceFilterActive, usingServerPagination],
+    [brand, collectionProducts, colors, displayedPriceRange, hasOpenUpperBound, inStockOnly, lifeStage, materials, minRating, petSizes, petType, priceFilterActive, usingServerPagination],
   );
 
   const personalizedSortContext = useMemo(

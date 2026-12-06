@@ -17,6 +17,7 @@ import type {
 } from '../types';
 import type { ProductReviewFilterState } from '../components/ProductReview';
 import { formatProductSpecLabel } from '../utils/productSpecLabels';
+import { classifyPetProductCategory } from '../utils/petFit';
 import { handleRovingTablistKeyDown } from '../utils/tablistKeyboard';
 import {
   PRODUCT_DETAIL_TAB_KEYS,
@@ -165,11 +166,28 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
     }
     return filtered;
   }, [normalizedQaQuery, qaFilterMode, qaSort, questions]);
-  const qaStarters = useMemo(() => ([
-    { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
-    { key: 'materials', text: t('pages.productDetail.qaStarterMaterials') },
-    { key: 'delivery', text: t('pages.productDetail.qaStarterDelivery') },
-  ]), [t]);
+  const productCategoryKind = useMemo(() => classifyPetProductCategory(product), [product]);
+  const qaStarters = useMemo(() => {
+    const base = [
+      { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
+      { key: 'materials', text: t('pages.productDetail.qaStarterMaterials') },
+      { key: 'delivery', text: t('pages.productDetail.qaStarterDelivery') },
+    ];
+    if (productCategoryKind === 'food' || productCategoryKind === 'treats') {
+      base.unshift(
+        { key: 'nutrition', text: t('petDomain.qaStarterNutrition') },
+        { key: 'feeding', text: t('petDomain.qaStarterFeeding') },
+      );
+    } else if (productCategoryKind === 'hydration' || productCategoryKind === 'feeding_tech') {
+      base.unshift(
+        { key: 'feeding', text: t('petDomain.qaStarterFeeding') },
+        { key: 'safety', text: t('petDomain.qaStarterSafety') },
+      );
+    } else if (productCategoryKind !== 'general') {
+      base.push({ key: 'safety', text: t('petDomain.qaStarterSafety') });
+    }
+    return base;
+  }, [productCategoryKind, t]);
 
   return (
   <>

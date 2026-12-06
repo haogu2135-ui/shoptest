@@ -16,6 +16,7 @@ import { ProductCardSkeleton, StatsStripSkeleton } from '../components/SkeletonL
 import type { CatalogFacetsResponse, CategoryPublic, ProductPublic as Product } from '../types';
 import { ProductListCard } from './productListCard';
 import type { ProductListTranslate, ProductListViewMode } from './productListHelpers';
+import '../styles/pet-domain.css';
 
 const resolveEffectiveFxRate = (rateFromMxn?: number): number => {
   const numeric = Number(rateFromMxn);
@@ -201,6 +202,8 @@ export const ProductListFilterPanel: React.FC<{
   minRating?: number;
   petSizeOptions: ProductListFilterOption[];
   petSizes: string[];
+  petType?: string;
+  lifeStage?: string;
   priceFilterActive?: boolean;
   priceMax?: number | null;
   priceStep: number;
@@ -215,6 +218,8 @@ export const ProductListFilterPanel: React.FC<{
   updateMaterials: (values: string[]) => void;
   updateMinRating: (rating?: number) => void;
   updatePetSizes: (values: string[]) => void;
+  updatePetType?: (value: string) => void;
+  updateLifeStage?: (value: string) => void;
 }> = ({
   brand,
   brandOptions,
@@ -233,6 +238,8 @@ export const ProductListFilterPanel: React.FC<{
   minRating,
   petSizeOptions,
   petSizes,
+  petType = '',
+  lifeStage = '',
   priceFilterActive,
   priceMax,
   priceStep,
@@ -247,6 +254,8 @@ export const ProductListFilterPanel: React.FC<{
   updateMaterials,
   updateMinRating,
   updatePetSizes,
+  updatePetType,
+  updateLifeStage,
 }) => {
   const inputIdPrefix = useId();
   const minInputId = `${inputIdPrefix}-price-min`;
@@ -325,6 +334,8 @@ export const ProductListFilterPanel: React.FC<{
   const sizeFacetMap = new Map((catalogFacets?.petSizes || []).map((entry) => [entry.value.toLowerCase(), entry.count]));
   const materialFacetMap = new Map((catalogFacets?.materials || []).map((entry) => [entry.value.toLowerCase(), entry.count]));
   const colorFacetMap = new Map((catalogFacets?.colors || []).map((entry) => [entry.value.toLowerCase(), entry.count]));
+  const petTypeFacetMap = new Map((catalogFacets?.petTypes || []).map((entry) => [entry.value.toUpperCase(), entry.count]));
+  const lifeStageFacetMap = new Map((catalogFacets?.lifeStages || []).map((entry) => [entry.value.toUpperCase(), entry.count]));
 
   return (
   <div className="product-list__filterStack">
@@ -523,6 +534,54 @@ export const ProductListFilterPanel: React.FC<{
         })}
       </div>
     </div>
+    {updatePetType ? (
+      <div>
+        <span className="product-list__text product-list__text--strong product-list__filterLabel">{t('petDomain.filterSpecies')}</span>
+        <div className="pet-scenario-strip" role="group" aria-label={t('petDomain.filterSpecies')}>
+          {(['DOG', 'CAT', 'SMALL_PET'] as const).map((code) => {
+            const active = petType === code;
+            const count = petTypeFacetMap.get(code);
+            return (
+              <button
+                key={code}
+                type="button"
+                className="pet-scenario-chip"
+                data-pet-type-filter={code}
+                aria-pressed={active}
+                onClick={() => updatePetType(active ? '' : code)}
+              >
+                {t(`petDomain.species.${code}`)}
+                {count !== undefined ? <span className="product-list__facetCount"> ({count})</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null}
+    {updateLifeStage ? (
+      <div>
+        <span className="product-list__text product-list__text--strong product-list__filterLabel">{t('petDomain.filterLifeStage')}</span>
+        <div className="pet-scenario-strip" role="group" aria-label={t('petDomain.filterLifeStage')}>
+          {(['JUNIOR', 'ADULT', 'SENIOR'] as const).map((stage) => {
+            const active = lifeStage === stage;
+            const count = lifeStageFacetMap.get(stage);
+            return (
+              <button
+                key={stage}
+                type="button"
+                className="pet-scenario-chip"
+                data-life-stage-filter={stage}
+                aria-pressed={active}
+                onClick={() => updateLifeStage(active ? '' : stage)}
+              >
+                {t(`petDomain.lifeStages.${stage}`)}
+                {count !== undefined ? <span className="product-list__facetCount"> ({count})</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null}
     <div>
       <span className="product-list__text product-list__text--strong product-list__filterLabel">{t('pages.productList.filterSize')}</span>
       <ShopCheckboxGroup

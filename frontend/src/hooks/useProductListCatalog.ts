@@ -16,6 +16,8 @@ import {
   normalizeSearchValue,
   normalizeSortValue,
   normalizePetSizeValues,
+  normalizePetTypeValue,
+  normalizeLifeStageValue,
   normalizeOptionValues,
   normalizeCollectionValue,
   parseMinRatingParam,
@@ -43,6 +45,8 @@ type UseProductListCatalogArgs = {
   petSizes: string[];
   materials: string[];
   colors: string[];
+  petType?: string;
+  lifeStage?: string;
   collection: string;
   categoryId: number | undefined;
   sortBy: string;
@@ -65,6 +69,8 @@ type UseProductListCatalogArgs = {
   setPetSizes: Dispatch<SetStateAction<string[]>>;
   setMaterials: Dispatch<SetStateAction<string[]>>;
   setColors: Dispatch<SetStateAction<string[]>>;
+  setPetType?: Dispatch<SetStateAction<string>>;
+  setLifeStage?: Dispatch<SetStateAction<string>>;
   setPriceFilterTouched: Dispatch<SetStateAction<boolean>>;
   setPriceRange: Dispatch<SetStateAction<[number, number]>>;
   setCatalogFacets?: Dispatch<SetStateAction<CatalogFacetsResponse | null>>;
@@ -83,6 +89,8 @@ export const useProductListCatalog = ({
   petSizes,
   materials,
   colors,
+  petType = '',
+  lifeStage = '',
   collection,
   categoryId,
   sortBy,
@@ -105,6 +113,8 @@ export const useProductListCatalog = ({
   setPetSizes,
   setMaterials,
   setColors,
+  setPetType,
+  setLifeStage,
   setPriceFilterTouched,
   setPriceRange,
   setCatalogFacets,
@@ -172,7 +182,9 @@ export const useProductListCatalog = ({
         || filters.maxPrice !== undefined
         || (filters.petSizes && filters.petSizes.length > 0)
         || (filters.materials && filters.materials.length > 0)
-        || (filters.colors && filters.colors.length > 0),
+        || (filters.colors && filters.colors.length > 0)
+        || Boolean(filters.petType)
+        || Boolean(filters.lifeStage),
       );
       if (localizedProducts.length === 0 && pageData.total === 0 && !hasActiveRefinementFilters) {
         const snapshot = loadProductCatalogSnapshot();
@@ -329,12 +341,14 @@ export const useProductListCatalog = ({
     petSizes,
     materials,
     colors,
+    petType: normalizePetTypeValue(petType) || undefined,
+    lifeStage: normalizeLifeStageValue(lifeStage) || undefined,
     collection: collection || undefined,
     includeChildren: categoryId ? true : undefined,
     sort: sortBy,
     page,
     size: pageSize,
-  }), [brand, categoryId, collection, colors, inStockOnly, materials, minRating, pageSize, petSizes, priceFilterTouched, priceRange, sortBy]);
+  }), [brand, categoryId, collection, colors, inStockOnly, lifeStage, materials, minRating, pageSize, petSizes, petType, priceFilterTouched, priceRange, sortBy]);
 
   useEffect(() => {
     const kw = normalizeSearchValue(searchParams.get('keyword') || '');
@@ -348,6 +362,8 @@ export const useProductListCatalog = ({
     const requestedPetSizes = normalizePetSizeValues(searchParams.getAll('petSize').length ? searchParams.getAll('petSize') : [searchParams.get('petSize')]);
     const requestedMaterials = normalizeOptionValues(searchParams.getAll('material'), VALID_MATERIALS);
     const requestedColors = normalizeOptionValues(searchParams.getAll('color'), VALID_COLORS);
+    const requestedPetType = normalizePetTypeValue(searchParams.get('petType'));
+    const requestedLifeStage = normalizeLifeStageValue(searchParams.get('lifeStage'));
     const requestedMinPrice = parsePriceParam(searchParams.get('minPrice'));
     const requestedMaxPrice = parsePriceParam(searchParams.get('maxPrice'));
     const requestedPriceFilterTouched = requestedMinPrice !== undefined || requestedMaxPrice !== undefined;
@@ -366,6 +382,8 @@ export const useProductListCatalog = ({
     setPetSizes(requestedPetSizes);
     setMaterials(requestedMaterials);
     setColors(requestedColors);
+    setPetType?.(requestedPetType);
+    setLifeStage?.(requestedLifeStage);
     setPriceFilterTouched(requestedPriceFilterTouched);
     if (requestedPriceFilterTouched) {
       setPriceRange(requestedPriceRange);
@@ -380,6 +398,8 @@ export const useProductListCatalog = ({
       petSizes: requestedPetSizes,
       materials: requestedMaterials,
       colors: requestedColors,
+      petType: requestedPetType || undefined,
+      lifeStage: requestedLifeStage || undefined,
       collection: activeCollection || undefined,
       includeChildren: cid ? true : undefined,
       sort: requestedSort,

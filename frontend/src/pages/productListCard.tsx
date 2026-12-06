@@ -8,6 +8,8 @@ import { getOptimizedImageUrl, buildResponsiveImageSrcSet } from '../utils/media
 import { productImageFallback } from '../utils/productMedia';
 import { getLowStockCount } from '../utils/conversionConfig';
 import { getProductVariants } from '../utils/productOptions';
+import { assessProductForPet, type PetFitReasonCode } from '../utils/petFit';
+import '../styles/pet-domain.css';
 import {
   MAX_CARD_VARIANT_SWATCHES,
   buildVariantQueryParam,
@@ -66,35 +68,7 @@ const PET_SPECIES_MATCHERS: Record<string, { latin: RegExp; cjk?: RegExp }> = {
 export const doesProductFitPet = (product: Product, pet?: PetProfile | null): boolean => {
   const petName = String(pet?.name || '').trim();
   if (!pet || !petName) return false;
-  const specValues = product.specifications
-    ? Object.values(product.specifications).map((value) => String(value || ''))
-    : [];
-  const haystack = [
-    product.name,
-    product.description,
-    product.brand,
-    (product as { categoryName?: string }).categoryName,
-    ...specValues,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  if (!haystack.trim()) return false;
-
-  const breed = String(pet.breed || '').trim().toLowerCase();
-  if (breed.length >= 3 && haystack.toLowerCase().includes(breed)) {
-    return true;
-  }
-
-  const normalizedType = String(pet.petType || '').trim().toUpperCase();
-  const matcher = PET_SPECIES_MATCHERS[normalizedType];
-  if (matcher) {
-    if (matcher.latin.test(haystack)) return true;
-    if (matcher.cjk && matcher.cjk.test(haystack)) return true;
-    return false;
-  }
-
-  const fallbackToken = normalizedType.toLowerCase().replace(/_/g, ' ').trim();
-  return fallbackToken.length >= 3 && haystack.toLowerCase().includes(fallbackToken);
+  return assessProductForPet(product, pet).fits;
 };
 
 export const consumePreselectedQuickAddOptions = (product: Product): Record<string, string> | null => {
@@ -116,16 +90,36 @@ export const ProductListConfidenceStrip: React.FC<{
   const quickReady = !soldOut && (Boolean(selectedVariant) || isQuickAddReady(product));
   const lowStock = getLowStockCount(effectiveStock);
   const activePetName = String(activePet?.name || '').trim();
-  const fitsActivePet = Boolean(activePetName && doesProductFitPet(product, activePet));
+  const petFit = activePetName ? assessProductForPet(product, activePet) : null;
+  const primaryReason: PetFitReasonCode | undefined = petFit?.cautions[0] ?? petFit?.reasons[0];
   return (
     <div className="product-list__confidenceStrip">
-      {fitsActivePet ? (
-        <span
-          className="product-list__confidencePill product-list__confidencePill--petFit"
-          data-fits-pet-badge="true"
-        >
-          <ShopIcon path={SI.heart} aria-hidden="true" />
-          {t('pages.productList.fitsPetBadge', { pet: activePetName })}
+      {petFit && petFit.status !== 'neutral' ? (
+        petFit.fits ? (
+          <span
+            className="product-list__confidencePill product-list__confidencePill--petFit"
+            data-fits-pet-badge="true"
+            title={primaryReason ? t(`petDomain.reasons.${primaryReason}`) : undefined}
+          >
+            <ShopIcon path={SI.heart} aria-hidden="true" />
+            {petFit.status === 'great'
+              ? t('petDomain.fitGreat', { pet: activePetName })
+              : t('pages.productList.fitsPetBadge', { pet: activePetName })}
+          </span>
+        ) : (
+          <span
+            className="pet-fit-pill pet-fit-pill--caution"
+            data-pet-fit-caution="true"
+            title={primaryReason ? t(`petDomain.reasons.${primaryReason}`) : undefined}
+          >
+            <ShopIcon path={SI.alert} aria-hidden="true" />
+            {t('petDomain.fitCaution', { pet: activePetName })}
+          </span>
+        )
+      ) : null}
+      {petFit && primaryReason && petFit.status !== 'neutral' ? (
+        <span className={`pet-fit-reasonChip${petFit.cautions.length > 0 ? ' pet-fit-reasonChip--caution' : ''}`}>
+          {t(`petDomain.reasons.${primaryReason}`)}
         </span>
       ) : null}
       {!soldOut && (

@@ -2249,4 +2249,58 @@ describe('ProductDetail polish and server review pagination', () => {
     });
     (hasStoredValue as jest.Mock).mockReturnValue(false);
   });
+
+  it('renders Round 11 pet nutrition callout, pet fit assessment, supply estimate, and nutrition Q&A starters for consumable food products', async () => {
+    clearPetProfilesCache();
+    const foodProduct = {
+      ...loadedProduct,
+      id: 303,
+      name: 'Grain-Free Salmon Adult Cat Kibble 2kg',
+      description: 'Complete adult cat nutrition with salmon protein and omega support',
+      categoryId: 1,
+      specifications: {
+        Species: 'Cat',
+        'Life Stage': 'Adult',
+        Protein: '36% Salmon',
+        Allergens: 'Grain-Free',
+        Weight: '2 kg',
+      },
+      optionGroups: [],
+      variants: [],
+    };
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: foodProduct });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [{ id: 18, name: 'Mochi', petType: 'CAT', breed: 'Siamese', birthday: '2022-05-01', weight: 4.5, size: 'SMALL' }],
+    });
+    (getLocalStorageItem as jest.Mock).mockImplementation((key: string) => (key === 'token' ? 'pet-food-jwt' : null));
+    (hasStoredValue as jest.Mock).mockImplementation((key?: string) => key === 'token');
+
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={['/products/303']}>
+          <Routes>
+            <Route path="/products/:id" element={<ProductDetail />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await screen.findByRole('heading', { name: 'Grain-Free Salmon Adult Cat Kibble 2kg' });
+      const specCallout = await screen.findByTestId('pdp-pet-spec-callout');
+      expect(specCallout).toHaveTextContent('36% Salmon');
+      expect(specCallout).toHaveTextContent('petDomain.grainFreeTag');
+
+      const fitSummary = await screen.findByTestId('pdp-pet-fit-summary');
+      expect(fitSummary).toHaveTextContent('petDomain.fitGreat');
+      expect(fitSummary).toHaveTextContent('petDomain.reasons.speciesMatch');
+
+      const supplyHint = await screen.findByTestId('pdp-pet-supply-hint');
+      expect(supplyHint).toHaveTextContent('petDomain.supplyFood');
+
+      expect(container.querySelector('[data-qa-starter="nutrition"]')).toBeTruthy();
+      expect(container.querySelector('[data-qa-starter="feeding"]')).toBeTruthy();
+    } finally {
+      (getLocalStorageItem as jest.Mock).mockReset();
+      (hasStoredValue as jest.Mock).mockReturnValue(false);
+    }
+  });
 });

@@ -27,6 +27,13 @@ import { getLocalizedOptionLabel, isSizeOptionName } from '../utils/localizedPro
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { getOptionValueStockState, type ProductOptionGroup } from '../utils/productOptions';
 import {
+  assessProductForPet,
+  estimateConsumableSupply,
+  extractProductPetSpecs,
+} from '../utils/petFit';
+import { formatProductSpecLabel } from '../utils/productSpecLabels';
+import '../styles/pet-domain.css';
+import {
   normalizeSizeCalculatorWeight,
   PRODUCT_SIZE_CALCULATOR_MAX_WEIGHT_KG,
   renderTrustIcon,
@@ -525,6 +532,21 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
     sizeOptionGroup,
     language,
   });
+  const petSpecs = extractProductPetSpecs(product);
+  const activePetName = String(savedPetProfile?.name || '').trim();
+  const petFit = activePetName ? assessProductForPet(product, savedPetProfile) : null;
+  const supplyEstimate = estimateConsumableSupply(product, savedPetProfile, quantity);
+  const hasPetSpecHighlights = Boolean(
+    petSpecs.speciesTags.length
+    || petSpecs.lifeStages.length
+    || petSpecs.protein
+    || petSpecs.allergens
+    || petSpecs.flavor
+    || petSpecs.formula
+    || petSpecs.coatType
+    || petSpecs.isGrainFree
+    || petSpecs.isSensitiveSafe,
+  );
   const isSignedIn = Boolean(getLocalStorageItem('token')) || hasStoredValue('token');
   const effectiveLoyaltyMultiplier = isSignedIn
     && Number.isFinite(loyaltyTierMultiplier)
@@ -684,6 +706,139 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                     </li>
                   ) : null}
                 </ul>
+
+                {hasPetSpecHighlights ? (
+                  <div className="pet-spec-callout" data-testid="pdp-pet-spec-callout">
+                    <div className="pet-spec-callout__title">
+                      <span>{t('petDomain.specCalloutTitle')}</span>
+                      <div className="pet-fit-reasons">
+                        {petSpecs.isGrainFree ? <ShopTag color="green">{t('petDomain.grainFreeTag')}</ShopTag> : null}
+                        {petSpecs.isSensitiveSafe ? <ShopTag color="cyan">{t('petDomain.sensitiveSafeTag')}</ShopTag> : null}
+                      </div>
+                    </div>
+                    <div className="pet-spec-callout__grid">
+                      {petSpecs.speciesTags.length > 0 ? (
+                        <div className="pet-spec-callout__item">
+                          <span className="pet-spec-callout__label">{formatProductSpecLabel('species', t)}</span>
+                          <span className="pet-spec-callout__value">
+                            {petSpecs.speciesTags.map((code) => t(`petDomain.species.${code}`)).join(' / ')}
+                          </span>
+                        </div>
+                      ) : null}
+                      {petSpecs.lifeStages.length > 0 ? (
+                        <div className="pet-spec-callout__item">
+                          <span className="pet-spec-callout__label">{formatProductSpecLabel('life stage', t)}</span>
+                          <span className="pet-spec-callout__value">
+                            {petSpecs.lifeStages.map((stage) => t(`petDomain.lifeStages.${stage}`)).join(' / ')}
+                          </span>
+                        </div>
+                      ) : null}
+                      {petSpecs.protein ? (
+                        <div className="pet-spec-callout__item">
+                          <span className="pet-spec-callout__label">{formatProductSpecLabel('protein', t)}</span>
+                          <span className="pet-spec-callout__value">{petSpecs.protein}</span>
+                        </div>
+                      ) : null}
+                      {petSpecs.allergens ? (
+                        <div className="pet-spec-callout__item">
+                          <span className="pet-spec-callout__label">{formatProductSpecLabel('allergens', t)}</span>
+                          <span className="pet-spec-callout__value">{petSpecs.allergens}</span>
+                        </div>
+                      ) : null}
+                      {petSpecs.flavor ? (
+                        <div className="pet-spec-callout__item">
+                          <span className="pet-spec-callout__label">{formatProductSpecLabel('flavor', t)}</span>
+                          <span className="pet-spec-callout__value">{petSpecs.flavor}</span>
+                        </div>
+                      ) : null}
+                      {petSpecs.formula ? (
+                        <div className="pet-spec-callout__item">
+                          <span className="pet-spec-callout__label">{formatProductSpecLabel('formula', t)}</span>
+                          <span className="pet-spec-callout__value">{petSpecs.formula}</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                {(petFit && petFit.status !== 'neutral') || (!sizeOptionGroup && namedSavedPets.length >= 2 && setActivePetId) ? (
+                  <div className="product-pet-autofit" data-testid="pdp-pet-fit-summary">
+                    {!sizeOptionGroup && namedSavedPets.length >= 2 && setActivePetId ? (
+                      <div
+                        className="product-pet-switcher"
+                        role="group"
+                        aria-label={t('pages.productDetail.petSwitcherLabel')}
+                      >
+                        <span className="product-pet-switcher__label">{t('pages.productDetail.petSwitcherLabel')}</span>
+                        <div className="product-pet-switcher__pills">
+                          {namedSavedPets.map((pet) => {
+                            const selected = savedPetProfile?.id === pet.id;
+                            return (
+                              <button
+                                key={pet.id}
+                                type="button"
+                                className={`product-pet-switcher__pill${selected ? ' product-pet-switcher__pill--active' : ''}`}
+                                aria-pressed={selected}
+                                onClick={() => setActivePetId(pet.id)}
+                              >
+                                {pet.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                    {petFit && petFit.status !== 'neutral' ? (
+                      <div className="pet-fit-reasons">
+                        <span className={`pet-fit-pill pet-fit-pill--${petFit.status}`}>
+                          <ShopIcon path={petFit.fits ? SI.checkCircle : SI.alert} aria-hidden="true" />
+                          {petFit.status === 'great'
+                            ? t('petDomain.fitGreat', { pet: activePetName })
+                            : petFit.fits
+                              ? t('petDomain.fitGood', { pet: activePetName })
+                              : t('petDomain.fitCaution', { pet: activePetName })}
+                        </span>
+                        {petFit.cautions.map((code) => (
+                          <span key={`caution-${code}`} className="pet-fit-reasonChip pet-fit-reasonChip--caution">
+                            {t(`petDomain.reasons.${code}`)}
+                          </span>
+                        ))}
+                        {petFit.reasons.map((code) => (
+                          <span key={`reason-${code}`} className="pet-fit-reasonChip">
+                            {t(`petDomain.reasons.${code}`)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {supplyEstimate ? (
+                  <div className="pet-supply-hint" data-testid="pdp-pet-supply-hint">
+                    <span>
+                      {supplyEstimate.kind === 'filter'
+                        ? t('petDomain.supplyFilter', {
+                            days: supplyEstimate.daysPerUnit,
+                            total: supplyEstimate.totalDays,
+                            qty: quantity,
+                          })
+                        : supplyEstimate.dailyGrams !== undefined
+                          ? t('petDomain.supplyFood', {
+                              daily: supplyEstimate.dailyGrams,
+                              days: supplyEstimate.daysPerUnit,
+                            })
+                          : t('petDomain.supplyGeneral', {
+                              days: supplyEstimate.daysPerUnit,
+                              weeks: supplyEstimate.recommendedIntervalWeeks,
+                            })}
+                    </span>
+                    {supplyEstimate.recommendedQtyForTwoMonths > quantity ? (
+                      <span className="pet-supply-hint__meta">
+                        {t('petDomain.supplyTwoMonthTip', { qty: supplyEstimate.recommendedQtyForTwoMonths })}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 <ProductDetailMobileBuyBar
                   buyNowBlocked={buyNowBlocked}
@@ -1488,6 +1643,17 @@ export const ProductDetailSizeGuideModal: React.FC<ProductDetailSizeGuideModalPr
       <div>
         <strong>{t('pages.productDetail.sizeGuideBack')}</strong>
         <span>{t('pages.productDetail.sizeGuideBackText')}</span>
+      </div>
+    </div>
+    <div className="pet-spec-callout">
+      <div className="pet-spec-callout__title">{t('petDomain.sizeGuideCareTitle')}</div>
+      <div className="pet-spec-callout__grid">
+        <div className="pet-spec-callout__item">
+          <span className="pet-spec-callout__value">{t('petDomain.sizeGuideFeedingRule')}</span>
+        </div>
+        <div className="pet-spec-callout__item">
+          <span className="pet-spec-callout__value">{t('petDomain.sizeGuideHydrationRule')}</span>
+        </div>
       </div>
     </div>
   </ShopModal>

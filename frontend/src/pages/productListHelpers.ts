@@ -3,6 +3,7 @@ import type { BrandPublic, ProductPublic as Product, CategoryPublic } from '../t
 import { getProductOptionGroups, getProductVariants } from '../utils/productOptions';
 import { conversionConfig, getLowStockCount } from '../utils/conversionConfig';
 import { resolveProductImage } from '../utils/productMedia';
+import { extractProductPetSpecs } from '../utils/petFit';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
 import {
@@ -50,6 +51,8 @@ export const VALID_SORT_VALUES = new Set([
   'name',
 ]);
 export const VALID_PET_SIZES = new Set(['Small', 'Medium', 'Large']);
+export const VALID_PET_TYPES = new Set(['DOG', 'CAT', 'SMALL_PET']);
+export const VALID_LIFE_STAGES = new Set(['JUNIOR', 'ADULT', 'SENIOR']);
 export const VALID_MATERIALS = new Set(['Cotton', 'Nylon', 'Silicone', 'Wood']);
 export const VALID_COLORS = new Set(['Black', 'Blue', 'Green', 'Pink']);
 export const VALID_COLLECTIONS = new Set(['smart-devices']);
@@ -67,6 +70,14 @@ export const normalizeSortValue = (value: string | null | undefined) =>
   value && VALID_SORT_VALUES.has(value) ? value : 'default';
 export const normalizePetSizeValue = (value: string | null | undefined) =>
   value && VALID_PET_SIZES.has(value) ? value : '';
+export const normalizePetTypeValue = (value: string | null | undefined) => {
+  const normalized = String(value || '').trim().toUpperCase();
+  return VALID_PET_TYPES.has(normalized) ? normalized : '';
+};
+export const normalizeLifeStageValue = (value: string | null | undefined) => {
+  const normalized = String(value || '').trim().toUpperCase();
+  return VALID_LIFE_STAGES.has(normalized) ? normalized : '';
+};
 export const normalizePetSizeValues = (values: Array<string | null | undefined>) =>
   values.reduce<string[]>((normalized, value) => {
     const next = normalizePetSizeValue(value);
@@ -225,6 +236,8 @@ export type ProductListUrlOverrides = Partial<{
   petSizes: string[];
   materials: string[];
   colors: string[];
+  petType: string;
+  lifeStage: string;
   priceRange: [number, number];
   priceFilterTouched: boolean;
   page: number;
@@ -239,6 +252,8 @@ export type ProductFetchFilters = {
   petSizes?: string[];
   materials?: string[];
   colors?: string[];
+  petType?: string;
+  lifeStage?: string;
   collection?: string;
   includeChildren?: boolean;
   sort?: string;
@@ -310,6 +325,8 @@ export type ProductListRefinementFilters = {
   petSizes: string[];
   materials: string[];
   colors: string[];
+  petType?: string;
+  lifeStage?: string;
 };
 
 export type PersonalizedSortContext = {
@@ -386,13 +403,17 @@ export const resolveActiveFilterCount = (
   brand = '',
   inStockOnly = false,
   minRating?: number,
+  petType = '',
+  lifeStage = '',
 ) => Number(priceFilterActive)
   + Number(petSizes.length > 0)
   + Number(materials.length > 0)
   + Number(colors.length > 0)
   + Number(Boolean(normalizeBrandValue(brand)))
   + Number(Boolean(inStockOnly))
-  + Number(minRating !== undefined && minRating > 0);
+  + Number(minRating !== undefined && minRating > 0)
+  + Number(Boolean(normalizePetTypeValue(petType)))
+  + Number(Boolean(normalizeLifeStageValue(lifeStage)));
 
 export const resolveProductRatingScore = (product: Product): number => {
   if (Number.isFinite(Number(product.averageRating)) && Number(product.averageRating) > 0) {
@@ -414,6 +435,8 @@ export const filterProductsByRefinements = (
   const normalizedBrand = normalizeBrandValue(filters.brand).toLowerCase();
   const inStockOnly = Boolean(filters.inStockOnly);
   const minRating = filters.minRating;
+  const normalizedPetType = normalizePetTypeValue(filters.petType);
+  const normalizedLifeStage = normalizeLifeStageValue(filters.lifeStage);
   const hasSpecFilters = petSizes.length > 0 || materials.length > 0 || colors.length > 0;
   return products.filter((product) => {
     const price = getPrice(product);
@@ -433,7 +456,18 @@ export const filterProductsByRefinements = (
     const matchMaterial = materials.length === 0 || materials.some((material) => specText.includes(material));
     const matchColor = colors.length === 0
       || colors.some((color) => specText.includes(color) || productName.includes(color));
-    return matchPrice && matchBrand && matchInStock && matchRating && matchSize && matchMaterial && matchColor;
+    let matchPetType = true;
+    let matchLifeStage = true;
+    if (normalizedPetType || normalizedLifeStage) {
+      const petSpecs = extractProductPetSpecs(product);
+      if (normalizedPetType) {
+        matchPetType = petSpecs.speciesTags.length === 0 || petSpecs.speciesTags.includes(normalizedPetType as 'DOG' | 'CAT' | 'SMALL_PET');
+      }
+      if (normalizedLifeStage) {
+        matchLifeStage = petSpecs.lifeStages.length === 0 || petSpecs.lifeStages.includes(normalizedLifeStage as 'JUNIOR' | 'ADULT' | 'SENIOR');
+      }
+    }
+    return matchPrice && matchBrand && matchInStock && matchRating && matchSize && matchMaterial && matchColor && matchPetType && matchLifeStage;
   });
 };
 
@@ -760,7 +794,7 @@ export const buildProductListSortOptions = (t: ProductListTranslate) => ([
 export type ProductListRefinementTagData = {
   key: string;
   label: string;
-  kind: 'category' | 'brand' | 'inStock' | 'minRating' | 'price' | 'size' | 'material' | 'color';
+  kind: 'category' | 'brand' | 'inStock' | 'minRating' | 'price' | 'size' | 'material' | 'color' | 'petType' | 'lifeStage';
   value?: string;
 };
 
@@ -776,6 +810,8 @@ export const buildProductListActiveRefinementTagData = (params: {
   petSizes: string[];
   materials: string[];
   colors: string[];
+  petType?: string;
+  lifeStage?: string;
   optionLabels: Map<string, string>;
 }): ProductListRefinementTagData[] => {
   const tags: ProductListRefinementTagData[] = [];
@@ -835,6 +871,24 @@ export const buildProductListActiveRefinementTagData = (params: {
     kind: 'color',
     value,
   }));
+  const normalizedPetType = normalizePetTypeValue(params.petType);
+  if (normalizedPetType) {
+    tags.push({
+      key: `petType-${normalizedPetType}`,
+      label: `${params.t('petDomain.filterSpecies')}: ${params.t(`petDomain.species.${normalizedPetType}`)}`,
+      kind: 'petType',
+      value: normalizedPetType,
+    });
+  }
+  const normalizedLifeStage = normalizeLifeStageValue(params.lifeStage);
+  if (normalizedLifeStage) {
+    tags.push({
+      key: `lifeStage-${normalizedLifeStage}`,
+      label: `${params.t('petDomain.filterLifeStage')}: ${params.t(`petDomain.lifeStages.${normalizedLifeStage}`)}`,
+      kind: 'lifeStage',
+      value: normalizedLifeStage,
+    });
+  }
   return tags;
 };
 

@@ -32,6 +32,8 @@ import {
   normalizeSearchValue,
   normalizeSortValue,
   normalizePetSizeValues,
+  normalizePetTypeValue,
+  normalizeLifeStageValue,
   normalizeCollectionValue,
   parseMinRatingParam,
   parsePositiveId,
@@ -121,6 +123,8 @@ const ProductList: React.FC = () => {
   );
   const [materials, setMaterials] = useState<string[]>([]);
   const [colors, setColors] = useState<string[]>([]);
+  const [petType, setPetType] = useState<string>(() => normalizePetTypeValue(searchParams.get('petType')));
+  const [lifeStage, setLifeStage] = useState<string>(() => normalizeLifeStageValue(searchParams.get('lifeStage')));
   const [quickAddProduct, setQuickAddProduct] = useState<Product | null>(null);
   const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
   const [quickAddOptions, setQuickAddOptions] = useState<Record<string, string>>({});
@@ -377,6 +381,8 @@ const ProductList: React.FC = () => {
     petSizes,
     materials,
     colors,
+    petType,
+    lifeStage,
     sortBy,
     categoryId,
     productTotal,
@@ -461,6 +467,8 @@ const ProductList: React.FC = () => {
     petSizes,
     materials,
     colors,
+    petType,
+    lifeStage,
     collection,
     categoryId,
     sortBy,
@@ -483,6 +491,8 @@ const ProductList: React.FC = () => {
     setPetSizes,
     setMaterials,
     setColors,
+    setPetType,
+    setLifeStage,
     setPriceFilterTouched,
     setPriceRange,
     setCatalogFacets,
@@ -547,6 +557,8 @@ const ProductList: React.FC = () => {
     updatePetSizes,
     updateMaterials,
     updateColors,
+    updatePetType,
+    updateLifeStage,
     commitPriceRange,
     applySort,
     handleSearch,
@@ -568,6 +580,8 @@ const ProductList: React.FC = () => {
     minRating,
     materials,
     petSizes,
+    petType,
+    lifeStage,
     priceFilterTouched,
     priceRange,
     priceMax,
@@ -587,6 +601,8 @@ const ProductList: React.FC = () => {
     setFilterDrawerOpen,
     setMaterials,
     setPetSizes,
+    setPetType,
+    setLifeStage,
     setPriceFilterTouched,
     setPriceRange,
     setPriceMax,
@@ -613,6 +629,8 @@ const ProductList: React.FC = () => {
     petSizes,
     materials,
     colors,
+    petType,
+    lifeStage,
     optionLabels,
   }), [
     brand,
@@ -620,11 +638,13 @@ const ProductList: React.FC = () => {
     displayedPriceRange,
     formatMoney,
     inStockOnly,
+    lifeStage,
     materials,
     minRating,
     normalizeCategoryTitle,
     optionLabels,
     petSizes,
+    petType,
     priceFilterActive,
     selectedCategory,
     t,
@@ -667,8 +687,16 @@ const ProductList: React.FC = () => {
     }
     if (tag.kind === 'color' && tag.value) {
       updateColors(colors.filter((item) => item !== tag.value));
+      return;
     }
-  }, [buildProductsUrl, colors, materials, maxCatalogPrice, navigate, petSizes, updateBrand, updateColors, updateInStockOnly, updateMaterials, updateMinRating, updatePetSizes]);
+    if (tag.kind === 'petType') {
+      updatePetType('');
+      return;
+    }
+    if (tag.kind === 'lifeStage') {
+      updateLifeStage('');
+    }
+  }, [buildProductsUrl, colors, materials, maxCatalogPrice, navigate, petSizes, updateBrand, updateColors, updateInStockOnly, updateLifeStage, updateMaterials, updateMinRating, updatePetSizes, updatePetType]);
   const activeRefinementTags = useMemo(
     () => activeRefinementTagData.map((tag) => ({
       key: tag.key,
@@ -866,6 +894,8 @@ const ProductList: React.FC = () => {
     setPetSizes([]);
     setMaterials([]);
     setColors([]);
+    setPetType('');
+    setLifeStage('');
     setPriceRange([0, maxCatalogPrice]);
     setPriceMax(null);
     setPriceFilterTouched(false);
@@ -883,6 +913,8 @@ const ProductList: React.FC = () => {
       petSizes: [],
       materials: [],
       colors: [],
+      petType: '',
+      lifeStage: '',
       priceRange: [0, maxCatalogPrice],
       maxPrice: null,
       priceFilterTouched: false,
@@ -1130,6 +1162,8 @@ const ProductList: React.FC = () => {
       minRating={minRating}
       petSizeOptions={petSizeOptions}
       petSizes={petSizes}
+      petType={petType}
+      lifeStage={lifeStage}
       priceFilterActive={priceFilterActive}
       priceMax={priceMax}
       priceStep={priceStep}
@@ -1144,6 +1178,8 @@ const ProductList: React.FC = () => {
       updateMaterials={updateMaterials}
       updateMinRating={updateMinRating}
       updatePetSizes={updatePetSizes}
+      updatePetType={updatePetType}
+      updateLifeStage={updateLifeStage}
     />
   );
 

@@ -1359,4 +1359,75 @@ describe('ProductList active result context', () => {
     expect(screen.getByRole('button', { name: 'Smart Feeders' })).toHaveTextContent('(4)');
     expect(brandApi.getById).toHaveBeenCalledWith(5, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
+
+  it('filters by Round 11 petType and lifeStage facet pills and shows explainable petFit chips', async () => {
+    clearPetProfilesCache();
+    mockStorage.set('token', 'round11-plp-token');
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
+    (productApi.getPersonalizedRecommendations as jest.Mock).mockResolvedValue({ data: [] });
+    (petProfileApi.getMine as jest.Mock).mockResolvedValueOnce({
+      data: [{ id: 15, name: 'Mochi', petType: 'CAT', breed: 'Siamese', birthday: '2016-01-01', weight: 4, size: 'SMALL' }],
+    });
+    (productApi.getFacets as jest.Mock).mockResolvedValue({
+      data: {
+        totalMatching: 1,
+        inStockCount: 1,
+        discountCount: 0,
+        brands: [],
+        petSizes: [],
+        materials: [],
+        colors: [],
+        petTypes: [{ value: 'CAT', count: 3 }],
+        lifeStages: [{ value: 'SENIOR', count: 2 }],
+        ratingThresholds: {},
+      },
+    });
+    (productApi.getPage as jest.Mock).mockResolvedValue({
+      data: {
+        items: [{
+          ...catalogProduct,
+          id: 202,
+          name: 'Grain-Free Senior Cat Salmon Dry Food 2kg',
+          specifications: { Species: 'Cat', 'Life Stage': 'Senior', Formula: 'Grain-free', Weight: '2 kg' },
+        }],
+        page: 0,
+        size: 12,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+
+    try {
+      const { container } = renderProductList('/products');
+      await screen.findAllByText('Grain-Free Senior Cat Salmon Dry Food 2kg');
+
+      expect(container.querySelector('[data-fits-pet-badge="true"]')).toBeTruthy();
+
+      const catFilterBtn = container.querySelector('[data-pet-type-filter="CAT"]') as HTMLButtonElement;
+      expect(catFilterBtn).toBeTruthy();
+      expect(catFilterBtn).toHaveTextContent('(3)');
+      fireEvent.click(catFilterBtn);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('/products?petType=CAT');
+      });
+
+      const seniorFilterBtn = container.querySelector('[data-life-stage-filter="SENIOR"]') as HTMLButtonElement;
+      expect(seniorFilterBtn).toBeTruthy();
+      fireEvent.click(seniorFilterBtn);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location')).toHaveTextContent('petType=CAT&lifeStage=SENIOR');
+        expect(productApi.getPage).toHaveBeenLastCalledWith(
+          undefined,
+          undefined,
+          false,
+          expect.objectContaining({ petType: 'CAT', lifeStage: 'SENIOR' }),
+          expect.any(Object),
+        );
+      });
+    } finally {
+      mockStorage.delete('token');
+    }
+  });
 });
