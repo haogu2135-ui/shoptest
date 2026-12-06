@@ -168,25 +168,32 @@ export const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   }, [normalizedQaQuery, qaFilterMode, qaSort, questions]);
   const productCategoryKind = useMemo(() => classifyPetProductCategory(product), [product]);
   const qaStarters = useMemo(() => {
-    const base = [
+    if (productCategoryKind === 'food' || productCategoryKind === 'treats') {
+      return [
+        { key: 'nutrition', text: t('petDomain.qaStarterNutrition') },
+        { key: 'feeding', text: t('petDomain.qaStarterFeeding') },
+        { key: 'delivery', text: t('pages.productDetail.qaStarterDelivery') },
+      ];
+    }
+    if (productCategoryKind === 'hydration' || productCategoryKind === 'feeding_tech') {
+      return [
+        { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
+        { key: 'feeding', text: t('petDomain.qaStarterFeeding') },
+        { key: 'safety', text: t('petDomain.qaStarterSafety') },
+      ];
+    }
+    if (productCategoryKind !== 'general') {
+      return [
+        { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
+        { key: 'safety', text: t('petDomain.qaStarterSafety') },
+        { key: 'delivery', text: t('pages.productDetail.qaStarterDelivery') },
+      ];
+    }
+    return [
       { key: 'sizing', text: t('pages.productDetail.qaStarterSizing') },
       { key: 'materials', text: t('pages.productDetail.qaStarterMaterials') },
       { key: 'delivery', text: t('pages.productDetail.qaStarterDelivery') },
     ];
-    if (productCategoryKind === 'food' || productCategoryKind === 'treats') {
-      base.unshift(
-        { key: 'nutrition', text: t('petDomain.qaStarterNutrition') },
-        { key: 'feeding', text: t('petDomain.qaStarterFeeding') },
-      );
-    } else if (productCategoryKind === 'hydration' || productCategoryKind === 'feeding_tech') {
-      base.unshift(
-        { key: 'feeding', text: t('petDomain.qaStarterFeeding') },
-        { key: 'safety', text: t('petDomain.qaStarterSafety') },
-      );
-    } else if (productCategoryKind !== 'general') {
-      base.push({ key: 'safety', text: t('petDomain.qaStarterSafety') });
-    }
-    return base;
   }, [productCategoryKind, t]);
 
   return (
