@@ -17,6 +17,7 @@ import {
   LOGISTICS_CARRIERS_WRITE_PERMISSION,
 } from '../utils/roles';
 import ShopButton from '../components/ShopButton';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopProgress from '../components/ShopProgress';
 import message from '../components/ShopMessage';
 import ShopTag from '../components/ShopTag';

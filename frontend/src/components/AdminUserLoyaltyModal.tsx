@@ -13,6 +13,7 @@ import { getApiErrorMessage } from '../utils/apiError';
 import { formatSafeDateTime } from '../utils/dateFormat';
 import ShopAlert from './ShopAlert';
 import ShopButton from './ShopButton';
+import { ShopIcon, SI } from './ShopIcon';
 import ShopInput from './ShopInput';
 import ShopInputNumber from './ShopInputNumber';
 import ShopModal from './ShopModal';

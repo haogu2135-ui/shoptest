@@ -7,6 +7,7 @@ import ShopEmpty from '../components/ShopEmpty';
 import ShopSelect from '../components/ShopSelect';
 import ShopCheckbox, { ShopCheckboxGroup } from '../components/ShopCheckbox';
 import { SafetyCertificateOutlined } from '@ant-design/icons';
+import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
