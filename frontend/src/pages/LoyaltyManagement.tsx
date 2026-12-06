@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
-import { DownloadOutlined, GiftOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -343,7 +342,7 @@ const LoyaltyManagement: React.FC = () => {
             <ShopButton
               size="small"
               type="primary"
-              icon={<GiftOutlined />}
+              icon={<ShopIcon path={SI.gift}  />}
               aria-label={adjustAriaLabel}
               title={adjustAriaLabel}
               onClick={() => openAdjustModal(record)}
@@ -439,14 +438,14 @@ const LoyaltyManagement: React.FC = () => {
         </div>
         <ShopSpace wrap>
           <ShopButton
-            icon={<ReloadOutlined />}
+            icon={<ShopIcon path={SI.reload}  />}
             loading={loading}
             onClick={() => { void fetchLoyaltyConsole(pageState.page, pageState.size); }}
           >
             {t('common.refresh')}
           </ShopButton>
           <ShopButton
-            icon={<DownloadOutlined />}
+            icon={<ShopIcon path={SI.download}  />}
             loading={exportingCsv}
             disabled={loading || exportingCsv || (accounts.length === 0 && pageState.total === 0)}
             onClick={() => { void handleExportCsv(); }}
@@ -547,12 +546,12 @@ const LoyaltyManagement: React.FC = () => {
               <span>{t('pages.adminLoyalty.activePoints')}</span>
             </div>
             <div className="loyalty-management-page__kpiCard" data-testid="loyalty-kpi-lifetime-issued">
-              <GiftOutlined />
+              <ShopIcon path={SI.gift}  />
               <strong>{Number(summary?.lifetimeIssuedPoints ?? 0).toLocaleString()}</strong>
               <span>{t('pages.adminLoyalty.lifetimeIssued')}</span>
             </div>
             <div className="loyalty-management-page__kpiCard" data-testid="loyalty-kpi-lifetime-redeemed">
-              <GiftOutlined />
+              <ShopIcon path={SI.gift}  />
               <strong>{Number(summary?.lifetimeRedeemedPoints ?? 0).toLocaleString()}</strong>
               <span>{t('pages.adminLoyalty.lifetimeRedeemed')}</span>
             </div>
@@ -593,7 +592,7 @@ const LoyaltyManagement: React.FC = () => {
             <ShopSpace wrap className="loyalty-management-page__filters">
               <ShopInput
                 allowClear
-                prefix={<SearchOutlined />}
+                prefix={<ShopIcon path={SI.search}  />}
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 onKeyDown={(event) => {
@@ -618,7 +617,7 @@ const LoyaltyManagement: React.FC = () => {
               />
               <ShopButton
                 type="primary"
-                icon={<SearchOutlined />}
+                icon={<ShopIcon path={SI.search}  />}
                 loading={loading}
                 onClick={() => { void fetchLoyaltyConsole(1, pageState.size, keyword.trim(), tierFilter); }}
               >

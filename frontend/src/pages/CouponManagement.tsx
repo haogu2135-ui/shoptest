@@ -10,7 +10,7 @@ import ShopModal from '../components/ShopModal';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
 import ShopConfirm from '../components/ShopConfirm';
-import { ClockCircleOutlined, CopyOutlined, DeleteOutlined, EditOutlined, GiftOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CopyOutlined, DeleteOutlined, EditOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -1276,9 +1276,9 @@ const CouponManagement: React.FC = () => {
   return (
     <div className="coupon-management-page">
       <div className="coupon-management-page__header">
-        <Title level={3} className="coupon-management-page__title"><GiftOutlined className="coupon-management-page__titleIcon" /> {t('pages.adminCoupons.title')}</Title>
+        <Title level={3} className="coupon-management-page__title"><ShopIcon path={SI.gift} className="coupon-management-page__titleIcon" /> {t('pages.adminCoupons.title')}</Title>
         <ShopSpace wrap className="coupon-management-page__actions">
-          {canWriteCoupons ? <ShopButton type="primary" icon={<PlusOutlined />} disabled={couponMutationDisabled} aria-label={createCouponLabel} title={createCouponLabel} onClick={openCreate}>{t('pages.adminCoupons.createCoupon')}</ShopButton> : null}
+          {canWriteCoupons ? <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={couponMutationDisabled} aria-label={createCouponLabel} title={createCouponLabel} onClick={openCreate}>{t('pages.adminCoupons.createCoupon')}</ShopButton> : null}
         </ShopSpace>
       </div>
 
@@ -1392,14 +1392,14 @@ const CouponManagement: React.FC = () => {
               },
               {
                 key: 'publicActive' as const,
-                icon: <GiftOutlined />,
+                icon: <ShopIcon path={SI.gift}  />,
                 count: couponOpsStats.publicActive,
                 label: t('pages.adminCoupons.filterPublicActive'),
                 ariaLabel: couponInsightLabels.publicActive,
               },
               {
                 key: 'expiringSoon' as const,
-                icon: <ClockCircleOutlined />,
+                icon: <ShopIcon path={SI.clock}  />,
                 count: couponOpsStats.expiringSoon,
                 label: t('pages.adminCoupons.filterExpiringSoon'),
                 ariaLabel: couponInsightLabels.expiringSoon,
@@ -1447,7 +1447,7 @@ const CouponManagement: React.FC = () => {
         <ShopSpace wrap>
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             placeholder={t('common.search')}
@@ -1558,7 +1558,7 @@ const CouponManagement: React.FC = () => {
         className="coupon-management-birthday"
         title={
           <ShopSpace>
-            <GiftOutlined />
+            <ShopIcon path={SI.gift}  />
             <span>{t('pages.adminCoupons.birthdayConfigTitle')}</span>
             <ShopTag color={birthdayConfigLoaded && birthdayConfig?.enabled ? 'green' : 'default'}>
               {birthdayConfigStatusLabel}
@@ -1587,7 +1587,7 @@ const CouponManagement: React.FC = () => {
                 cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${birthdayConfigLabel}`, title: `${t('common.cancel')}: ${birthdayConfigLabel}` }}
               >
                 <ShopButton
-                  icon={<GiftOutlined />}
+                  icon={<ShopIcon path={SI.gift}  />}
                   loading={birthdayCouponLoading}
                   disabled={birthdayConfigActionDisabled}
                   aria-label={runBirthdayCouponsLabel}

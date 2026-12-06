@@ -4,7 +4,7 @@ import { Form, Table } from 'antd';
 import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopCheckbox from '../components/ShopCheckbox';
 import ShopPopconfirm from '../components/ShopPopconfirm';
-import { CheckCircleOutlined, CloudSyncOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { CloudSyncOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -270,12 +270,12 @@ const ConfigCenter: React.FC = () => {
               onConfirm={handleApplyRuntime}
               disabled={actionDisabled}
             >
-              <ShopButton icon={<CheckCircleOutlined />} loading={applying} disabled={actionDisabled} aria-label={applyRuntimeActionLabel} title={applyRuntimeActionLabel}>
+              <ShopButton icon={<ShopIcon path={SI.checkCircle}  />} loading={applying} disabled={actionDisabled} aria-label={applyRuntimeActionLabel} title={applyRuntimeActionLabel}>
                 {t('pages.configCenter.applyOnly')}
               </ShopButton>
             </ShopPopconfirm>
           ) : null}
-          <ShopButton icon={<ReloadOutlined />} aria-label={refreshConfigActionLabel} title={refreshConfigActionLabel} onClick={() => loadSnapshot()} loading={loading} disabled={publishing || applying}>
+          <ShopButton icon={<ShopIcon path={SI.reload}  />} aria-label={refreshConfigActionLabel} title={refreshConfigActionLabel} onClick={() => loadSnapshot()} loading={loading} disabled={publishing || applying}>
             {t('common.refresh')}
           </ShopButton>
           {canPublishConfig ? (
@@ -370,7 +370,7 @@ const ConfigCenter: React.FC = () => {
                   title={t('pages.configCenter.runtimeApply')}
                   value={snapshot?.runtimeApplied ? t('pages.configCenter.applied') : t('pages.configCenter.notApplied')}
                   valueStyle={{ color: snapshot?.runtimeApplied ? '#1f8a4c' : '#8c6b20' }}
-                  prefix={<CheckCircleOutlined />}
+                  prefix={<ShopIcon path={SI.checkCircle}  />}
                 />
               </ShopCard>
             </div>
@@ -436,7 +436,7 @@ const ConfigCenter: React.FC = () => {
           extra={(
             <ShopInput
               allowClear
-              prefix={<SearchOutlined />}
+              prefix={<ShopIcon path={SI.search}  />}
               value={propertyKeyword}
               onChange={(event) => setPropertyKeyword(event.target.value)}
               placeholder={t('common.search')}

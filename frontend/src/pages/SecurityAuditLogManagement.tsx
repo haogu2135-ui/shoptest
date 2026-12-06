@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker, { type ShopRangeValue } from '../components/ShopRangePicker';
 import ShopInputNumber from '../components/ShopInputNumber';
-import { DeleteOutlined, DownloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -907,7 +907,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             <span>{t('pages.auditLogs.paymentFailures')}</span>
           </div>
           <div className={`audit-log-page__signal ${auditInsights.exports > 2 ? 'is-risk' : 'is-ok'}`}>
-            <DownloadOutlined />
+            <ShopIcon path={SI.download}  />
             <strong>{auditInsights.exports}</strong>
             <span>{t('pages.auditLogs.exportEvents')}</span>
           </div>
@@ -1027,7 +1027,7 @@ const SecurityAuditLogManagement: React.FC = () => {
             title={callbackMetricLabel}
             onClick={applyCallbackFilter}
           >
-            <SearchOutlined />
+            <ShopIcon path={SI.search}  />
             <strong>{auditInsights.callbackEvents}</strong>
             <span>{opsText('callbackEvents')}</span>
           </button>
@@ -1184,11 +1184,11 @@ const SecurityAuditLogManagement: React.FC = () => {
             startAriaLabel={`${auditRangeFilterLabel} - ${t('common.start')}`}
             endAriaLabel={`${auditRangeFilterLabel} - ${t('common.end')}`}
           />
-          <ShopButton icon={<SearchOutlined />} type="primary" aria-label={auditToolbarSearchLabel} title={auditToolbarSearchLabel} onClick={fetchLogs}>
+          <ShopButton icon={<ShopIcon path={SI.search}  />} type="primary" aria-label={auditToolbarSearchLabel} title={auditToolbarSearchLabel} onClick={fetchLogs}>
             {t('common.search')}
           </ShopButton>
           {canExportAuditLogs ? (
-            <ShopButton icon={<DownloadOutlined />} loading={exporting} disabled={auditActionDisabled} aria-label={auditExportToolbarLabel} title={auditExportToolbarLabel} onClick={exportLogs}>
+            <ShopButton icon={<ShopIcon path={SI.download}  />} loading={exporting} disabled={auditActionDisabled} aria-label={auditExportToolbarLabel} title={auditExportToolbarLabel} onClick={exportLogs}>
               {t('pages.auditLogs.export')}
             </ShopButton>
           ) : null}

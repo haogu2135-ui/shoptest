@@ -6,7 +6,6 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { CheckCircleOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
 import type { LogisticsCarrier } from '../types';
 import { useLanguage } from '../i18n';
@@ -368,7 +367,7 @@ const LogisticsCarrierManagement: React.FC = () => {
           <Text type="secondary">{t('pages.logisticsCarriers.description')}</Text>
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             disabled={carrierActionDisabled}
@@ -392,7 +391,7 @@ const LogisticsCarrierManagement: React.FC = () => {
             ]}
           />
           {canWriteCarriers ? (
-            <ShopButton type="primary" icon={<PlusOutlined />} disabled={carrierActionDisabled} aria-label={addCarrierActionLabel} title={addCarrierActionLabel} onClick={() => openModal()}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={carrierActionDisabled} aria-label={addCarrierActionLabel} title={addCarrierActionLabel} onClick={() => openModal()}>
               {t('pages.logisticsCarriers.addCarrier')}
             </ShopButton>
           ) : null}
@@ -416,22 +415,22 @@ const LogisticsCarrierManagement: React.FC = () => {
         </div>
         <div className="logistics-carrier-page__healthGrid">
           <div className="logistics-carrier-page__healthItem is-ok">
-            <CheckCircleOutlined />
+            <ShopIcon path={SI.checkCircle}  />
             <strong>{carrierHealth.active}</strong>
             <span>{t('pages.logisticsCarriers.activeCarriers')}</span>
           </div>
           <div className={`logistics-carrier-page__healthItem ${carrierHealth.missingCodes ? 'is-risk' : 'is-ok'}`}>
-            <WarningOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{carrierHealth.missingCodes}</strong>
             <span>{t('pages.logisticsCarriers.missingCodes')}</span>
           </div>
           <div className={`logistics-carrier-page__healthItem ${carrierHealth.duplicateCodes ? 'is-risk' : 'is-ok'}`}>
-            <WarningOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{carrierHealth.duplicateCodes}</strong>
             <span>{t('pages.logisticsCarriers.duplicateCodes')}</span>
           </div>
           <div className={`logistics-carrier-page__healthItem ${carrierHealth.duplicateSortOrders ? 'is-risk' : 'is-ok'}`}>
-            <WarningOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{carrierHealth.duplicateSortOrders}</strong>
             <span>{t('pages.logisticsCarriers.sortConflicts')}</span>
           </div>

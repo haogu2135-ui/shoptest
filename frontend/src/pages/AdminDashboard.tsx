@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Col, Row, Table } from 'antd';
-import { CheckCircleOutlined, ClockCircleOutlined, WarningOutlined, DownloadOutlined, GiftOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
@@ -1102,7 +1101,7 @@ const AdminDashboard: React.FC = () => {
     },
     {
       key: 'afterSales',
-      icon: <WarningOutlined />,
+      icon: <ShopIcon path={SI.alert}  />,
       label: t('pages.adminDashboard.commercialReadiness.afterSales'),
       value: returnRequestedOrders + returnApprovedOrders + returnShippedOrders + refundingPayments,
       target: '/admin/orders?quick=AFTER_SALES',
@@ -1606,7 +1605,7 @@ const AdminDashboard: React.FC = () => {
             </div>
             <ShopButton
               size="small"
-              icon={<DownloadOutlined />}
+              icon={<ShopIcon path={SI.download}  />}
               className="admin-dashboard__exportButton"
               onClick={handleExportCsv}
             >
@@ -1709,7 +1708,7 @@ const AdminDashboard: React.FC = () => {
           <div className="admin-dashboard__loyaltyTileInner">
             <div className="admin-dashboard__loyaltyTileInfo">
               <span className="admin-dashboard__loyaltyTileIcon" aria-hidden="true">
-                <GiftOutlined />
+                <ShopIcon path={SI.gift}  />
               </span>
               <div className="admin-dashboard__loyaltyTileText">
                 <ShopTypography.Text strong className="admin-dashboard__loyaltyTileTitle">
@@ -1772,14 +1771,14 @@ const AdminDashboard: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className="admin-dashboard__statCard admin-dashboard__statCard--success">
             {renderScopeBadge(periodComparison ? 'period' : 'allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.paidOrders')} value={periodComparison ? periodComparison.current.paidOrders : (stats.paidOrders || 0)} prefix={<CheckCircleOutlined />} />
+            <ShopStatistic title={t('pages.adminDashboard.paidOrders')} value={periodComparison ? periodComparison.current.paidOrders : (stats.paidOrders || 0)} prefix={<ShopIcon path={SI.checkCircle}  />} />
             {renderDeltaBadge(periodDelta?.paidOrders)}
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <ShopCard className={pendingPaymentOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
             {renderScopeBadge('allTime')}
-            <ShopStatistic title={t('pages.adminDashboard.pendingPayment')} value={stats.pendingPaymentOrders || 0} prefix={<ClockCircleOutlined />} />
+            <ShopStatistic title={t('pages.adminDashboard.pendingPayment')} value={stats.pendingPaymentOrders || 0} prefix={<ShopIcon path={SI.clock}  />} />
           </ShopCard>
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -1799,12 +1798,12 @@ const AdminDashboard: React.FC = () => {
                 onClick={() => navigate('/admin/inventory?level=low')}
               >
                 {renderScopeBadge('allTime')}
-                <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
+                <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<ShopIcon path={SI.alert}  />} />
               </button>
             ) : (
               <>
                 {renderScopeBadge('allTime')}
-                <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<WarningOutlined />} />
+                <ShopStatistic title={t('pages.adminDashboard.lowStock')} value={stats.lowStockProducts || 0} prefix={<ShopIcon path={SI.alert}  />} />
               </>
             )}
           </ShopCard>
@@ -1835,7 +1834,7 @@ const AdminDashboard: React.FC = () => {
         </ShopCard>
         <ShopCard className={refundedOrders > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
           {renderScopeBadge('allTime')}
-          <ShopStatistic title={t('pages.adminDashboard.refundedOrders')} value={refundedOrders} prefix={<WarningOutlined />} />
+          <ShopStatistic title={t('pages.adminDashboard.refundedOrders')} value={refundedOrders} prefix={<ShopIcon path={SI.alert}  />} />
         </ShopCard>
         <ShopCard className={refundRate > 0 ? 'admin-dashboard__statCard admin-dashboard__statCard--warning' : 'admin-dashboard__statCard admin-dashboard__statCard--calm'}>
           {renderScopeBadge('allTime')}
@@ -2029,7 +2028,7 @@ const AdminDashboard: React.FC = () => {
               <ShopSpace size="small">
                 <ShopButton
                   size="small"
-                  icon={<DownloadOutlined />}
+                  icon={<ShopIcon path={SI.download}  />}
                   loading={exportingReturnsCsv}
                   data-testid="admin-dashboard-export-returns-csv"
                   aria-label={t('pages.adminDashboard.exportReturnsCsv')}
@@ -2390,7 +2389,7 @@ const AdminDashboard: React.FC = () => {
             className={`admin-dashboard__actionBar admin-dashboard__actionBar--${openActionCount > 0 ? 'active' : 'calm'}`}
           >
             <div className="admin-dashboard__actionIntro">
-              <WarningOutlined />
+              <ShopIcon path={SI.alert}  />
               <div>
                 <ShopTypography.Text strong>{t('pages.adminDashboard.actionCenterTitle')}</ShopTypography.Text>
                 <ShopTypography.Text type="secondary">{t('pages.adminDashboard.actionCenterSubtitle')}</ShopTypography.Text>
@@ -2498,7 +2497,7 @@ const AdminDashboard: React.FC = () => {
             className={`admin-dashboard__sla admin-dashboard__sla--${operationsSlaRiskTotal === 0 ? 'ready' : operationsSlaRiskTotal >= 4 ? 'risk' : 'watch'}`}
           >
             <div className="admin-dashboard__slaIntro">
-              <ClockCircleOutlined />
+              <ShopIcon path={SI.clock}  />
               <div>
                 <ShopTypography.Text strong>{slaCopy.title}</ShopTypography.Text>
                 <ShopTypography.Text type="secondary">{slaCopy.subtitle}</ShopTypography.Text>

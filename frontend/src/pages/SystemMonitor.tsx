@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DatabaseOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, SafetyCertificateOutlined, SettingOutlined } from '@ant-design/icons';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type { AdminSystemStatus } from '../types';
@@ -319,7 +319,7 @@ const SystemMonitor: React.FC = () => {
           >
             {t('pages.systemMonitor.copyDiagnostics')}
           </ShopButton>
-          <ShopButton icon={<ReloadOutlined />} aria-label={refreshSystemStatusActionLabel} title={refreshSystemStatusActionLabel} onClick={loadStatus} loading={loading}>
+          <ShopButton icon={<ShopIcon path={SI.reload}  />} aria-label={refreshSystemStatusActionLabel} title={refreshSystemStatusActionLabel} onClick={loadStatus} loading={loading}>
             {t('common.refresh')}
           </ShopButton>
         </ShopSpace>

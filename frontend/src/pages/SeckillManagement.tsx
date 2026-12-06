@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
-import { ClockCircleOutlined, DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -575,7 +575,7 @@ const SeckillManagement: React.FC = () => {
           </ShopButton>
           <ShopButton
             type="primary"
-            icon={<PlusOutlined />}
+            icon={<ShopIcon path={SI.plus}  />}
             disabled={!canWriteSeckill}
             onClick={() => openEditor()}
             aria-label={t('pages.adminSeckill.add')}
@@ -588,7 +588,7 @@ const SeckillManagement: React.FC = () => {
 
       <section className="admin-seckill__stats" aria-label={t('pages.adminSeckill.statsLabel')}>
         <div><ShopIcon path={SI.fire} /><strong>{liveCount}</strong><span>{t('pages.adminSeckill.live')}</span></div>
-        <div><ClockCircleOutlined /><strong>{scheduledCount}</strong><span>{t('pages.adminSeckill.scheduled')}</span></div>
+        <div><ShopIcon path={SI.clock}  /><strong>{scheduledCount}</strong><span>{t('pages.adminSeckill.scheduled')}</span></div>
         <div><ThunderboltOutlined /><strong>{soldUnits}</strong><span>{t('pages.adminSeckill.soldUnits')}</span></div>
         <div><ShopIcon path={SI.checkCircle} /><strong>{remainingUnits}</strong><span>{t('pages.adminSeckill.remainingStock')}</span></div>
       </section>
@@ -596,7 +596,7 @@ const SeckillManagement: React.FC = () => {
       <section className="admin-seckill__toolbar" aria-label={t('common.search')}>
         <ShopInput
           allowClear
-          prefix={<SearchOutlined />}
+          prefix={<ShopIcon path={SI.search}  />}
           className="admin-seckill__search"
           value={searchKeyword}
           placeholder={t('pages.adminSeckill.searchPlaceholder')}
@@ -656,14 +656,14 @@ const SeckillManagement: React.FC = () => {
           <Title level={4}>{t('pages.adminSeckill.emptyTitle')}</Title>
           <Text type="secondary">{t('pages.adminSeckill.emptyText')}</Text>
           {canWriteSeckill ? (
-            <ShopButton type="primary" icon={<PlusOutlined />} onClick={() => openEditor()}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} onClick={() => openEditor()}>
               {t('pages.adminSeckill.add')}
             </ShopButton>
           ) : null}
         </ShopCard>
       ) : visibleCampaigns.length === 0 && hasActiveFilter ? (
         <ShopCard className="admin-seckill__empty">
-          <SearchOutlined />
+          <ShopIcon path={SI.search}  />
           <Title level={4}>{t('pages.adminSeckill.noMatchingTitle')}</Title>
           <Text type="secondary">{t('pages.adminSeckill.noMatchingText')}</Text>
           <ShopButton
@@ -687,7 +687,7 @@ const SeckillManagement: React.FC = () => {
               <ShopCard key={campaign.id} className="admin-seckill__campaign">
                 <div className="admin-seckill__campaignHeader">
                   <div>
-                    <ShopTag color={statusColor(campaign)} icon={campaign.state === 'ONGOING' ? <ShopIcon path={SI.fire} /> : <ClockCircleOutlined />}>{statusLabel(campaign)}</ShopTag>
+                    <ShopTag color={statusColor(campaign)} icon={campaign.state === 'ONGOING' ? <ShopIcon path={SI.fire} /> : <ShopIcon path={SI.clock}  />}>{statusLabel(campaign)}</ShopTag>
                     <Title level={4}>{campaign.title}</Title>
                     {campaign.subtitle ? <Text type="secondary">{campaign.subtitle}</Text> : null}
                   </div>
@@ -931,11 +931,11 @@ const SeckillManagement: React.FC = () => {
               <Text type="secondary">{t('pages.adminSeckill.itemsHint')}</Text>
               <span className="admin-ops-mxn-hint">{t('pages.adminSeckill.baseMxnInputHint')}</span>
             </div>
-            <ShopButton size="small" icon={<PlusOutlined />} onClick={() => setItems((current) => [...current, emptyItem()])}>{t('pages.adminSeckill.addItem')}</ShopButton>
+            <ShopButton size="small" icon={<ShopIcon path={SI.plus}  />} onClick={() => setItems((current) => [...current, emptyItem()])}>{t('pages.adminSeckill.addItem')}</ShopButton>
           </div>
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={productSearchKeyword}
             onChange={(event) => handleProductSearchChange(event.target.value)}
             placeholder={t('common.search')}

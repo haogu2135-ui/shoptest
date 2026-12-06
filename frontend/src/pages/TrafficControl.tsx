@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Table } from 'antd';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import type { ColumnsType } from 'antd/es/table';
-import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -259,7 +259,7 @@ const TrafficControl: React.FC = () => {
           <Text type="secondary">{t('pages.trafficControl.description')}</Text>
         </div>
         <ShopSpace className="traffic-control__actions" wrap>
-          <ShopButton icon={<ReloadOutlined />} loading={loading} disabled={actionPending} aria-label={refreshTrafficActionLabel} title={refreshTrafficActionLabel} onClick={loadStatus}>
+          <ShopButton icon={<ShopIcon path={SI.reload}  />} loading={loading} disabled={actionPending} aria-label={refreshTrafficActionLabel} title={refreshTrafficActionLabel} onClick={loadStatus}>
             {t('common.refresh')}
           </ShopButton>
           {canClearRateLimit ? (

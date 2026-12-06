@@ -8,7 +8,7 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopDatePicker from '../components/ShopDatePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { ClockCircleOutlined, CopyOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CopyOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs from 'dayjs';
 import { adminApi } from '../api/admin';
@@ -506,7 +506,7 @@ const AnnouncementManagement: React.FC = () => {
           ) : null}
         </div>
         {canWriteAnnouncements ? (
-          <ShopButton type="primary" icon={<PlusOutlined />} disabled={announcementActionDisabled} aria-label={addAnnouncementActionLabel} title={addAnnouncementActionLabel} onClick={() => openEditor()}>
+          <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={announcementActionDisabled} aria-label={addAnnouncementActionLabel} title={addAnnouncementActionLabel} onClick={() => openEditor()}>
             {t('pages.announcementAdmin.add')}
           </ShopButton>
         ) : null}
@@ -591,7 +591,7 @@ const AnnouncementManagement: React.FC = () => {
             aria-pressed={kpiFilter === 'scheduled'}
             onClick={() => toggleKpiFilter('scheduled')}
           >
-            <ClockCircleOutlined />
+            <ShopIcon path={SI.clock}  />
             <strong>{announcementStats.scheduled}</strong>
             <span>{t('pages.announcementAdmin.scheduled')}</span>
           </button>
@@ -624,7 +624,7 @@ const AnnouncementManagement: React.FC = () => {
           <ShopInput
             allowClear
             maxLength={120}
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             disabled={announcementActionDisabled}

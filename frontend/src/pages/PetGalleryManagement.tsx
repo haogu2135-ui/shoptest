@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import type { ColumnsType } from 'antd/es/table';
 import type { TablePaginationConfig } from 'antd/es/table';
-import { DeleteOutlined, ReloadOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -442,7 +442,7 @@ const PetGalleryManagement: React.FC = () => {
           <Title level={4}>{t('pages.petGalleryAdmin.title')}</Title>
           <Text type="secondary">{t('pages.petGalleryAdmin.description')}</Text>
         </div>
-        <ShopButton icon={<ReloadOutlined />} loading={loading} aria-label={refreshActionLabel} title={refreshActionLabel} onClick={() => fetchPhotos(pageState.page, pageState.size)}>
+        <ShopButton icon={<ShopIcon path={SI.reload}  />} loading={loading} aria-label={refreshActionLabel} title={refreshActionLabel} onClick={() => fetchPhotos(pageState.page, pageState.size)}>
           {t('common.refresh')}
         </ShopButton>
       </div>
@@ -529,7 +529,7 @@ const PetGalleryManagement: React.FC = () => {
         <ShopAlert
           type={galleryStats.largeFiles > 0 ? 'warning' : 'info'}
           showIcon
-          icon={galleryStats.largeFiles > 0 ? <WarningOutlined /> : undefined}
+          icon={galleryStats.largeFiles > 0 ? <ShopIcon path={SI.alert}  /> : undefined}
           className="pet-gallery-management-page__notice"
           message={galleryStats.largeFiles > 0
             ? t('pages.petGalleryAdmin.largeFileNotice', { count: galleryStats.largeFiles })
@@ -539,7 +539,7 @@ const PetGalleryManagement: React.FC = () => {
           <ShopInput
             allowClear
             maxLength={120}
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             disabled={galleryActionDisabled}

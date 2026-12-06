@@ -7,7 +7,6 @@ import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import type { ColumnsType } from 'antd/es/table';
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -550,11 +549,11 @@ const IpBlacklistManagement: React.FC = () => {
           <Text type="secondary">{t('pages.ipBlacklistAdmin.description')}</Text>
         </div>
         <ShopSpace className="ip-blacklist__actions" wrap>
-          <ShopButton icon={<ReloadOutlined />} loading={loading} aria-label={refreshBlacklistActionLabel} title={refreshBlacklistActionLabel} onClick={refreshData}>
+          <ShopButton icon={<ShopIcon path={SI.reload}  />} loading={loading} aria-label={refreshBlacklistActionLabel} title={refreshBlacklistActionLabel} onClick={refreshData}>
             {t('common.refresh')}
           </ShopButton>
           {canBlockIp ? (
-            <ShopButton type="primary" icon={<PlusOutlined />} disabled={blacklistActionDisabled} aria-label={manualBlockActionLabel} title={manualBlockActionLabel} onClick={openBlockModal}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={blacklistActionDisabled} aria-label={manualBlockActionLabel} title={manualBlockActionLabel} onClick={openBlockModal}>
               {t('pages.ipBlacklistAdmin.manualBlock')}
             </ShopButton>
           ) : null}
@@ -665,7 +664,7 @@ const IpBlacklistManagement: React.FC = () => {
               aria-label={ipAddressFilterLabel}
               title={ipAddressFilterLabel}
             />
-            <ShopButton icon={<SearchOutlined />} disabled={blacklistActionDisabled} aria-label={applyFilterActionLabel} title={applyFilterActionLabel} onClick={refreshData}>{t('pages.ipBlacklistAdmin.filter')}</ShopButton>
+            <ShopButton icon={<ShopIcon path={SI.search}  />} disabled={blacklistActionDisabled} aria-label={applyFilterActionLabel} title={applyFilterActionLabel} onClick={refreshData}>{t('pages.ipBlacklistAdmin.filter')}</ShopButton>
             <ShopButton disabled={blacklistActionDisabled || !hasActiveFilters} aria-label={resetFilterActionLabel} title={resetFilterActionLabel} onClick={resetFilters}>{t('common.reset')}</ShopButton>
           </ShopSpace>
 
@@ -731,7 +730,7 @@ const IpBlacklistManagement: React.FC = () => {
                 <ShopEmpty description={hasActiveFilters ? t('pages.ipBlacklistAdmin.noFilteredRecords') : t('pages.ipBlacklistAdmin.noRecords')}>
                   <ShopSpace wrap className="ip-blacklist__emptyActions">
                     {canBlockIp ? (
-                      <ShopButton type="primary" icon={<PlusOutlined />} disabled={blacklistActionDisabled} aria-label={manualBlockActionLabel} title={manualBlockActionLabel} onClick={openBlockModal}>
+                      <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={blacklistActionDisabled} aria-label={manualBlockActionLabel} title={manualBlockActionLabel} onClick={openBlockModal}>
                         {t('pages.ipBlacklistAdmin.manualBlock')}
                       </ShopButton>
                     ) : null}

@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
-import { DeleteOutlined, DownloadOutlined, SearchOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined, StarOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -662,7 +662,7 @@ const ReviewManagement: React.FC = () => {
             onClick={() => toggleQuickFilter('LOW_RATING')}
             onKeyDown={(event) => handleMetricKeyDown(event, () => toggleQuickFilter('LOW_RATING'))}
           >
-            <WarningOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{reviewSnapshotLoaded ? reviewStats.lowRating : '-'}</strong>
             <span>{t('pages.adminReviews.lowRating')}</span>
           </div>
@@ -688,7 +688,7 @@ const ReviewManagement: React.FC = () => {
             onClick={() => toggleQuickFilter('REPORTED')}
             onKeyDown={(event) => handleMetricKeyDown(event, () => toggleQuickFilter('REPORTED'))}
           >
-            <WarningOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{reviewSnapshotLoaded ? reviewStats.reported : '-'}</strong>
             <span>{t('pages.adminReviews.reportedQueue')}</span>
           </div>
@@ -710,7 +710,7 @@ const ReviewManagement: React.FC = () => {
       <ShopSpace className="review-management-page__toolbar" wrap>
         <ShopInput
           allowClear
-          prefix={<SearchOutlined />}
+          prefix={<ShopIcon path={SI.search}  />}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
           onKeyDown={(event) => {
@@ -738,11 +738,11 @@ const ReviewManagement: React.FC = () => {
             { value: 'HIDDEN', label: t('pages.adminReviews.status.HIDDEN') },
           ]}
         />
-        <ShopButton icon={<SearchOutlined />} aria-label={reviewSearchActionLabel} title={reviewSearchActionLabel} onClick={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}>
+        <ShopButton icon={<ShopIcon path={SI.search}  />} aria-label={reviewSearchActionLabel} title={reviewSearchActionLabel} onClick={() => fetchReviews(1, pageSizeRef.current, statusFilter, keyword.trim())}>
           {t('common.search')}
         </ShopButton>
         <ShopButton
-          icon={<DownloadOutlined />}
+          icon={<ShopIcon path={SI.download}  />}
           loading={exportingReviews}
           disabled={actionsDisabledByStaleData || loading}
           data-testid="admin-reviews-export-csv"

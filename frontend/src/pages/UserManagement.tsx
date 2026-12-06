@@ -7,7 +7,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
-import { DeleteOutlined, CheckCircleOutlined, SafetyCertificateOutlined, DownloadOutlined, SearchOutlined, EditOutlined, GiftOutlined } from '@ant-design/icons';
+import { DeleteOutlined, SafetyCertificateOutlined, EditOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, userApi } from '../api';
 import { adminApi } from '../api/admin';
@@ -786,7 +786,7 @@ const UserManagement: React.FC = () => {
             {!isGuest ? (
               <ShopButton
                 size="small"
-                icon={<GiftOutlined />}
+                icon={<ShopIcon path={SI.gift}  />}
                 aria-label={loyaltyActionLabel}
                 title={loyaltyActionLabel}
                 disabled={userActionDisabled}
@@ -809,7 +809,7 @@ const UserManagement: React.FC = () => {
             >
               <ShopButton
                 size="small"
-                icon={normalizedStatus === 'ACTIVE' ? <ShopIcon path={SI.stop}  /> : <CheckCircleOutlined />}
+                icon={normalizedStatus === 'ACTIVE' ? <ShopIcon path={SI.stop}  /> : <ShopIcon path={SI.checkCircle}  />}
                 danger={normalizedStatus === 'ACTIVE'}
                 type={normalizedStatus === 'BANNED' ? 'primary' : 'default'}
                 aria-label={accountStatusActionLabel}
@@ -952,7 +952,7 @@ const UserManagement: React.FC = () => {
         <ShopSpace wrap className="user-management-page__filters">
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             onKeyDown={(event) => {
@@ -993,9 +993,9 @@ const UserManagement: React.FC = () => {
               { value: 'GUEST', label: t('status.GUEST') },
             ]}
           />
-          <ShopButton onClick={() => fetchUsers(1, pageState.size, keyword.trim())} type="primary" icon={<SearchOutlined />} disabled={userActionDisabled} aria-label={searchActionLabel} title={searchActionLabel}>{t('common.search')}</ShopButton>
+          <ShopButton onClick={() => fetchUsers(1, pageState.size, keyword.trim())} type="primary" icon={<ShopIcon path={SI.search}  />} disabled={userActionDisabled} aria-label={searchActionLabel} title={searchActionLabel}>{t('common.search')}</ShopButton>
           {canExportUsers ? (
-            <ShopButton onClick={handleExport} icon={<DownloadOutlined />} loading={exporting} disabled={userActionDisabled} aria-label={exportActionLabel} title={exportActionLabel}>{t('pages.adminUsers.export')}</ShopButton>
+            <ShopButton onClick={handleExport} icon={<ShopIcon path={SI.download}  />} loading={exporting} disabled={userActionDisabled} aria-label={exportActionLabel} title={exportActionLabel}>{t('pages.adminUsers.export')}</ShopButton>
           ) : null}
         </ShopSpace>
       </ShopCard>
@@ -1058,7 +1058,7 @@ const UserManagement: React.FC = () => {
               ) : null}
               <ShopButton
                 size="small"
-                icon={<GiftOutlined />}
+                icon={<ShopIcon path={SI.gift}  />}
                 onClick={() => navigate('/admin/coupons')}
               >
                 {t('pages.adminUsers.rfmGrantCouponAction')}
@@ -1187,7 +1187,7 @@ const UserManagement: React.FC = () => {
                         ) : null}
                         <ShopButton
                           size="small"
-                          icon={<GiftOutlined />}
+                          icon={<ShopIcon path={SI.gift}  />}
                           onClick={() => openLoyaltyModal({
                             id: item.userId,
                             username: item.username,

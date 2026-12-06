@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import type { ColumnsType } from 'antd/es/table';
-import { CheckCircleOutlined, DeleteOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -876,7 +876,7 @@ const AlertManagement: React.FC = () => {
             <ShopButton
               size="small"
               type="primary"
-              icon={<ReloadOutlined />}
+              icon={<ShopIcon path={SI.reload}  />}
               aria-label={replayLabel}
               title={canResolveAlerts ? replayLabel : t('pages.alertAdmin.emailNoReplayPermission')}
               loading={acting === `replay-email-${record.id}`}
@@ -941,7 +941,7 @@ const AlertManagement: React.FC = () => {
           <Text type="secondary">{t('pages.alertAdmin.description')}</Text>
         </div>
         <ShopSpace className="alert-management__actions" wrap>
-          <ShopButton icon={<ReloadOutlined />} loading={activeTab === 'emailDeliveries' ? emailDeliveryLoading : loading} disabled={!permissionsLoaded || !canReadAlerts} aria-label={refreshAlertsActionLabel} title={refreshAlertsActionLabel} onClick={handleHeroRefresh}>
+          <ShopButton icon={<ShopIcon path={SI.reload}  />} loading={activeTab === 'emailDeliveries' ? emailDeliveryLoading : loading} disabled={!permissionsLoaded || !canReadAlerts} aria-label={refreshAlertsActionLabel} title={refreshAlertsActionLabel} onClick={handleHeroRefresh}>
             {t('common.refresh')}
           </ShopButton>
           {canRunSelfCheck && activeTab === 'alerts' ? (
@@ -1115,7 +1115,7 @@ const AlertManagement: React.FC = () => {
                   >
                     <ShopButton
                       type="primary"
-                      icon={<ReloadOutlined />}
+                      icon={<ShopIcon path={SI.reload}  />}
                       loading={acting === 'batch-replay-email'}
                       disabled={!canResolveAlerts || Boolean(acting) || eligibleSelectedEmailIds.length === 0}
                       aria-label={emailBatchReplayActionLabel}
@@ -1344,7 +1344,7 @@ const AlertManagement: React.FC = () => {
               }
             }}
           >
-            <ShopStatistic title={t('pages.alertAdmin.resolvedStat')} value={summary?.resolvedCount || 0} prefix={<CheckCircleOutlined />} />
+            <ShopStatistic title={t('pages.alertAdmin.resolvedStat')} value={summary?.resolvedCount || 0} prefix={<ShopIcon path={SI.checkCircle}  />} />
           </ShopCard>
           <ShopCard>
             <ShopStatistic title={t('pages.alertAdmin.criticalErrors')} value={(summary?.openBySeverity?.CRITICAL || 0) + (summary?.openBySeverity?.ERROR || 0)} />
@@ -1380,7 +1380,7 @@ const AlertManagement: React.FC = () => {
             </div>
             <ShopInput
               allowClear
-              prefix={<SearchOutlined />}
+              prefix={<ShopIcon path={SI.search}  />}
               value={category}
               onChange={(event) => setCategory(event.target.value)}
               onPressEnter={() => { void loadData(); }}

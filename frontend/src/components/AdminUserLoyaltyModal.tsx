@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Form, Table } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
 import type {
@@ -299,7 +298,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
             action={user ? (
               <ShopButton
                 size="small"
-                icon={<ReloadOutlined />}
+                icon={<ShopIcon path={SI.reload}  />}
                 onClick={() => { void loadUserLoyalty(user.id, ledgerPage); }}
               >
                 {t('common.retry')}
@@ -418,7 +417,7 @@ const AdminUserLoyaltyModal: React.FC<AdminUserLoyaltyModalProps> = ({
             {user ? (
               <ShopButton
                 size="small"
-                icon={<ReloadOutlined />}
+                icon={<ShopIcon path={SI.reload}  />}
                 loading={loading}
                 onClick={() => { void loadUserLoyalty(user.id, ledgerPage); }}
               >

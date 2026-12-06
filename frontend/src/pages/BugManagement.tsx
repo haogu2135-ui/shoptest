@@ -7,7 +7,7 @@ import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import ShopSwitch from '../components/ShopSwitch';
 import type { ColumnsType } from 'antd/es/table';
-import { CheckCircleOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons';
+import { EditOutlined, UploadOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../api/admin';
@@ -772,10 +772,10 @@ const BugManagement: React.FC = () => {
   };
 
   const summaryCards = [
-    { key: 'scan', title: tx('dueForScan', 'Due for scan'), value: summary?.dueForScanCount || 0, icon: <SyncOutlined /> },
+    { key: 'scan', title: tx('dueForScan', 'Due for scan'), value: summary?.dueForScanCount || 0, icon: <ShopIcon path={SI.reload}  /> },
     { key: 'open', title: tx('openBugs', 'Open'), value: summary?.openCount || 0, icon: <ShopIcon path={SI.bug}  /> },
     { key: 'fixing', title: tx('fixingBugs', 'Fixing'), value: summary?.fixingCount || 0, icon: <ShopIcon path={SI.settings} /> },
-    { key: 'regression', title: tx('pendingRegression', 'Pending regression'), value: summary?.fixedPendingRegressionCount || 0, icon: <CheckCircleOutlined /> },
+    { key: 'regression', title: tx('pendingRegression', 'Pending regression'), value: summary?.fixedPendingRegressionCount || 0, icon: <ShopIcon path={SI.checkCircle}  /> },
   ];
 
   const columns = useMemo<ColumnsType<AdminBugReport>>(() => [
@@ -862,14 +862,14 @@ const BugManagement: React.FC = () => {
               bugMutationDisabled ? bugActionUnavailableMessage : undefined,
             )}
             {withPermissionTooltip(
-              <ShopButton size="small" icon={<SyncOutlined />} onClick={() => openStatusEditor(bug, 'scan')} disabled={!canScanBugs || !canScanCurrentBug || bugMutationDisabled} aria-label={scanActionLabel} title={scanActionLabel}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.reload}  />} onClick={() => openStatusEditor(bug, 'scan')} disabled={!canScanBugs || !canScanCurrentBug || bugMutationDisabled} aria-label={scanActionLabel} title={scanActionLabel}>
                 {tx('scan', 'Scan')}
               </ShopButton>,
               canScanBugs,
               canScanCurrentBug ? (bugMutationDisabled ? bugActionUnavailableMessage : undefined) : tx('scanUnavailable', 'Scan is available only for open, fixing, or regression-failed bugs'),
             )}
             {withPermissionTooltip(
-              <ShopButton size="small" icon={<CheckCircleOutlined />} onClick={() => openStatusEditor(bug, 'status')} disabled={!canUpdateBugStatus || bugMutationDisabled} aria-label={statusActionLabel} title={statusActionLabel}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.checkCircle}  />} onClick={() => openStatusEditor(bug, 'status')} disabled={!canUpdateBugStatus || bugMutationDisabled} aria-label={statusActionLabel} title={statusActionLabel}>
                 {tx('statusAction', 'Status')}
               </ShopButton>,
               canUpdateBugStatus,
@@ -910,13 +910,13 @@ const BugManagement: React.FC = () => {
         </div>
         <ShopSpace wrap>
           {withPermissionTooltip(
-            <ShopButton icon={<ReloadOutlined />} onClick={() => reload(false)} loading={loading} disabled={!canReadBugs} aria-label={bugRefreshActionLabel} title={bugRefreshActionLabel}>
+            <ShopButton icon={<ShopIcon path={SI.reload}  />} onClick={() => reload(false)} loading={loading} disabled={!canReadBugs} aria-label={bugRefreshActionLabel} title={bugRefreshActionLabel}>
               {tx('refresh', 'Refresh')}
             </ShopButton>,
             canReadBugs,
           )}
           {withPermissionTooltip(
-            <ShopButton type="primary" icon={<PlusOutlined />} onClick={() => openEditor()} disabled={!canWriteBugs || bugMutationDisabled} aria-label={newBugActionLabel} title={newBugActionLabel}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} onClick={() => openEditor()} disabled={!canWriteBugs || bugMutationDisabled} aria-label={newBugActionLabel} title={newBugActionLabel}>
               {tx('newBug', 'New bug')}
             </ShopButton>,
             canWriteBugs,
@@ -1037,7 +1037,7 @@ const BugManagement: React.FC = () => {
               <div className="bug-management__toolbar">
                 <ShopInput
                   className="bug-management__search"
-                  prefix={<SearchOutlined />}
+                  prefix={<ShopIcon path={SI.search}  />}
                   value={keyword}
                   placeholder={tx('searchPlaceholder', 'Search title, URL, description or notes')}
                   onChange={(event) => setKeyword(event.target.value)}

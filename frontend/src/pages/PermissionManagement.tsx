@@ -6,7 +6,7 @@ import ShopConfirm from '../components/ShopConfirm';
 import ShopEmpty from '../components/ShopEmpty';
 import ShopSelect from '../components/ShopSelect';
 import ShopCheckbox, { ShopCheckboxGroup } from '../components/ShopCheckbox';
-import { DownloadOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
+import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -446,7 +446,7 @@ const PermissionManagement: React.FC = () => {
         <ShopSpace wrap className="permission-management-page__actions">
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             disabled={roleActionDisabled}
@@ -455,10 +455,10 @@ const PermissionManagement: React.FC = () => {
             title={searchLabel}
             className="permission-management-page__searchInput"
           />
-          <ShopButton type="primary" icon={<PlusOutlined />} disabled={roleActionDisabled} onClick={() => openRoleModal()} aria-label={newRoleActionLabel} title={newRoleActionLabel}>
+          <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={roleActionDisabled} onClick={() => openRoleModal()} aria-label={newRoleActionLabel} title={newRoleActionLabel}>
             {t('pages.permissions.newRole')}
           </ShopButton>
-          <ShopButton icon={<DownloadOutlined />} disabled={roleActionDisabled} onClick={exportRoles} aria-label={exportActionLabel} title={exportActionLabel}>
+          <ShopButton icon={<ShopIcon path={SI.download}  />} disabled={roleActionDisabled} onClick={exportRoles} aria-label={exportActionLabel} title={exportActionLabel}>
             {t('pages.permissions.export')}
           </ShopButton>
         </ShopSpace>

@@ -5,7 +5,7 @@ import ShopInput, { ShopTextArea } from '../components/ShopInput';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopModal from '../components/ShopModal';
 import ShopTreeSelect from '../components/ShopTreeSelect';
-import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -529,7 +529,7 @@ const CategoryManagement: React.FC = () => {
         return (
           <ShopSpace size="small">
             {canWriteCategories && (record.level || 1) < 3 ? (
-              <ShopButton icon={<PlusOutlined />} size="small" disabled={categoryActionDisabled} aria-label={childActionLabel} title={childActionLabel} onClick={() => openModal(null, record)}>
+              <ShopButton icon={<ShopIcon path={SI.plus}  />} size="small" disabled={categoryActionDisabled} aria-label={childActionLabel} title={childActionLabel} onClick={() => openModal(null, record)}>
                 {t('pages.categoryAdmin.child')}
               </ShopButton>
             ) : null}
@@ -635,7 +635,7 @@ const CategoryManagement: React.FC = () => {
           <Text type="secondary">{t('pages.categoryAdmin.healthSubtitle')}</Text>
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             disabled={categoryActionDisabled}
@@ -662,7 +662,7 @@ const CategoryManagement: React.FC = () => {
             {t('pages.categoryAdmin.exportCsv')}
           </ShopButton>
           {canWriteCategories ? (
-            <ShopButton type="primary" icon={<PlusOutlined />} disabled={categoryActionDisabled} aria-label={addRootCategoryLabel} title={addRootCategoryLabel} onClick={() => openModal()}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={categoryActionDisabled} aria-label={addRootCategoryLabel} title={addRootCategoryLabel} onClick={() => openModal()}>
               {t('pages.categoryAdmin.addRoot')}
             </ShopButton>
           ) : null}

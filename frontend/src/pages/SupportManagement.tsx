@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { CheckCircleOutlined, CopyOutlined, GiftOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CopyOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController, supportApi, supportWebSocketProtocols, supportWebSocketUrl, userApi } from '../api';
 import type { ApiRequestOptions } from '../api';
@@ -1285,7 +1285,7 @@ const SupportManagement: React.FC = () => {
           <ShopButton
             size="small"
             type={filter === 'OPEN' ? 'primary' : 'default'}
-            icon={<CheckCircleOutlined />}
+            icon={<ShopIcon path={SI.checkCircle}  />}
             aria-pressed={filter === 'OPEN'}
             aria-label={`${t('pages.adminSupport.showOpen')}: ${openSessionCount}`}
             title={`${t('pages.adminSupport.showOpen')}: ${openSessionCount}`}
@@ -1528,7 +1528,7 @@ const SupportManagement: React.FC = () => {
 	                      cancelButtonProps={{ 'aria-label': `${t('common.cancel')}: ${reissueBirthdayCouponLabel}`, title: `${t('common.cancel')}: ${reissueBirthdayCouponLabel}` }}
 	                      onConfirm={reissueBirthdayCoupons}
 	                    >
-                      <ShopButton icon={<GiftOutlined />} loading={reissueLoading} disabled={actionPending} aria-label={reissueBirthdayCouponLabel} title={reissueBirthdayCouponLabel}>
+                      <ShopButton icon={<ShopIcon path={SI.gift}  />} loading={reissueLoading} disabled={actionPending} aria-label={reissueBirthdayCouponLabel} title={reissueBirthdayCouponLabel}>
 	                        {t('pages.adminSupport.reissueBirthdayCoupon')}
 	                      </ShopButton>
 	                    </ShopPopconfirm>
@@ -1858,7 +1858,7 @@ const SupportManagement: React.FC = () => {
                             <ShopButton
                               size="small"
                               type="primary"
-                              icon={<GiftOutlined />}
+                              icon={<ShopIcon path={SI.gift}  />}
                               aria-label={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
                               title={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
                               onClick={() => setLoyaltyModalOpen(true)}
@@ -1874,7 +1874,7 @@ const SupportManagement: React.FC = () => {
                             <ShopButton
                               size="small"
                               type="primary"
-                              icon={<GiftOutlined />}
+                              icon={<ShopIcon path={SI.gift}  />}
                               aria-label={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
                               title={`${t('pages.supportAdmin.c360AdjustPoints')}: ${customerName || `#${customerUserId}`}`}
                               onClick={() => setLoyaltyModalOpen(true)}

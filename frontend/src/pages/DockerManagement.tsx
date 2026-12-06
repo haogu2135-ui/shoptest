@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -178,7 +177,7 @@ const DockerManagement: React.FC = () => {
         return <ShopSpace wrap size="small">
           <ShopButton size="small" icon={<ShopIcon path={SI.play} />} aria-label={startAriaLabel} title={startAriaLabel} disabled={!canAction || Boolean(acting) || row.state === 'running'} loading={acting === `start:${row.name}`} onClick={() => { void runAction(row, 'start'); }}>{t('pages.dockerAdmin.start')}</ShopButton>
           <ShopButton size="small" danger icon={<ShopIcon path={SI.pause} />} aria-label={stopAriaLabel} title={stopAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `stop:${row.name}`} onClick={() => requestDestructiveAction(row, 'stop')}>{t('pages.dockerAdmin.stop')}</ShopButton>
-          <ShopButton size="small" icon={<SyncOutlined />} aria-label={restartAriaLabel} title={restartAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
+          <ShopButton size="small" icon={<ShopIcon path={SI.reload}  />} aria-label={restartAriaLabel} title={restartAriaLabel} disabled={!canAction || Boolean(acting) || row.state !== 'running'} loading={acting === `restart:${row.name}`} onClick={() => requestDestructiveAction(row, 'restart')}>{t('pages.dockerAdmin.restart')}</ShopButton>
         </ShopSpace>;
       },
     },
@@ -201,7 +200,7 @@ const DockerManagement: React.FC = () => {
     ? (pendingConfirm.action === 'stop' ? t('pages.dockerAdmin.stop') : t('pages.dockerAdmin.restart'))
     : t('common.confirm');
   return <div className="docker-management">
-    <div className="docker-management__hero"><div><Text className="docker-management__eyebrow">{t('pages.dockerAdmin.eyebrow')}</Text><Title level={2}>{t('pages.dockerAdmin.title')}</Title><Text type="secondary">{t('pages.dockerAdmin.description')}</Text></div><ShopButton icon={<ReloadOutlined />} loading={loading} onClick={loadContainers}>{t('common.refresh')}</ShopButton></div>
+    <div className="docker-management__hero"><div><Text className="docker-management__eyebrow">{t('pages.dockerAdmin.eyebrow')}</Text><Title level={2}>{t('pages.dockerAdmin.title')}</Title><Text type="secondary">{t('pages.dockerAdmin.description')}</Text></div><ShopButton icon={<ShopIcon path={SI.reload}  />} loading={loading} onClick={loadContainers}>{t('common.refresh')}</ShopButton></div>
     {permissionError ? <ShopAlert type="warning" showIcon message={t('pages.dockerAdmin.permissionsLoadFailed')} description={permissionError !== t('pages.dockerAdmin.permissionsLoadFailed') ? permissionError : undefined} action={<ShopButton size="small" onClick={() => { void reloadPermissions(); }}>{t('common.retry')}</ShopButton>} /> : null}
     {error ? <ShopAlert type="warning" showIcon message={error} action={<ShopButton size="small" onClick={loadContainers}>{t('common.retry')}</ShopButton>} /> : null}
     <div className="docker-management__stats"><ShopCard><ShopStatistic title={t('pages.dockerAdmin.total')} value={containers.length} prefix={<ShopIcon path={SI.server}  />} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.running')} value={containers.filter((item) => item.state === 'running').length} /></ShopCard><ShopCard><ShopStatistic title={t('pages.dockerAdmin.unhealthy')} value={containers.filter((item) => item.health === 'unhealthy').length} /></ShopCard></div>

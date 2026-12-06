@@ -38,33 +38,6 @@ const preselectedQuickAddOptionsByProduct = new WeakMap<Product, Record<string, 
 
 export const ProductListActivePetContext = React.createContext<PetProfile | null>(null);
 
-const PET_SPECIES_MATCHERS: Record<string, { latin: RegExp; cjk?: RegExp }> = {
-  DOG: {
-    latin: /\b(dog|dogs|puppy|puppies|canine|hound|perro|perros|cachorro|cachorros)\b/i,
-    cjk: /狗|犬|汪/,
-  },
-  CAT: {
-    latin: /\b(cat|cats|kitten|kittens|feline|litter|scratcher|gato|gatos|gatito|gatitos)\b/i,
-    cjk: /猫|喵/,
-  },
-  SMALL_PET: {
-    latin: /\b(small\s+pet|hamster|rabbit|bunny|guinea|ferret|chinchilla|conejo|roedor)\b/i,
-    cjk: /小宠|仓鼠|兔|龙猫|豚鼠/,
-  },
-  BIRD: {
-    latin: /\b(bird|birds|parrot|parakeet|cockatiel|ave|aves|pajaro|loro)\b/i,
-    cjk: /鸟|鹦鹉/,
-  },
-  FISH: {
-    latin: /\b(fish|aquarium|tank|pez|peces|acuario)\b/i,
-    cjk: /鱼|水族/,
-  },
-  REPTILE: {
-    latin: /\b(reptile|turtle|lizard|gecko|terrarium|reptil|tortuga)\b/i,
-    cjk: /爬宠|龟|蜥蜴/,
-  },
-};
-
 export const doesProductFitPet = (product: Product, pet?: PetProfile | null): boolean => {
   const petName = String(pet?.name || '').trim();
   if (!pet || !petName) return false;

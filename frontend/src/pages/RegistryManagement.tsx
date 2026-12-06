@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
 import ShopInput from '../components/ShopInput';
-import { ReloadOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
+import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { apiBaseUrl, createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -151,7 +151,7 @@ const RegistryManagement: React.FC = () => {
           <Title level={2}>{t('pages.registryAdmin.title')}</Title>
           <Text type="secondary">{t('pages.registryAdmin.description')}</Text>
         </div>
-        <ShopButton icon={<ReloadOutlined />} aria-label={refreshRegistryStatusActionLabel} title={refreshRegistryStatusActionLabel} onClick={loadStatus} loading={loading}>
+        <ShopButton icon={<ShopIcon path={SI.reload}  />} aria-label={refreshRegistryStatusActionLabel} title={refreshRegistryStatusActionLabel} onClick={loadStatus} loading={loading}>
           {t('common.refresh')}
         </ShopButton>
       </div>
@@ -290,7 +290,7 @@ const RegistryManagement: React.FC = () => {
               extra={(
                 <ShopInput
                   allowClear
-                  prefix={<SearchOutlined />}
+                  prefix={<ShopIcon path={SI.search}  />}
                   value={serviceKeyword}
                   onChange={(event) => setServiceKeyword(event.target.value)}
                   placeholder={t('common.search')}

@@ -9,7 +9,6 @@ import ShopSearchField from '../components/ShopSearchField';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import { DownloadOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createApiAbortController, logisticsCarrierApi } from '../api';
 import { adminApi } from '../api/admin';
@@ -2370,7 +2369,7 @@ const OrderManagement: React.FC = () => {
                 submitLabel={orderSearchInputLabel}
               />
               {canExportOrders ? (
-                <ShopButton icon={<DownloadOutlined />} loading={exporting} disabled={orderActionDisabled} aria-label={exportOrdersActionLabel} title={exportOrdersActionLabel} onClick={handleExport}>
+                <ShopButton icon={<ShopIcon path={SI.download}  />} loading={exporting} disabled={orderActionDisabled} aria-label={exportOrdersActionLabel} title={exportOrdersActionLabel} onClick={handleExport}>
                   {quickFilter || normalizedSearchText || invoiceFilter !== 'ALL' ? t('pages.adminOrders.exportVisibleOrders') : t('pages.adminOrders.exportOrders')}
                 </ShopButton>
               ) : null}
@@ -2851,7 +2850,7 @@ const OrderManagement: React.FC = () => {
           </ShopTypography.Text>
           <div className="order-management-page__csvShipTemplates">
             <ShopButton
-              icon={<DownloadOutlined />}
+              icon={<ShopIcon path={SI.download}  />}
               aria-label={t('pages.adminOrders.csvShipDownloadBlank')}
               disabled={!canFulfillOrders || orderActionDisabled || csvShipLoading || csvTemplateDownloading !== null}
               loading={csvTemplateDownloading === 'blank'}
@@ -2860,7 +2859,7 @@ const OrderManagement: React.FC = () => {
               {t('pages.adminOrders.csvShipDownloadBlank')}
             </ShopButton>
             <ShopButton
-              icon={<DownloadOutlined />}
+              icon={<ShopIcon path={SI.download}  />}
               aria-label={t('pages.adminOrders.csvShipDownloadPending')}
               disabled={!canFulfillOrders || orderActionDisabled || csvShipLoading || csvTemplateDownloading !== null}
               loading={csvTemplateDownloading === 'pending'}

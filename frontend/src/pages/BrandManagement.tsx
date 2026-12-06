@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
-import { CheckCircleOutlined, DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -577,7 +577,7 @@ const BrandManagement: React.FC = () => {
           <Text type="secondary">{t('pages.brandAdmin.healthSubtitle')}</Text>
           <ShopInput
             allowClear
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             disabled={brandActionDisabled}
@@ -615,7 +615,7 @@ const BrandManagement: React.FC = () => {
             {t('pages.brandAdmin.exportCsv')}
           </ShopButton>
           {canWriteBrands ? (
-            <ShopButton type="primary" icon={<PlusOutlined />} disabled={brandActionDisabled} aria-label={addBrandActionLabel} title={addBrandActionLabel} onClick={() => openModal()}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} disabled={brandActionDisabled} aria-label={addBrandActionLabel} title={addBrandActionLabel} onClick={() => openModal()}>
               {t('pages.brandAdmin.addBrand')}
             </ShopButton>
           ) : null}
@@ -647,7 +647,7 @@ const BrandManagement: React.FC = () => {
             title={activeBrandsMetricLabel}
             onClick={() => toggleHealthFilter('active')}
           >
-            <CheckCircleOutlined />
+            <ShopIcon path={SI.checkCircle}  />
             <strong>{brandHealth.active}</strong>
             <span>{t('pages.brandAdmin.activeBrands')}</span>
           </button>

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useNavigate, useSearchParams } from 'react-router-dom';
 import { Form, Table } from 'antd';
-import { CheckCircleOutlined, DatabaseOutlined, DownloadOutlined, ReloadOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
+import { DatabaseOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -973,7 +973,7 @@ const InventoryManagement: React.FC = () => {
               <ShopInput
                 allowClear
                 maxLength={120}
-                prefix={<SearchOutlined />}
+                prefix={<ShopIcon path={SI.search}  />}
                 value={keyword}
                 onChange={(event) => {
                   setKeyword(event.target.value);
@@ -1006,7 +1006,7 @@ const InventoryManagement: React.FC = () => {
                 options={categories}
               />
               <ShopButton
-                icon={<ReloadOutlined />}
+                icon={<ShopIcon path={SI.reload}  />}
                 loading={loading}
                 onClick={() => { void fetchInventory(); }}
                 aria-label={refreshActionLabel}
@@ -1060,7 +1060,7 @@ const InventoryManagement: React.FC = () => {
                   count: health.critical,
                   label: t('pages.inventoryAdmin.critical'),
                   statusClass: health.critical ? 'is-critical' : 'is-ok',
-                  icon: <WarningOutlined />,
+                  icon: <ShopIcon path={SI.alert}  />,
                 },
                 {
                   level: 'low' as StockLevel,
@@ -1074,7 +1074,7 @@ const InventoryManagement: React.FC = () => {
                   count: health.healthy,
                   label: t('pages.inventoryAdmin.healthy'),
                   statusClass: 'is-ok',
-                  icon: <CheckCircleOutlined />,
+                  icon: <ShopIcon path={SI.checkCircle}  />,
                 },
               ]).map((card) => {
                 const isSelected = levelFilter === card.level;
@@ -1144,7 +1144,7 @@ const InventoryManagement: React.FC = () => {
                 </ShopButton>
               ) : null}
               <ShopButton
-                icon={<DownloadOutlined />}
+                icon={<ShopIcon path={SI.download}  />}
                 loading={exporting}
                 disabled={actionsDisabled || exporting}
                 onClick={() => { void handleExportCsv(); }}
@@ -1375,7 +1375,7 @@ const InventoryManagement: React.FC = () => {
             ariaLabel={`${pageLabel}: ${t('pages.inventoryAdmin.ledgerDateRangeStart')} - ${t('pages.inventoryAdmin.ledgerDateRangeEnd')}`}
           />
           <ShopButton
-            icon={<ReloadOutlined />}
+            icon={<ShopIcon path={SI.reload}  />}
             loading={globalLedgerLoading}
             onClick={() => { void fetchGlobalLedger(globalLedgerPage); }}
             aria-label={`${t('common.refresh')}: ${t('pages.inventoryAdmin.tabStockLedger')}`}
@@ -1385,7 +1385,7 @@ const InventoryManagement: React.FC = () => {
           </ShopButton>
         </ShopSpace>
         <ShopButton
-          icon={<DownloadOutlined />}
+          icon={<ShopIcon path={SI.download}  />}
           loading={exportingGlobalLedger}
           disabled={exportingGlobalLedger}
           onClick={() => { void handleExportGlobalLedgerCsv(); }}
@@ -1403,7 +1403,7 @@ const InventoryManagement: React.FC = () => {
           action={(
             <ShopButton
               size="small"
-              icon={<ReloadOutlined />}
+              icon={<ShopIcon path={SI.reload}  />}
               onClick={() => { void fetchGlobalLedger(globalLedgerPage); }}
             >
               {t('common.retry')}
@@ -1574,7 +1574,7 @@ const InventoryManagement: React.FC = () => {
             options={forecastRiskOptions}
           />
           <ShopButton
-            icon={<ReloadOutlined />}
+            icon={<ShopIcon path={SI.reload}  />}
             loading={forecastLoading}
             onClick={() => { void fetchVelocityForecast(forecastPage); }}
             aria-label={`${t('common.refresh')}: ${t('pages.inventoryAdmin.tabVelocityForecast')}`}
@@ -1584,7 +1584,7 @@ const InventoryManagement: React.FC = () => {
           </ShopButton>
         </ShopSpace>
         <ShopButton
-          icon={<DownloadOutlined />}
+          icon={<ShopIcon path={SI.download}  />}
           loading={exportingForecast}
           disabled={exportingForecast}
           onClick={() => { void handleExportVelocityForecastCsv(); }}
@@ -1629,7 +1629,7 @@ const InventoryManagement: React.FC = () => {
           action={(
             <ShopButton
               size="small"
-              icon={<ReloadOutlined />}
+              icon={<ShopIcon path={SI.reload}  />}
               onClick={() => { void fetchVelocityForecast(forecastPage); }}
             >
               {t('common.retry')}
@@ -1969,7 +1969,7 @@ const InventoryManagement: React.FC = () => {
             {ledgerTarget ? (
               <ShopButton
                 size="small"
-                icon={<ReloadOutlined />}
+                icon={<ShopIcon path={SI.reload}  />}
                 loading={ledgerLoading}
                 onClick={() => { void loadStockLedger(ledgerTarget.id, ledgerPage); }}
               >
@@ -1985,7 +1985,7 @@ const InventoryManagement: React.FC = () => {
               action={ledgerTarget ? (
                 <ShopButton
                   size="small"
-                  icon={<ReloadOutlined />}
+                  icon={<ShopIcon path={SI.reload}  />}
                   onClick={() => { void loadStockLedger(ledgerTarget.id, ledgerPage); }}
                 >
                   {t('common.retry')}

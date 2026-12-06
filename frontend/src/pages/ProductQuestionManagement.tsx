@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopModal from '../components/ShopModal';
 import { ShopTextArea } from '../components/ShopInput';
-import { CheckCircleOutlined, ClockCircleOutlined, DeleteOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons';
+import { DeleteOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -364,7 +364,7 @@ const ProductQuestionManagement: React.FC = () => {
       width: 280,
       render: (text: string) => text
         ? <Paragraph ellipsis={{ rows: 3 }} className="product-question-management-page__cellText">{text}</Paragraph>
-        : <ShopTag icon={<ClockCircleOutlined />} color="orange">{t('pages.adminQuestions.noAnswer')}</ShopTag>,
+        : <ShopTag icon={<ShopIcon path={SI.clock}  />} color="orange">{t('pages.adminQuestions.noAnswer')}</ShopTag>,
     },
     {
       title: t('pages.adminQuestions.createdAt'),
@@ -439,7 +439,7 @@ const ProductQuestionManagement: React.FC = () => {
               });
             }}
           >
-            <WarningOutlined />
+            <ShopIcon path={SI.alert}  />
             <strong>{hasQuestionSnapshot ? staleCount : '-'}</strong>
             <span>{t('pages.adminQuestions.staleQuestions', { hours: staleHours })}</span>
           </button>
@@ -452,7 +452,7 @@ const ProductQuestionManagement: React.FC = () => {
               setStatusFilter('ANSWERED');
             }}
           >
-            <CheckCircleOutlined />
+            <ShopIcon path={SI.checkCircle}  />
             <strong>{hasQuestionSnapshot ? responseScore : '-'}</strong>
             <span>{t('pages.adminQuestions.responseScore')}</span>
           </button>
@@ -461,7 +461,7 @@ const ProductQuestionManagement: React.FC = () => {
       <ShopSpace className="product-question-management-page__toolbar" wrap>
         <ShopSearchField
           allowClear
-          prefix={<SearchOutlined />}
+          prefix={<ShopIcon path={SI.search}  />}
           value={keyword}
           onChange={(nextKeyword) => {
             setKeyword(nextKeyword);

@@ -12,7 +12,7 @@ import ShopInputNumber from '../components/ShopInputNumber';
 import ShopModal from '../components/ShopModal';
 import ShopConfirm from '../components/ShopConfirm';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PlusOutlined, EditOutlined, DeleteOutlined, StarOutlined, StarFilled, SearchOutlined, UploadOutlined, DownloadOutlined, CopyOutlined, SyncOutlined } from '@ant-design/icons';
+import { EditOutlined, DeleteOutlined, StarOutlined, StarFilled, UploadOutlined, CopyOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { adminApi } from '../api/admin';
 import { createApiAbortController } from '../api';
@@ -2101,7 +2101,7 @@ const ProductManagement: React.FC = () => {
       {renderImportErrorTable(result, importUpdateFieldLabels, importErrorCopy, importErrorReportCopy)}
       {result.truncatedErrors ? <Text type="secondary">{t('pages.productAdmin.importErrorsTruncated')}</Text> : null}
       {(result.errors?.length || result.rowErrors?.length) ? (
-        <ShopButton icon={<DownloadOutlined />} onClick={() => downloadImportErrorReport(result, importUpdateFieldLabels, importErrorReportCopy)}>
+        <ShopButton icon={<ShopIcon path={SI.download}  />} onClick={() => downloadImportErrorReport(result, importUpdateFieldLabels, importErrorReportCopy)}>
           {t('pages.productAdmin.importDownloadErrors')}
         </ShopButton>
       ) : null}
@@ -2796,7 +2796,7 @@ const ProductManagement: React.FC = () => {
         <ShopSpace className="product-management-page__filters">
           <ShopInput
             placeholder={t('pages.productAdmin.searchPlaceholder')}
-            prefix={<SearchOutlined />}
+            prefix={<ShopIcon path={SI.search}  />}
             value={searchKeyword}
             onChange={e => setSearchKeyword(e.target.value)}
             className="product-management-page__filterSearch"
@@ -2913,12 +2913,12 @@ const ProductManagement: React.FC = () => {
               </ShopButton>
             </ShopPopconfirm>
           ) : null}
-          <ShopButton icon={<DownloadOutlined />} onClick={downloadImportTemplate} aria-label={downloadTemplateActionLabel} title={downloadTemplateActionLabel}>
+          <ShopButton icon={<ShopIcon path={SI.download}  />} onClick={downloadImportTemplate} aria-label={downloadTemplateActionLabel} title={downloadTemplateActionLabel}>
             {t('pages.productAdmin.downloadTemplate')}
           </ShopButton>
           <ShopTooltip title={t('pages.productAdmin.importUpdateTemplateHint')} overlayClassName="product-management-page__importTooltip">
             <ShopButton
-              icon={<DownloadOutlined />}
+              icon={<ShopIcon path={SI.download}  />}
               onClick={downloadPriceStockUpdateTemplate}
               disabled={productActionDisabled || (selectedVisibleProductIds.length === 0 && filteredProducts.length === 0)}
               aria-label={downloadUpdateTemplateActionLabel}
@@ -2927,7 +2927,7 @@ const ProductManagement: React.FC = () => {
               {t('pages.productAdmin.downloadUpdateTemplate')}
             </ShopButton>
           </ShopTooltip>
-          <ShopButton icon={<DownloadOutlined />} loading={exportingProducts} onClick={() => { void exportFilteredProducts(); }} disabled={productActionDisabled || exportingProducts || (filteredProducts.length === 0 && productTotal === 0)} aria-label={exportProductsActionLabel} title={exportProductsActionLabel}>
+          <ShopButton icon={<ShopIcon path={SI.download}  />} loading={exportingProducts} onClick={() => { void exportFilteredProducts(); }} disabled={productActionDisabled || exportingProducts || (filteredProducts.length === 0 && productTotal === 0)} aria-label={exportProductsActionLabel} title={exportProductsActionLabel}>
             {t('pages.productAdmin.exportProducts')}
           </ShopButton>
           {canImportProducts ? (
@@ -2943,7 +2943,7 @@ const ProductManagement: React.FC = () => {
             </ShopButton>
           ) : null}
           {canWriteProducts ? (
-            <ShopButton type="primary" icon={<PlusOutlined />} onClick={handleAdd} disabled={productActionDisabled} aria-label={addProductActionLabel} title={addProductActionLabel}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.plus}  />} onClick={handleAdd} disabled={productActionDisabled} aria-label={addProductActionLabel} title={addProductActionLabel}>
               {t('pages.productAdmin.addProduct')}
             </ShopButton>
           ) : null}
@@ -2973,7 +2973,7 @@ const ProductManagement: React.FC = () => {
                 : t('common.expand')}
             </ShopButton>
             {importHistoryExpanded ? (
-              <ShopButton size="small" icon={<SyncOutlined />} loading={importHistoryLoading} onClick={fetchImportHistory} aria-label={refreshImportHistoryLabel} title={refreshImportHistoryLabel}>
+              <ShopButton size="small" icon={<ShopIcon path={SI.reload}  />} loading={importHistoryLoading} onClick={fetchImportHistory} aria-label={refreshImportHistoryLabel} title={refreshImportHistoryLabel}>
                 {t('common.refresh')}
               </ShopButton>
             ) : null}
@@ -3328,7 +3328,7 @@ const ProductManagement: React.FC = () => {
                           </div>
                         ))}
                         <button type="button" className="shopify-media-add" aria-label={`${productEditorLabel}: ${t('pages.productAdmin.addMedia')}`} title={`${productEditorLabel}: ${t('pages.productAdmin.addMedia')}`} onClick={() => add()}>
-                          <PlusOutlined /> {t('pages.productAdmin.addMedia')}
+                          <ShopIcon path={SI.plus}  /> {t('pages.productAdmin.addMedia')}
                         </button>
                       </>
                     )}
@@ -3449,7 +3449,7 @@ const ProductManagement: React.FC = () => {
                         </div>
                       ))}
                       <button type="button" className="shopify-link-button" disabled={!bundleEnabledWatch} aria-label={`${productEditorLabel}: ${t('bundle.addBundleItem')}`} title={`${productEditorLabel}: ${t('bundle.addBundleItem')}`} onClick={() => add({ quantity: 1 })}>
-                        <PlusOutlined /> {t('bundle.addBundleItem')}
+                        <ShopIcon path={SI.plus}  /> {t('bundle.addBundleItem')}
                       </button>
                     </div>
                   )}
@@ -3500,7 +3500,7 @@ const ProductManagement: React.FC = () => {
                   <span>{t('pages.productAdmin.price')}: <b className="commerce-money">{variantSummary.minPrice && variantSummary.maxPrice ? `${formatMoney(variantSummary.minPrice)} - ${formatMoney(variantSummary.maxPrice)}` : formatMoney(0)}</b></span>
                 </div>
                 <div className="shopify-variant-actions">
-                  <ShopButton icon={<SyncOutlined />} onClick={syncStockFromVariants} disabled={variantSummary.count === 0}>
+                  <ShopButton icon={<ShopIcon path={SI.reload}  />} onClick={syncStockFromVariants} disabled={variantSummary.count === 0}>
                     {t('pages.productAdmin.syncStockFromVariants')}
                   </ShopButton>
                   <Text type="secondary">{t('pages.productAdmin.variantStockAutoSync')}</Text>
@@ -3527,7 +3527,7 @@ const ProductManagement: React.FC = () => {
 	                        </div>
 	                      ))}
 	                      <button type="button" className="shopify-link-button" aria-label={`${productEditorLabel}: ${t('pages.productAdmin.addOptions')}`} title={`${productEditorLabel}: ${t('pages.productAdmin.addOptions')}`} onClick={() => add()}>
-	                        <PlusOutlined /> {t('pages.productAdmin.addOptions')}
+	                        <ShopIcon path={SI.plus}  /> {t('pages.productAdmin.addOptions')}
 	                      </button>
                     </div>
                   )}
@@ -3596,7 +3596,7 @@ const ProductManagement: React.FC = () => {
 	                        </div>
 	                      ))}
 	                      <button type="button" className="shopify-link-button" aria-label={`${productEditorLabel}: ${t('pages.productAdmin.addVariant')}`} title={`${productEditorLabel}: ${t('pages.productAdmin.addVariant')}`} onClick={() => add({ price: form.getFieldValue('price') || 0, stock: form.getFieldValue('stock') || 0 })}>
-	                        <PlusOutlined /> {t('pages.productAdmin.addVariant')}
+	                        <ShopIcon path={SI.plus}  /> {t('pages.productAdmin.addVariant')}
 	                      </button>
                     </div>
                   )}
@@ -3630,7 +3630,7 @@ const ProductManagement: React.FC = () => {
 	                            />
 	                          </div>
 	                        ))}
-	                        <ShopButton type="dashed" onClick={() => add()} icon={<PlusOutlined />} aria-label={`${productEditorLabel}: ${t('pages.productAdmin.addMetafield')}`} title={`${productEditorLabel}: ${t('pages.productAdmin.addMetafield')}`}>
+	                        <ShopButton type="dashed" onClick={() => add()} icon={<ShopIcon path={SI.plus}  />} aria-label={`${productEditorLabel}: ${t('pages.productAdmin.addMetafield')}`} title={`${productEditorLabel}: ${t('pages.productAdmin.addMetafield')}`}>
 	                          {t('pages.productAdmin.addMetafield')}
 	                        </ShopButton>
                       </>
@@ -3788,7 +3788,7 @@ const ProductManagement: React.FC = () => {
                     </div>
                     <ShopButton
                       size="small"
-                      icon={<SyncOutlined spin={fbtPreviewLoading} />}
+                      icon={<ShopIcon path={SI.reload} />}
                       loading={fbtPreviewLoading}
                       onClick={() => { void fetchFbtPreview(editingProduct.id); }}
                       aria-label={`${productEditorLabel}: ${t('pages.productAdmin.fbtPreviewRefresh')}`}

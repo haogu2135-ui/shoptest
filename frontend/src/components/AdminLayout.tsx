@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layout, Menu, type MenuProps } from 'antd';
-import { DatabaseOutlined, StarOutlined, GiftOutlined, SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined, ThunderboltOutlined, ControlOutlined, SearchOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, StarOutlined, SafetyCertificateOutlined, AuditOutlined, SettingOutlined, CloudSyncOutlined, ContainerOutlined, ThunderboltOutlined, ControlOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from './ShopIcon';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { clearStoredAuthSession, createApiAbortController, userApi } from '../api';
@@ -176,7 +176,7 @@ const AdminLayout: React.FC = () => {
       isSuperAdmin ? { key: '/admin/permissions', icon: <SafetyCertificateOutlined />, label: t('adminLayout.permissions') } : null,
       canSee('reviews') ? { key: '/admin/reviews', icon: <StarOutlined />, label: t('adminLayout.reviews') } : null,
       canSee('questions') ? { key: '/admin/questions', icon: <ShopIcon path={SI.help} />, label: t('adminLayout.questions') } : null,
-      canSee('coupons') ? { key: '/admin/coupons', icon: <GiftOutlined />, label: t('adminLayout.coupons') } : null,
+      canSee('coupons') ? { key: '/admin/coupons', icon: <ShopIcon path={SI.gift}  />, label: t('adminLayout.coupons') } : null,
       canSee('notifications') ? { key: '/admin/notifications', icon: <ShopIcon path={SI.bell} />, label: t('adminLayout.notifications') } : null,
       canSee('announcements') ? { key: '/admin/announcements', icon: <ShopIcon path={SI.sound} />, label: t('adminLayout.announcements') } : null,
       canSee('seckill') ? { key: '/admin/seckill', icon: <ThunderboltOutlined />, label: t('adminLayout.seckill') } : null,
@@ -1083,7 +1083,7 @@ const AdminLayout: React.FC = () => {
               <ShopButton
                 type="default"
                 size="small"
-                icon={<SearchOutlined />}
+                icon={<ShopIcon path={SI.search}  />}
                 onClick={openCommandPalette}
                 className="admin-layout__commandTrigger"
                 data-testid="admin-command-palette-trigger"
@@ -1094,7 +1094,7 @@ const AdminLayout: React.FC = () => {
                 <kbd className="admin-layout__commandShortcut">{t('adminLayout.commandPaletteShortcut')}</kbd>
               </ShopButton>
               <div className="admin-layout__moduleJumpWrap">
-                <SearchOutlined className="admin-layout__moduleJumpIcon" aria-hidden="true" />
+                <ShopIcon path={SI.search} className="admin-layout__moduleJumpIcon" aria-hidden="true" />
                 <ShopSelect
                   size="small"
                   showSearch
@@ -1183,7 +1183,7 @@ const AdminLayout: React.FC = () => {
       >
         <div className="admin-layout__commandPalette" data-testid="admin-command-palette">
           <div className="admin-layout__commandInputWrap">
-            <SearchOutlined className="admin-layout__commandInputIcon" aria-hidden="true" />
+            <ShopIcon path={SI.search} className="admin-layout__commandInputIcon" aria-hidden="true" />
             <input
               type="search"
               role="combobox"

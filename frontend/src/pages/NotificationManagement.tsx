@@ -7,7 +7,7 @@ import ShopSegmented from '../components/ShopSegmented';
 import ShopMultiSelect from '../components/ShopMultiSelect';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
-import { CheckCircleOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { createApiAbortController } from '../api';
 import { adminApi } from '../api/admin';
@@ -326,7 +326,7 @@ const NotificationManagement: React.FC = () => {
           <span>{t('pages.notificationAdmin.readySignals')}</span>
         </div>
         <div className="notification-readiness__checks">
-          <ShopTag color={readinessSignals.hasTitle ? 'green' : 'orange'} icon={<CheckCircleOutlined />}>
+          <ShopTag color={readinessSignals.hasTitle ? 'green' : 'orange'} icon={<ShopIcon path={SI.checkCircle}  />}>
             {t('pages.notificationAdmin.checkTitle')}
           </ShopTag>
           <ShopTag color={readinessSignals.hasContent ? 'green' : 'orange'} icon={<ShopIcon path={SI.bell} />}>
@@ -359,7 +359,7 @@ const NotificationManagement: React.FC = () => {
         <div className="notification-summary-strip__actions">
           <ShopButton
             size="small"
-            icon={<ReloadOutlined />}
+            icon={<ShopIcon path={SI.reload}  />}
             loading={summaryLoading}
             onClick={() => { void loadSummary(); }}
           >
@@ -412,7 +412,7 @@ const NotificationManagement: React.FC = () => {
               className="notification-management__formField"
               message={t('pages.notificationAdmin.permissionLoadFailed')}
               action={(
-                <ShopButton size="small" icon={<ReloadOutlined />} onClick={() => { void reloadPermissions(); }}>
+                <ShopButton size="small" icon={<ShopIcon path={SI.reload}  />} onClick={() => { void reloadPermissions(); }}>
                   {t('pages.notificationAdmin.permissionRetry')}
                 </ShopButton>
               )}

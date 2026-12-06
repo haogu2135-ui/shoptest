@@ -5,7 +5,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopSelect from '../components/ShopSelect';
 import ShopRangePicker from '../components/ShopRangePicker';
 import ShopSwitch from '../components/ShopSwitch';
-import { ClockCircleOutlined, CopyOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CopyOutlined } from '@ant-design/icons';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import dayjs, { Dayjs } from 'dayjs';
 import { createApiAbortController } from '../api';
@@ -291,11 +291,11 @@ const LogManagement: React.FC = () => {
           <Text type="secondary">{t('pages.logAdmin.description')}</Text>
         </div>
         <ShopSpace className="log-management__actions" wrap>
-          <ShopButton icon={<ReloadOutlined />} loading={loading} aria-label={refreshLogsActionLabel} title={refreshLogsActionLabel} onClick={() => loadStatus(loggerName)}>
+          <ShopButton icon={<ShopIcon path={SI.reload}  />} loading={loading} aria-label={refreshLogsActionLabel} title={refreshLogsActionLabel} onClick={() => loadStatus(loggerName)}>
             {t('common.refresh')}
           </ShopButton>
           {canDownloadLogs ? (
-            <ShopButton type="primary" icon={<DownloadOutlined />} loading={downloading} disabled={logActionDisabled} aria-label={downloadLogsActionLabel} title={downloadLogsActionLabel} onClick={downloadLogs}>
+            <ShopButton type="primary" icon={<ShopIcon path={SI.download}  />} loading={downloading} disabled={logActionDisabled} aria-label={downloadLogsActionLabel} title={downloadLogsActionLabel} onClick={downloadLogs}>
               {t('pages.logAdmin.downloadLogs')}
             </ShopButton>
           ) : null}
@@ -371,7 +371,7 @@ const LogManagement: React.FC = () => {
                 />
               </ShopCard>
               <ShopCard>
-                <ShopStatistic title={t('pages.logAdmin.logFileCount')} value={status?.availableFiles?.length || 0} prefix={<ClockCircleOutlined />} />
+                <ShopStatistic title={t('pages.logAdmin.logFileCount')} value={status?.availableFiles?.length || 0} prefix={<ShopIcon path={SI.clock}  />} />
               </ShopCard>
             </div>
 
@@ -424,7 +424,7 @@ const LogManagement: React.FC = () => {
                       </ShopPopconfirm>
                     </div>
                   ) : null}
-                  <ShopButton onClick={() => loadStatus(loggerName)} icon={<ReloadOutlined />} aria-label={loadLoggerActionLabel} title={loadLoggerActionLabel}>
+                  <ShopButton onClick={() => loadStatus(loggerName)} icon={<ShopIcon path={SI.reload}  />} aria-label={loadLoggerActionLabel} title={loadLoggerActionLabel}>
                     {t('pages.logAdmin.loadLogger')}
                   </ShopButton>
                 </div>
@@ -481,7 +481,7 @@ const LogManagement: React.FC = () => {
                       >
                         {t('pages.logAdmin.previewAction')}
                       </ShopButton>
-                      <ShopButton type="primary" icon={<DownloadOutlined />} loading={downloading} disabled={logActionDisabled} aria-label={downloadSelectedRangeActionLabel} title={downloadSelectedRangeActionLabel} onClick={downloadLogs}>
+                      <ShopButton type="primary" icon={<ShopIcon path={SI.download}  />} loading={downloading} disabled={logActionDisabled} aria-label={downloadSelectedRangeActionLabel} title={downloadSelectedRangeActionLabel} onClick={downloadLogs}>
                         {t('pages.logAdmin.downloadSelectedRange')}
                       </ShopButton>
                     </ShopSpace>
