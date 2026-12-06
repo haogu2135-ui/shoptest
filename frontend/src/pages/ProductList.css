@@ -5066,6 +5066,39 @@ body .product-list__quickAddPopup.shop-select__popup {
   }
 }
 
+/* Round 11: Mall Designer Catalog Scanability & Hierarchy Polish */
+.product-list__currentPrice {
+  color: #8f2d17;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-list__originalPrice,
+.product-list__ratingLine .product-list__text--secondary,
+.product-list__brand,
+.product-list__emptyDiscoveryCard small {
+  color: #3f5147;
+}
+
+.product-list__originalPrice {
+  font-variant-numeric: tabular-nums;
+}
+
+.product-list__toolbar,
+.product-list__smartBar {
+  border-color: #d6e4da;
+  border-radius: 12px;
+}
+
+.product-list__categoryButton {
+  border-radius: 8px;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.product-list__categoryButton.ant-btn-primary {
+  box-shadow: 0 6px 14px rgba(18, 71, 52, 0.16);
+}
+
 /* 2026-09 Catalog card CTA legibility: on <=390px cards the shared 44px
    wishlist/compare targets squeezed the primary action until "Agregar" was
    ellipsized to "A…". Give the label the whole cell, and on <=360px phones
@@ -6205,11 +6238,12 @@ body .product-list__quickAddPopup.shop-select__popup {
 
 /* Round 9: PLP Fits [Pet Name] confidence pill */
 .product-list__confidencePill--petFit {
-  background: #eaf6ef;
-  border: 1px solid #a8d4bc;
+  background: #e7f6ed;
+  border: 1px solid #86c5a3;
   color: #124734;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(18, 71, 52, 0.08);
 }
 
 /* Quick preview multi-image gallery and variant swatch preview */
@@ -6357,9 +6391,10 @@ body .product-list__quickAddPopup.shop-select__popup {
 }
 
 .product-list__facetCount {
-  color: #5d7064;
+  color: #3f5147;
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .product-list__brandBanner {

@@ -109,6 +109,15 @@ public class PetProfileService implements PetProfileModule {
         if (target.getSize() != null && !target.getSize().isBlank()) {
             keywords.add(target.getSize().trim().toLowerCase(Locale.ROOT));
         }
+        String lifeStage = com.example.shop.dto.PetProfileResponse.resolveLifeStage(target.getBirthday());
+        if ("JUNIOR".equals(lifeStage)) {
+            keywords.add("CAT".equalsIgnoreCase(target.getPetType()) ? "kitten" : "DOG".equalsIgnoreCase(target.getPetType()) ? "puppy" : "junior");
+            keywords.add("junior");
+        } else if ("ADULT".equals(lifeStage)) {
+            keywords.add("adult");
+        } else if ("SENIOR".equals(lifeStage)) {
+            keywords.add("senior");
+        }
         List<Product> candidates = productService.findFinderCandidates(keywords, safeLimit);
         if (candidates != null && !candidates.isEmpty()) {
             return candidates;

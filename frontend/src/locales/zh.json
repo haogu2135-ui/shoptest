@@ -124,7 +124,16 @@
     "care": "护理",
     "flavor": "口味",
     "lifeStage": "生命阶段",
-    "coatType": "毛发类型"
+    "coatType": "毛发类型",
+    "species": "适用宠种",
+    "protein": "粗蛋白",
+    "allergens": "致敏原提示",
+    "mainIngredient": "主要原料",
+    "ingredients": "成分表",
+    "texture": "质地",
+    "safety": "安全认证",
+    "replenishment": "更换周期",
+    "calories": "热量"
   },
   "messages": {
     "loginRequired": "请先登录",
@@ -5727,5 +5736,60 @@
       "changeOptionFailed": "更新商品规格失败",
       "walletChipApply": "使用 {code}"
     }
+  },
+  "petDomain": {
+    "lifeStages": {
+      "JUNIOR": "幼宠期 (<1岁)",
+      "ADULT": "成年期 (1-7岁)",
+      "SENIOR": "老龄期 (7+岁)"
+    },
+    "species": {
+      "DOG": "犬用",
+      "CAT": "猫用",
+      "SMALL_PET": "小宠"
+    },
+    "fitGreat": "高度适配 {pet}",
+    "fitGood": "适合 {pet}",
+    "fitCaution": "需核对是否适合 {pet}",
+    "reasons": {
+      "speciesMatch": "宠种匹配",
+      "speciesMismatch": "宠种不匹配",
+      "lifeStageMatch": "生命阶段适配",
+      "lifeStageMismatch": "生命阶段不同",
+      "sizeMatch": "体型尺码合适",
+      "sizeMismatch": "请核对体型尺码",
+      "breedMatch": "品种友好",
+      "sensitiveSkinMatch": "温和低敏",
+      "allergenFree": "无谷低敏"
+    },
+    "specCalloutTitle": "宠物适配、成分与安全亮点",
+    "grainFreeTag": "无谷配方",
+    "sensitiveSafeTag": "敏感肌友好",
+    "supplyFood": "约 {daily}g/天 · 单件约可用 {days} 天",
+    "supplyFilter": "建议每 {days} 天更换（{qty} 件可用 {total} 天）",
+    "supplyGeneral": "单件约可用 {days} 天 · 建议每 {weeks} 周补货",
+    "supplyTwoMonthTip": "2个月囤货建议：{qty} 件",
+    "qaStarterNutrition": "主要蛋白来源是什么？含有谷物或常见致敏成分吗？",
+    "qaStarterSafety": "材质是否为食品级/无BPA？日常啃咬或清洗安全吗？",
+    "qaStarterFeeding": "按宠物体重每天建议喂多少，或滤芯多久更换一次？",
+    "scenariosTitle": "养宠护理场景",
+    "scenarios": {
+      "new_pet": "新手幼宠入门",
+      "sensitive_skin": "低敏无谷护理",
+      "dental_play": "洁齿磨牙互动",
+      "quiet_hydration": "智能喂食饮水",
+      "senior_comfort": "护关节与舒适休养"
+    },
+    "filterSpecies": "适用宠种",
+    "filterLifeStage": "生命阶段",
+    "compareActivePetRow": "对 {pet} 的适配度",
+    "comparePetPick": "最适合 {pet}",
+    "galleryShopDog": "逛逛狗狗精选好物",
+    "galleryShopCat": "逛逛猫咪精选好物",
+    "galleryShopSmall": "逛逛小宠好物",
+    "restockAction": "补货与护理推荐",
+    "sizeGuideCareTitle": "喂食、饮水与日常护理建议",
+    "sizeGuideFeedingRule": "换粮建议 5-7 天渐进过渡，并根据体重、运动量与便便状态微调每日喂食克数。",
+    "sizeGuideHydrationRule": "建议每周清洗饮水机泵体并按周期更换滤芯，保持水质清新适口。"
   }
 }

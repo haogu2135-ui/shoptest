@@ -556,19 +556,12 @@
   border-color: #124734;
   background:
     linear-gradient(135deg, rgba(246, 251, 247, 0.98), rgba(232, 244, 255, 0.72));
-  box-shadow: 0 10px 24px rgba(18, 71, 52, 0.12);
+  box-shadow: inset 0 0 0 1.5px #124734, 0 10px 24px rgba(18, 71, 52, 0.12);
   position: relative;
 }
 
 .checkout-page__paymentMethod--selected::after {
-  content: '';
-  position: absolute;
-  inset: 9px 9px auto auto;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #124734;
-  box-shadow: 0 0 0 4px rgba(18, 71, 52, 0.12);
+  content: none;
 }
 
 .checkout-page__paymentMethodTop {
@@ -593,7 +586,7 @@
 
 .checkout-page__paymentMethod span:last-child {
   display: block;
-  color: #627064;
+  color: #3f5147;
   font-size: 12px;
   line-height: 1.35;
 }
@@ -4494,6 +4487,20 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
   z-index: 2700;
 }
 
+/* Round 11: Mall Designer Checkout Selected Payment Ring, Tabular Totals & Summary Rhythm */
+.checkout-page .checkout-page__paymentMethod--selected {
+  border-color: #124734;
+  box-shadow: inset 0 0 0 1.5px #124734, 0 14px 28px rgba(18, 71, 52, 0.14);
+}
+
+.checkout-page__heroStat span,
+.checkout-page__summaryStripCard span,
+.checkout-page__summaryTotal,
+.checkout-page__itemTotal,
+.checkout-page__mobilePayBar strong.checkout-page__text {
+  font-variant-numeric: tabular-nums;
+}
+
 /* 2026-09 Checkout empty-state actions: the portrait phone grid gives each
    button ~126px, so "Volver al carrito" / "Guía para mascotas" were ellipsized.
    The existing wrap rule only covered short landscape, so cover portrait too. */
@@ -4551,6 +4558,7 @@ body .checkout-region-cascader-popup.shop-cascader__popup {
   border-color: #ee4d2d;
   background: #fff6f2;
   color: #b53418;
+  box-shadow: 0 0 0 3px rgba(238, 77, 45, 0.14);
 }
 
 .checkout-page__stepBadge {

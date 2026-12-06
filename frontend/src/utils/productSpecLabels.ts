@@ -14,6 +14,15 @@ const PRODUCT_SPEC_LABEL_KEYS: Record<string, string> = {
   flavor: 'flavor',
   'life stage': 'lifeStage',
   'coat type': 'coatType',
+  species: 'species',
+  protein: 'protein',
+  allergens: 'allergens',
+  'main ingredient': 'mainIngredient',
+  ingredients: 'ingredients',
+  texture: 'texture',
+  safety: 'safety',
+  replenishment: 'replenishment',
+  calories: 'calories',
 };
 
 type Translate = (key: string) => string;

@@ -17,6 +17,8 @@ import { reportNonBlockingError } from '../utils/nonBlockingError';
 import ShopButton from './ShopButton';
 import ShopTag from './ShopTag';
 import ShopAlert from './ShopAlert';
+import { assessProductForPet, derivePetLifeStage, estimateConsumableSupply } from '../utils/petFit';
+import '../styles/pet-domain.css';
 import './PetPersonalizedAssistant.css';
 
 const EMPTY_EXCLUDED_PRODUCT_IDS: number[] = [];
@@ -148,6 +150,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
   const openPetProfiles = () => navigate('/profile?tab=pets');
   const browseProducts = () => navigate('/products');
   const leadPetName = leadPet?.name?.trim();
+  const leadPetLifeStage = derivePetLifeStage(leadPet?.birthday);
   const petRecommendationContextLabel = leadPetName
     ? `${t('home.petRecommendations')}: ${leadPetName}`
     : t('home.petRecommendations');
@@ -260,6 +263,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
 
       <div className="pet-personalized-assistant__stats">
         <span>{t('home.petRecommendationInsightPetProfile')}</span>
+        {leadPetLifeStage ? <ShopTag color="green">{t(`petDomain.lifeStages.${leadPetLifeStage}`)}</ShopTag> : null}
         <ShopTag>{t('home.petRecommendationReady', { count: quickAddReadyCount })}</ShopTag>
         <ShopTag>{t('home.petRecommendationDeals', { count: dealCount })}</ShopTag>
       </div>
@@ -271,6 +275,9 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
           const showDeal = isDealProduct(product);
           const price = Number(product.effectivePrice ?? product.price ?? 0);
           const rating = Number(product.averageRating || 0);
+          const fit = leadPet ? assessProductForPet(product, leadPet) : null;
+          const supply = estimateConsumableSupply(product, leadPet, 1);
+          const fitReasonCodes = fit ? (fit.cautions.length > 0 ? fit.cautions : fit.reasons) : [];
           const productViewActionLabel = `${t('pages.productList.viewPick')}: ${productName} - ${petRecommendationContextLabel}`;
           const productPrimaryActionLabel = `${hasOptions ? t('pages.wishlist.selectOptions') : t('pages.productList.quickAdd')}: ${productName} - ${petRecommendationContextLabel}`;
           return (
@@ -318,6 +325,27 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
                     <ShopTag color="gold">{t('home.flashOffers')}</ShopTag>
                   ) : null}
                 </div>
+                {fit && fitReasonCodes.length > 0 ? (
+                  <div className="pet-fit-reasons" data-pet-assistant-reasons="true">
+                    {fitReasonCodes.slice(0, 2).map((code) => (
+                      <span
+                        key={code}
+                        className={`pet-fit-reasonChip${fit.cautions.includes(code) ? ' pet-fit-reasonChip--caution' : ''}`}
+                      >
+                        {t(`petDomain.reasons.${code}`)}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {supply ? (
+                  <span className="pet-supply-hint__meta" data-pet-assistant-supply="true">
+                    {supply.kind === 'filter'
+                      ? t('petDomain.supplyFilter', { days: supply.daysPerUnit, total: supply.totalDays, qty: 1 })
+                      : supply.kind === 'food' && supply.dailyGrams
+                        ? t('petDomain.supplyFood', { daily: supply.dailyGrams, days: supply.daysPerUnit })
+                        : t('petDomain.supplyGeneral', { days: supply.daysPerUnit, weeks: supply.recommendedIntervalWeeks })}
+                  </span>
+                ) : null}
                 <div className="pet-personalized-assistant__foot">
                   <ShopAlert
                     className="pet-personalized-assistant__insight"

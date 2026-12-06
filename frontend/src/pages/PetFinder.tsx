@@ -31,6 +31,16 @@ import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import {
+  assessProductForPet,
+  derivePetLifeStage,
+  estimateConsumableSupply,
+  matchesPetCareScenario,
+  PET_CARE_SCENARIO_KEYS,
+  type PetCareScenarioKey,
+  type PetFitAssessment,
+} from '../utils/petFit';
+import '../styles/pet-domain.css';
 import './PetFinder.css';
 
 type PetType = 'all' | 'dog' | 'cat' | 'small';
@@ -242,6 +252,7 @@ const PetFinder: React.FC = () => {
   const [budget, setBudget] = useState<[number, number]>(stored.budget);
   const [budgetCustomized, setBudgetCustomized] = useState<boolean>(stored.budgetCustomized);
   const [priority, setPriority] = useState<Priority>(stored.priority);
+  const [scenario, setScenario] = useState<PetCareScenarioKey | null>(null);
   const [prefilledPetId, setPrefilledPetId] = useState<number | null>(null);
   const [quickAddingId, setQuickAddingId] = useState<number | null>(null);
   const prefilledPet = useMemo(
@@ -355,7 +366,10 @@ const PetFinder: React.FC = () => {
     const prefilledSizeBucket = prefilledPet ? resolvePetSizeBucket(prefilledPet) : null;
     const prefilledSizeTokens = prefilledSizeBucket ? petSizeKeywordTokens[prefilledSizeBucket] : [];
     const prefilledBreedToken = prefilledPet ? String(prefilledPet.breed || '').trim().toLowerCase() : '';
-    const scored = products.reduce<Array<{ product: Product; score: number; keywordHits: number; budgetFit: boolean }>>((entries, product) => {
+    const scored = products.reduce<Array<{ product: Product; score: number; keywordHits: number; budgetFit: boolean; fit: PetFitAssessment | null }>>((entries, product) => {
+      if (scenario && !matchesPetCareScenario(product, scenario)) {
+        return entries;
+      }
       const text = searchTextByProductId[product.id] || productText(product);
       const price = productPrice(product);
       const keywordHits = selectedKeywords.reduce((count, keyword) => count + (text.includes(keyword) ? 1 : 0), 0);
@@ -370,19 +384,23 @@ const PetFinder: React.FC = () => {
       if (prefilledBreedToken && text.includes(prefilledBreedToken)) {
         score += 10;
       }
+      const fit = prefilledPet ? assessProductForPet(product, prefilledPet) : null;
+      if (fit) {
+        score += fit.scoreDelta;
+      }
       if (product.isFeatured) score += 8;
       if (priority === 'rating') score += rating * 8;
       if (priority === 'deal') score += discount * 1.2;
       if (priority === 'budget') score += Math.max(0, budget[1] - price) / 12;
       if (budgetFit && (selectedKeywords.length === 0 || keywordHits > 0)) {
-        entries.push({ product, score, keywordHits, budgetFit });
+        entries.push({ product, score, keywordHits, budgetFit, fit });
       }
       return entries;
     }, []);
     return scored
       .sort((a, b) => b.score - a.score)
       .slice(0, 12);
-  }, [budget, need, petType, prefilledPet, priority, products, searchTextByProductId]);
+  }, [budget, need, petType, prefilledPet, priority, products, scenario, searchTextByProductId]);
 
   const finderInsights = useMemo(() => {
     const metrics = matches.reduce((acc, match) => {
@@ -425,6 +443,7 @@ const PetFinder: React.FC = () => {
     setPetType('all');
     setNeed('all');
     setPriority('best');
+    setScenario(null);
     setBudgetCustomized(false);
     setBudget([0, maxBudget]);
     setPrefilledPetId(null);
@@ -532,10 +551,31 @@ const PetFinder: React.FC = () => {
                 {prefilledPet ? (
                   <ShopTag color="green" data-pet-finder-prefilled-tag="true">
                     {t('pages.petFinder.prefilledForPet', { name: prefilledPet.name })}
+                    {(() => {
+                      const lifeStage = derivePetLifeStage(prefilledPet.birthday);
+                      return lifeStage ? ` · ${t(`petDomain.lifeStages.${lifeStage}`)}` : '';
+                    })()}
                   </ShopTag>
                 ) : null}
               </div>
             ) : null}
+            <div className="pet-scenario-strip" role="group" aria-label={t('petDomain.scenariosTitle')} data-pet-finder-scenarios="true">
+              <span className="pet-finder-page__text pet-finder-page__text--strong">{t('petDomain.scenariosTitle')}</span>
+              {PET_CARE_SCENARIO_KEYS.map((key) => {
+                const active = scenario === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="pet-scenario-chip"
+                    aria-pressed={active}
+                    onClick={() => setScenario((current) => (current === key ? null : key))}
+                  >
+                    {t(`petDomain.scenarios.${key}`)}
+                  </button>
+                );
+              })}
+            </div>
             <div className="pet-finder-page__finderControls">
               <div className="pet-finder-page__control">
                 <span className="pet-finder-page__text pet-finder-page__text--strong">{t('pages.petFinder.petType')}</span>
@@ -799,7 +839,7 @@ const PetFinder: React.FC = () => {
             )
           ) : (
             <div className="pet-finder-page__recommendationGrid">
-              {matches.map(({ product, score }) => {
+              {matches.map(({ product, score, fit }) => {
                 const productName = finderProductName(product);
                 const viewLabel = `${t('pages.petFinder.view')}: ${productName}`;
                 const matchPercent = normalizeMatchPercent(score, maxMatchScore);
@@ -808,6 +848,8 @@ const PetFinder: React.FC = () => {
                 const quickAddLabel = requiresOptions
                   ? t('pages.productList.chooseOptionsAction')
                   : t('pages.petFinder.quickAdd');
+                const supplyEstimate = estimateConsumableSupply(product, prefilledPet, 1);
+                const fitReasonCodes = fit ? (fit.cautions.length > 0 ? fit.cautions : fit.reasons) : [];
                 return (
                   <div key={product.id} className="pet-finder-page__recommendationItem">
                     <article className="pet-finder-page__productCard" aria-label={viewLabel}>
@@ -836,6 +878,32 @@ const PetFinder: React.FC = () => {
                           {(product.effectiveDiscountPercent || product.discount || 0) > 0 ? <ShopTag color="volcano">{t('pages.productList.sale')}</ShopTag> : null}
                           <ShopTag color="blue">{t('pages.petFinder.matchScorePercent', { percent: matchPercent })}</ShopTag>
                         </div>
+                        {fit && fit.status !== 'neutral' && prefilledPet ? (
+                          <div className="pet-fit-reasons" data-pet-finder-fit-reasons="true">
+                            <span className={`pet-fit-pill pet-fit-pill--${fit.status}`}>
+                              {fit.cautions.length > 0
+                                ? t('petDomain.fitCaution', { pet: prefilledPet.name })
+                                : t('petDomain.fitGreat', { pet: prefilledPet.name })}
+                            </span>
+                            {fitReasonCodes.slice(0, 2).map((code) => (
+                              <span
+                                key={code}
+                                className={`pet-fit-reasonChip${fit.cautions.includes(code) ? ' pet-fit-reasonChip--caution' : ''}`}
+                              >
+                                {t(`petDomain.reasons.${code}`)}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                        {supplyEstimate ? (
+                          <span className="pet-supply-hint__meta" data-pet-finder-supply="true">
+                            {supplyEstimate.kind === 'filter'
+                              ? t('petDomain.supplyFilter', { days: supplyEstimate.daysPerUnit, total: supplyEstimate.totalDays, qty: 1 })
+                              : supplyEstimate.kind === 'food' && supplyEstimate.dailyGrams
+                                ? t('petDomain.supplyFood', { daily: supplyEstimate.dailyGrams, days: supplyEstimate.daysPerUnit })
+                                : t('petDomain.supplyGeneral', { days: supplyEstimate.daysPerUnit, weeks: supplyEstimate.recommendedIntervalWeeks })}
+                          </span>
+                        ) : null}
                       </div>
                       <div className="pet-finder-page__productActions">
                         <ShopButton

@@ -124,7 +124,16 @@
     "care": "Care",
     "flavor": "Flavor",
     "lifeStage": "Life stage",
-    "coatType": "Coat type"
+    "coatType": "Coat type",
+    "species": "Species",
+    "protein": "Protein",
+    "allergens": "Allergens",
+    "mainIngredient": "Main ingredient",
+    "ingredients": "Ingredients",
+    "texture": "Texture",
+    "safety": "Safety",
+    "replenishment": "Replenishment",
+    "calories": "Calories"
   },
   "messages": {
     "loginRequired": "Please log in first",
@@ -5727,5 +5736,60 @@
       "changeOptionFailed": "Failed to update item option",
       "walletChipApply": "Apply {code}"
     }
+  },
+  "petDomain": {
+    "lifeStages": {
+      "JUNIOR": "Puppy / Kitten (<1y)",
+      "ADULT": "Adult (1-7y)",
+      "SENIOR": "Senior (7+y)"
+    },
+    "species": {
+      "DOG": "Dog",
+      "CAT": "Cat",
+      "SMALL_PET": "Small Pet"
+    },
+    "fitGreat": "Great fit for {pet}",
+    "fitGood": "Fits {pet}",
+    "fitCaution": "Check fit for {pet}",
+    "reasons": {
+      "speciesMatch": "Matches species",
+      "speciesMismatch": "Different species",
+      "lifeStageMatch": "Right life stage",
+      "lifeStageMismatch": "Different life stage",
+      "sizeMatch": "Size verified",
+      "sizeMismatch": "Check pet size",
+      "breedMatch": "Breed friendly",
+      "sensitiveSkinMatch": "Gentle / sensitive",
+      "allergenFree": "Grain-free"
+    },
+    "specCalloutTitle": "Pet nutrition, safety & fit highlights",
+    "grainFreeTag": "Grain-free formula",
+    "sensitiveSafeTag": "Sensitive-skin friendly",
+    "supplyFood": "~{daily}g/day · 1 unit lasts ~{days} days",
+    "supplyFilter": "Replace every {days} days ({total} days for {qty})",
+    "supplyGeneral": "Est. {days} days per unit · Restock every {weeks} weeks",
+    "supplyTwoMonthTip": "Recommended for 2 months: qty {qty}",
+    "qaStarterNutrition": "What are the main protein sources and common allergens?",
+    "qaStarterSafety": "Is this material BPA-free / food-grade and safe for daily chewing or washing?",
+    "qaStarterFeeding": "How much should I feed per day or how often should I replace filters?",
+    "scenariosTitle": "Care scenarios",
+    "scenarios": {
+      "new_pet": "New Puppy / Kitten",
+      "sensitive_skin": "Sensitive Skin & Grain-Free",
+      "dental_play": "Dental & Chew Play",
+      "quiet_hydration": "Smart Feeding & Hydration",
+      "senior_comfort": "Joint & Senior Comfort"
+    },
+    "filterSpecies": "Species",
+    "filterLifeStage": "Life stage",
+    "compareActivePetRow": "Fit for {pet}",
+    "comparePetPick": "Best for {pet}",
+    "galleryShopDog": "Shop dog essentials",
+    "galleryShopCat": "Shop cat essentials",
+    "galleryShopSmall": "Shop small-pet care",
+    "restockAction": "Restock & find care",
+    "sizeGuideCareTitle": "Care, feeding & hydration guide",
+    "sizeGuideFeedingRule": "Transition dry/wet food gradually over 5-7 days and adjust daily grams by body condition and activity.",
+    "sizeGuideHydrationRule": "Rinse fountain pumps weekly and swap carbon filters on schedule so sensitive pets stay hydrated."
   }
 }

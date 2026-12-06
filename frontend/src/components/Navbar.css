@@ -3920,6 +3920,36 @@ body .shop-nav__dropdown-popup.shop-dropdown__popup {
   }
 }
 
+/* Round 11: Mall Designer Navbar Hierarchy, Contrast & Tabular Numerals Polish */
+.shop-nav__brandCopy small {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.shop-nav__loyaltyPill,
+.shop-nav__actions .ant-badge-count,
+.shop-nav__actions .shop-badge__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-nav__search .shop-search-field:focus-within {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22), 0 0 0 3px rgba(255, 176, 133, 0.45);
+}
+
+@media (min-width: 781px) {
+  .shop-nav__mega {
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .shop-nav__megaButton--active {
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.32),
+      0 6px 16px rgba(0, 0, 0, 0.12);
+  }
+}
+
 /* 2026-09 Mobile-web bottom nav: with six localized labels (no native five-item
    bar) labels like "Products"/"Productos" were ellipsized at 390px. Give longer
    tabs proportional track shares and trim rail gap/padding while keeping >=12px

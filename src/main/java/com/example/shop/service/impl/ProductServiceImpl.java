@@ -3,6 +3,7 @@ package com.example.shop.service.impl;
 import com.example.shop.dto.AdminProductBatchStockRequest;
 import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.BoughtTogetherProductResponse;
+import com.example.shop.dto.PetProfileResponse;
 import com.example.shop.dto.ProductFacetsResponse;
 import com.example.shop.dto.ProductImportResult;
 import com.example.shop.dto.ProductInventorySummaryResponse;
@@ -157,6 +158,30 @@ public class ProductServiceImpl implements ProductService {
     );
     private static final List<String> COLOR_SPEC_KEYS = List.of(
             "color", "colour", "options.color", "options.colour"
+    );
+    private static final List<String> PET_TYPE_SPEC_KEYS = List.of(
+            "pet type", "pettype", "pet_type", "species", "pet", "suitable for", "for", "animal"
+    );
+    private static final List<String> LIFE_STAGE_SPEC_KEYS = List.of(
+            "life stage", "lifestage", "life_stage", "stage", "age", "age group"
+    );
+    private static final List<String> DOG_TERMS = List.of(
+            "dog", "dogs", "puppy", "puppies", "canine", "perro"
+    );
+    private static final List<String> CAT_TERMS = List.of(
+            "cat", "cats", "kitten", "kittens", "feline", "gato"
+    );
+    private static final List<String> SMALL_PET_TERMS = List.of(
+            "small pet", "small pets", "small animal", "small-pet", "hamster", "rabbit", "bunny", "guinea pig"
+    );
+    private static final List<String> JUNIOR_TERMS = List.of(
+            "junior", "puppy", "puppies", "kitten", "kittens", "starter", "growth", "all life stages"
+    );
+    private static final List<String> ADULT_TERMS = List.of(
+            "adult", "adults", "all life stages"
+    );
+    private static final List<String> SENIOR_TERMS = List.of(
+            "senior", "seniors", "aging", "elderly", "mature", "orthopedic", "all life stages"
     );
     private static final int LEGACY_IMPORT_COLUMN_COUNT = 24;
     private static final char LIKE_ESCAPE_CHAR = '!';
@@ -382,6 +407,9 @@ public class ProductServiceImpl implements ProductService {
         Map<String, FacetBucket> petSizeBuckets = new LinkedHashMap<>();
         Map<String, FacetBucket> materialBuckets = new LinkedHashMap<>();
         Map<String, FacetBucket> colorBuckets = new LinkedHashMap<>();
+        Map<String, FacetBucket> petTypeBuckets = new LinkedHashMap<>();
+        Map<String, FacetBucket> lifeStageBuckets = new LinkedHashMap<>();
+        Map<Long, Category> categoryLookup = loadCategoryLookupForProducts(products);
 
         for (Product product : products) {
             if (product == null) {
@@ -424,6 +452,13 @@ public class ProductServiceImpl implements ProductService {
                     addFacetBucket(colorBuckets, value);
                 }
             }
+            String haystack = searchableText(product, categoryLookup);
+            for (String petType : extractProductPetTypes(specs, haystack)) {
+                addFacetBucket(petTypeBuckets, petType);
+            }
+            for (String lifeStage : extractProductLifeStages(specs, haystack)) {
+                addFacetBucket(lifeStageBuckets, lifeStage);
+            }
         }
 
         Map<String, Long> ratingThresholds = new LinkedHashMap<>();
@@ -440,7 +475,9 @@ public class ProductServiceImpl implements ProductService {
                 toValueFacetItems(petSizeBuckets),
                 toValueFacetItems(materialBuckets),
                 toValueFacetItems(colorBuckets),
-                ratingThresholds);
+                ratingThresholds,
+                toValueFacetItems(petTypeBuckets),
+                toValueFacetItems(lifeStageBuckets));
     }
 
     private Page<Product> findPublicProductPageUncached(ProductListQuery normalizedQuery, String normalizedKeyword) {
@@ -484,6 +521,8 @@ public class ProductServiceImpl implements ProductService {
         copy.setPetSizes(source.getPetSizes());
         copy.setMaterials(source.getMaterials());
         copy.setColors(source.getColors());
+        copy.setPetType(source.getPetType());
+        copy.setLifeStage(source.getLifeStage());
         copy.setCollection(source.getCollection());
         copy.setStatus(source.getStatus());
         copy.setLevel(source.getLevel());
@@ -546,6 +585,8 @@ public class ProductServiceImpl implements ProductService {
             addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getPetSizes(), PET_SIZE_SPEC_KEYS);
             addSpecificationRefinementPredicates(predicates, criteriaBuilder, root.get("specifications"), query.getMaterials(), MATERIAL_SPEC_KEYS);
             addColorPredicates(predicates, criteriaBuilder, root.get("name"), root.get("specifications"), query.getColors());
+            addPetTypePredicates(predicates, criteriaBuilder, root, query.getPetType());
+            addLifeStagePredicates(predicates, criteriaBuilder, root, query.getLifeStage());
             if (keywordSearchScope != null && !keywordSearchScope.isEmpty()) {
                 predicates.add(publicKeywordPredicate(criteriaBuilder, root, keywordSearchScope));
             }
@@ -785,6 +826,230 @@ public class ProductServiceImpl implements ProductService {
                         wordBoundedLike(criteriaBuilder, namePath, value),
                         specificationFacetPredicate(criteriaBuilder, specificationsPath, COLOR_SPEC_KEYS, value)))
                 .toArray(Predicate[]::new)));
+    }
+
+    private void addPetTypePredicates(List<Predicate> predicates,
+                                      CriteriaBuilder criteriaBuilder,
+                                      Root<Product> root,
+                                      String rawPetType) {
+        if (rawPetType == null || rawPetType.isBlank()) {
+            return;
+        }
+        String petType = normalizePetTypeFilter(rawPetType);
+        if (petType == null) {
+            predicates.add(criteriaBuilder.disjunction());
+            return;
+        }
+        List<String> terms = petTypeTerms(petType);
+        Set<Long> categoryIds = categoryRepository == null ? Set.of() : findKeywordCategoryIdsForTerms(terms);
+        List<Predicate> matches = new ArrayList<>();
+        if (categoryIds != null && !categoryIds.isEmpty()) {
+            matches.add(root.get("categoryId").in(categoryIds));
+        }
+        for (String term : terms) {
+            matches.add(specificationFacetPredicate(criteriaBuilder, root.get("specifications"), PET_TYPE_SPEC_KEYS, term));
+            matches.add(wordBoundedLike(criteriaBuilder, root.get("name"), term));
+            matches.add(wordBoundedLike(criteriaBuilder, root.get("description"), term));
+            matches.add(wordBoundedLike(criteriaBuilder, root.get("tag"), term));
+            matches.add(quotedOrWordBoundedLike(criteriaBuilder, root.get("specifications"), term));
+        }
+        predicates.add(criteriaBuilder.or(matches.toArray(new Predicate[0])));
+    }
+
+    private void addLifeStagePredicates(List<Predicate> predicates,
+                                        CriteriaBuilder criteriaBuilder,
+                                        Root<Product> root,
+                                        String rawLifeStage) {
+        if (rawLifeStage == null || rawLifeStage.isBlank()) {
+            return;
+        }
+        String lifeStage = normalizeLifeStageFilter(rawLifeStage);
+        if (lifeStage == null) {
+            predicates.add(criteriaBuilder.disjunction());
+            return;
+        }
+        List<String> terms = lifeStageTerms(lifeStage);
+        List<Predicate> matches = new ArrayList<>();
+        for (String term : terms) {
+            matches.add(specificationFacetPredicate(criteriaBuilder, root.get("specifications"), LIFE_STAGE_SPEC_KEYS, term));
+            matches.add(wordBoundedLike(criteriaBuilder, root.get("name"), term));
+            matches.add(wordBoundedLike(criteriaBuilder, root.get("description"), term));
+            matches.add(wordBoundedLike(criteriaBuilder, root.get("tag"), term));
+            matches.add(quotedOrWordBoundedLike(criteriaBuilder, root.get("specifications"), term));
+        }
+        predicates.add(criteriaBuilder.or(matches.toArray(new Predicate[0])));
+    }
+
+    private Predicate quotedOrWordBoundedLike(CriteriaBuilder criteriaBuilder,
+                                              Expression<String> expression,
+                                              String term) {
+        Expression<String> lower = criteriaBuilder.lower(criteriaBuilder.coalesce(expression, ""));
+        String escaped = escapeLikeTerm(term);
+        return criteriaBuilder.or(
+                wordBoundedLike(criteriaBuilder, expression, term),
+                criteriaBuilder.like(lower, "%\"" + escaped + "\"%", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(lower, "%\"" + escaped + " %", LIKE_ESCAPE_CHAR),
+                criteriaBuilder.like(lower, "% " + escaped + "\"%", LIKE_ESCAPE_CHAR)
+        );
+    }
+
+    private String normalizePetTypeFilter(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        if ("DOG".equals(normalized) || "DOGS".equals(normalized) || "PUPPY".equals(normalized)) {
+            return "DOG";
+        }
+        if ("CAT".equals(normalized) || "CATS".equals(normalized) || "KITTEN".equals(normalized)) {
+            return "CAT";
+        }
+        if ("SMALL_PET".equals(normalized) || "SMALL_PETS".equals(normalized) || "SMALL_ANIMAL".equals(normalized)) {
+            return "SMALL_PET";
+        }
+        return null;
+    }
+
+    private String normalizeLifeStageFilter(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        if ("JUNIOR".equals(normalized) || "PUPPY".equals(normalized) || "KITTEN".equals(normalized)) {
+            return "JUNIOR";
+        }
+        if ("ADULT".equals(normalized) || "ADULTS".equals(normalized)) {
+            return "ADULT";
+        }
+        if ("SENIOR".equals(normalized) || "SENIORS".equals(normalized)) {
+            return "SENIOR";
+        }
+        return null;
+    }
+
+    private List<String> petTypeTerms(String petType) {
+        if ("DOG".equals(petType)) {
+            return DOG_TERMS;
+        }
+        if ("CAT".equals(petType)) {
+            return CAT_TERMS;
+        }
+        return SMALL_PET_TERMS;
+    }
+
+    private List<String> lifeStageTerms(String lifeStage) {
+        if ("JUNIOR".equals(lifeStage)) {
+            return JUNIOR_TERMS;
+        }
+        if ("ADULT".equals(lifeStage)) {
+            return ADULT_TERMS;
+        }
+        return SENIOR_TERMS;
+    }
+
+    private List<String> extractProductPetTypes(Map<String, String> specs, String haystack) {
+        Set<String> types = new LinkedHashSet<>();
+        if (specs != null && !specs.isEmpty()) {
+            for (String value : extractFacetSpecValues(specs, PET_TYPE_SPEC_KEYS)) {
+                String lower = value.toLowerCase(Locale.ROOT);
+                if (lower.contains("all pets") || lower.contains("universal") || lower.contains("all animals")) {
+                    types.add("DOG");
+                    types.add("CAT");
+                    types.add("SMALL_PET");
+                }
+                if (containsAnyWord(lower, DOG_TERMS)) {
+                    types.add("DOG");
+                }
+                if (containsAnyWord(lower, CAT_TERMS)) {
+                    types.add("CAT");
+                }
+                if (containsAnyWord(lower, SMALL_PET_TERMS)) {
+                    types.add("SMALL_PET");
+                }
+            }
+        }
+        if (containsAnyWord(haystack, DOG_TERMS)) {
+            types.add("DOG");
+        }
+        if (containsAnyWord(haystack, CAT_TERMS)) {
+            types.add("CAT");
+        }
+        if (containsAnyWord(haystack, SMALL_PET_TERMS)) {
+            types.add("SMALL_PET");
+        }
+        return new ArrayList<>(types);
+    }
+
+    private List<String> extractProductLifeStages(Map<String, String> specs, String haystack) {
+        Set<String> stages = new LinkedHashSet<>();
+        if (specs != null && !specs.isEmpty()) {
+            for (String value : extractFacetSpecValues(specs, LIFE_STAGE_SPEC_KEYS)) {
+                String lower = value.toLowerCase(Locale.ROOT);
+                if (lower.contains("all life") || lower.contains("all stage") || lower.contains("all age")) {
+                    stages.add("JUNIOR");
+                    stages.add("ADULT");
+                    stages.add("SENIOR");
+                }
+                if (containsAnyWord(lower, JUNIOR_TERMS)) {
+                    stages.add("JUNIOR");
+                }
+                if (containsAnyWord(lower, ADULT_TERMS)) {
+                    stages.add("ADULT");
+                }
+                if (containsAnyWord(lower, SENIOR_TERMS)) {
+                    stages.add("SENIOR");
+                }
+            }
+        }
+        if (containsWord(haystack, "all life stages")) {
+            stages.add("JUNIOR");
+            stages.add("ADULT");
+            stages.add("SENIOR");
+        }
+        if (containsAnyWord(haystack, JUNIOR_TERMS)) {
+            stages.add("JUNIOR");
+        }
+        if (containsAnyWord(haystack, ADULT_TERMS)) {
+            stages.add("ADULT");
+        }
+        if (containsAnyWord(haystack, SENIOR_TERMS)) {
+            stages.add("SENIOR");
+        }
+        return new ArrayList<>(stages);
+    }
+
+    private boolean containsAnyWord(String text, List<String> tokens) {
+        if (text == null || text.isEmpty() || tokens == null) {
+            return false;
+        }
+        for (String token : tokens) {
+            if (containsWord(text, token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsWord(String text, String token) {
+        if (text == null || text.isEmpty() || token == null || token.isBlank()) {
+            return false;
+        }
+        String needle = token.trim().toLowerCase(Locale.ROOT);
+        int fromIndex = 0;
+        while (fromIndex < text.length()) {
+            int idx = text.indexOf(needle, fromIndex);
+            if (idx < 0) {
+                return false;
+            }
+            boolean leftBoundary = idx == 0 || !Character.isLetterOrDigit(text.charAt(idx - 1));
+            int endIdx = idx + needle.length();
+            boolean rightBoundary = endIdx >= text.length() || !Character.isLetterOrDigit(text.charAt(endIdx));
+            if (leftBoundary && rightBoundary) {
+                return true;
+            }
+            fromIndex = idx + 1;
+        }
+        return false;
     }
 
     private Predicate specificationFacetPredicate(CriteriaBuilder criteriaBuilder,
@@ -2226,6 +2491,8 @@ public class ProductServiceImpl implements ProductService {
                 + ":petSizes=" + listKey(query.getPetSizes())
                 + ":materials=" + listKey(query.getMaterials())
                 + ":colors=" + listKey(query.getColors())
+                + ":petType=" + normalizeCacheText(normalizePetTypeFilter(query.getPetType()))
+                + ":lifeStage=" + normalizeCacheText(normalizeLifeStageFilter(query.getLifeStage()))
                 + ":collection=" + normalizeCacheText(normalizePublicCollection(query.getCollection()))
                 + ":status=" + normalizeCacheText(query.getStatus());
     }
@@ -2245,6 +2512,8 @@ public class ProductServiceImpl implements ProductService {
                 + ":petSizes=" + listKey(query.getPetSizes())
                 + ":materials=" + listKey(query.getMaterials())
                 + ":colors=" + listKey(query.getColors())
+                + ":petType=" + normalizeCacheText(normalizePetTypeFilter(query.getPetType()))
+                + ":lifeStage=" + normalizeCacheText(normalizeLifeStageFilter(query.getLifeStage()))
                 + ":collection=" + normalizeCacheText(normalizePublicCollection(query.getCollection()))
                 + ":status=" + normalizeCacheText(query.getStatus())
                 + ":page=" + stringValue(query.getPage())
@@ -2661,6 +2930,14 @@ public class ProductServiceImpl implements ProductService {
             String breed = normalizeSearchText(pet.getBreed());
             if (!breed.isEmpty()) {
                 terms.add(breed);
+            }
+            String lifeStage = PetProfileResponse.resolveLifeStage(pet.getBirthday());
+            if ("JUNIOR".equals(lifeStage)) {
+                terms.add("CAT".equals(petType) ? "kitten" : "DOG".equals(petType) ? "puppy" : "junior");
+            } else if ("SENIOR".equals(lifeStage)) {
+                terms.add("senior");
+            } else if ("ADULT".equals(lifeStage)) {
+                terms.add("adult");
             }
             if (terms.size() >= 12) {
                 break;
@@ -4517,23 +4794,53 @@ public class ProductServiceImpl implements ProductService {
 
     private int scoreForPets(Product product, Map<Long, Category> categories, List<PetProfile> pets) {
         String haystack = searchableText(product, categories);
+        boolean hasDog = containsAnyWord(haystack, DOG_TERMS);
+        boolean hasCat = containsAnyWord(haystack, CAT_TERMS);
+        boolean hasSmallPet = containsAnyWord(haystack, SMALL_PET_TERMS);
+        boolean hasJunior = containsAnyWord(haystack, List.of("puppy", "puppies", "kitten", "kittens", "junior", "starter", "growth"));
+        boolean hasAdult = containsAnyWord(haystack, List.of("adult", "adults", "daily", "maintenance"));
+        boolean hasSenior = containsAnyWord(haystack, List.of("senior", "seniors", "aging", "elderly", "mature", "orthopedic", "joint"));
+        boolean hasAllStages = containsWord(haystack, "all life stages") || containsWord(haystack, "all stages");
+        boolean hasSmallSize = containsAnyWord(haystack, List.of("small", "xs", "s", "mini", "toy", "teacup"));
+        boolean hasLargeSize = containsAnyWord(haystack, List.of("large", "l", "xl", "extra large", "giant", "large breed"));
+        boolean hasAllSizes = containsWord(haystack, "all sizes") || containsWord(haystack, "one size");
+
         int bestScore = 0;
         for (PetProfile pet : pets) {
             int score = 0;
             String petType = normalize(pet.getPetType());
             if ("DOG".equals(petType)) {
-                score += containsAny(haystack, "dog", "dogs", "perro", "canine", "puppy") ? 45 : 0;
-                score -= containsAny(haystack, "cat", "cats", "gato", "feline") ? 12 : 0;
+                score += hasDog ? 45 : 0;
+                if ((hasCat || hasSmallPet) && !hasDog) {
+                    score -= 24;
+                }
             } else if ("CAT".equals(petType)) {
-                score += containsAny(haystack, "cat", "cats", "gato", "feline", "kitten") ? 45 : 0;
-                score -= containsAny(haystack, "dog", "dogs", "perro", "canine") ? 12 : 0;
+                score += hasCat ? 45 : 0;
+                if ((hasDog || hasSmallPet) && !hasCat) {
+                    score -= 24;
+                }
             } else if ("SMALL_PET".equals(petType)) {
-                score += containsAny(haystack, "small pet", "hamster", "rabbit", "guinea", "small animal") ? 45 : 0;
+                score += hasSmallPet ? 45 : 0;
+                if ((hasDog || hasCat) && !hasSmallPet) {
+                    score -= 22;
+                }
             }
 
             String size = normalize(pet.getSize());
-            if (!size.isEmpty()) {
-                score += containsAny(haystack, size.toLowerCase(Locale.ROOT), petSizeLabel(size)) ? 18 : 0;
+            if ("SMALL".equals(size)) {
+                score += hasSmallSize ? 18 : 0;
+                if (containsAnyWord(haystack, List.of("xl", "extra large", "giant", "large breed"))
+                        && !hasSmallSize && !hasAllSizes) {
+                    score -= 16;
+                }
+            } else if ("MEDIUM".equals(size)) {
+                score += containsAnyWord(haystack, List.of("medium", "m")) ? 18 : 0;
+            } else if ("LARGE".equals(size)) {
+                score += hasLargeSize ? 18 : 0;
+                if (containsAnyWord(haystack, List.of("xs", "teacup", "toy breed", "mini"))
+                        && !hasLargeSize && !hasAllSizes) {
+                    score -= 16;
+                }
             }
 
             String breed = normalize(pet.getBreed()).toLowerCase(Locale.ROOT);
@@ -4541,13 +4848,27 @@ public class ProductServiceImpl implements ProductService {
                 score += 10;
             }
 
-            if (isYoungPet(pet)) {
-                score += containsAny(haystack, "puppy", "kitten", "junior", "training", "starter") ? 16 : 0;
+            String lifeStage = PetProfileResponse.resolveLifeStage(pet.getBirthday());
+            if ("JUNIOR".equals(lifeStage)) {
+                score += (hasJunior || hasAllStages) ? 16 : 0;
+                if (hasSenior && !hasJunior && !hasAllStages) {
+                    score -= 12;
+                }
+            } else if ("SENIOR".equals(lifeStage)) {
+                score += (hasSenior || hasAllStages) ? 16 : 0;
+                if (hasJunior && !hasSenior && !hasAllStages) {
+                    score -= 12;
+                }
+            } else if ("ADULT".equals(lifeStage)) {
+                score += (hasAdult || hasAllStages) ? 10 : 0;
+                if ((hasJunior || hasSenior) && !hasAdult && !hasAllStages) {
+                    score -= 10;
+                }
             } else {
-                score += containsAny(haystack, "adult", "orthopedic", "calming", "daily") ? 6 : 0;
+                score += containsAnyWord(haystack, List.of("adult", "daily")) ? 6 : 0;
             }
 
-            if (containsAny(haystack, "food", "feeder", "fountain", "water", "bed", "toy", "groom", "harness", "leash")) {
+            if (containsAnyWord(haystack, List.of("food", "feeder", "fountain", "water", "bed", "toy", "groom", "harness", "leash"))) {
                 score += 4;
             }
             if (Boolean.TRUE.equals(product.getIsFeatured())) {
@@ -4577,36 +4898,12 @@ public class ProductServiceImpl implements ProductService {
                 .collect(Collectors.joining(" "));
     }
 
-    private boolean containsAny(String text, String... keywords) {
-        for (String keyword : keywords) {
-            if (keyword != null && !keyword.isBlank() && text.contains(keyword.toLowerCase(Locale.ROOT))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
     }
 
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private String petSizeLabel(String size) {
-        if ("SMALL".equals(size)) return "small";
-        if ("MEDIUM".equals(size)) return "medium";
-        if ("LARGE".equals(size)) return "large";
-        return size.toLowerCase(Locale.ROOT);
-    }
-
-    private boolean isYoungPet(PetProfile pet) {
-        LocalDate birthday = pet.getBirthday();
-        if (birthday == null || birthday.isAfter(LocalDate.now())) {
-            return false;
-        }
-        return Period.between(birthday, LocalDate.now()).getYears() < 1;
     }
 
     private boolean isReadyAddOnCandidate(Product product) {
@@ -4652,6 +4949,7 @@ public class ProductServiceImpl implements ProductService {
         if (score <= 0 && normalizedKeywords != null && !normalizedKeywords.isEmpty()) {
             return 0;
         }
+        score += computeFinderCompatibilityAdjustment(searchable, normalizedKeywords);
 
         BigDecimal price = effectivePrice(product);
         if (price != null && price.compareTo(BigDecimal.ZERO) > 0) {
@@ -4675,6 +4973,71 @@ public class ProductServiceImpl implements ProductService {
             score += Math.min(10, reviewCount.intValue() / 20);
         }
         return score;
+    }
+
+    private int computeFinderCompatibilityAdjustment(String searchable, List<String> normalizedKeywords) {
+        if (searchable == null || searchable.isEmpty() || normalizedKeywords == null || normalizedKeywords.isEmpty()) {
+            return 0;
+        }
+        String joined = String.join(" ", normalizedKeywords).toLowerCase(Locale.ROOT);
+        boolean wantsDog = containsAnyWord(joined, DOG_TERMS);
+        boolean wantsCat = containsAnyWord(joined, CAT_TERMS);
+        boolean wantsSmallPet = containsAnyWord(joined, SMALL_PET_TERMS);
+        boolean wantsSmallSize = containsAnyWord(joined, List.of("small", "xs", "s", "mini", "toy"));
+        boolean wantsLargeSize = containsAnyWord(joined, List.of("large", "l", "xl", "giant"));
+        boolean wantsJunior = containsAnyWord(joined, List.of("junior", "puppy", "puppies", "kitten", "kittens"));
+        boolean wantsAdult = containsAnyWord(joined, List.of("adult", "adults"));
+        boolean wantsSenior = containsAnyWord(joined, List.of("senior", "seniors", "elderly", "aging"));
+
+        boolean hasDog = containsAnyWord(searchable, DOG_TERMS);
+        boolean hasCat = containsAnyWord(searchable, CAT_TERMS);
+        boolean hasSmallPet = containsAnyWord(searchable, SMALL_PET_TERMS);
+        boolean hasAllStages = containsWord(searchable, "all life stages") || containsWord(searchable, "all stages");
+        boolean hasJunior = containsAnyWord(searchable, List.of("junior", "puppy", "puppies", "kitten", "kittens", "starter"));
+        boolean hasAdult = containsAnyWord(searchable, List.of("adult", "adults"));
+        boolean hasSenior = containsAnyWord(searchable, List.of("senior", "seniors", "elderly", "aging", "orthopedic", "joint"));
+        boolean hasSmallSize = containsAnyWord(searchable, List.of("small", "xs", "s", "mini", "toy", "teacup"));
+        boolean hasLargeSize = containsAnyWord(searchable, List.of("large", "l", "xl", "extra large", "giant"));
+
+        int delta = 0;
+        if (wantsDog && !wantsCat && (hasCat || hasSmallPet) && !hasDog) {
+            delta -= 22;
+        } else if (wantsCat && !wantsDog && (hasDog || hasSmallPet) && !hasCat) {
+            delta -= 22;
+        } else if (wantsSmallPet && !wantsDog && !wantsCat && (hasDog || hasCat) && !hasSmallPet) {
+            delta -= 20;
+        }
+
+        if (wantsSmallSize && !wantsLargeSize
+                && containsAnyWord(searchable, List.of("xl", "extra large", "giant", "large breed"))
+                && !hasSmallSize) {
+            delta -= 14;
+        } else if (wantsLargeSize && !wantsSmallSize
+                && containsAnyWord(searchable, List.of("xs", "teacup", "toy breed", "mini"))
+                && !hasLargeSize) {
+            delta -= 14;
+        }
+
+        if (wantsJunior && !wantsSenior) {
+            if (hasJunior || hasAllStages) {
+                delta += 14;
+            } else if (hasSenior) {
+                delta -= 12;
+            }
+        } else if (wantsSenior && !wantsJunior) {
+            if (hasSenior || hasAllStages) {
+                delta += 14;
+            } else if (hasJunior) {
+                delta -= 12;
+            }
+        } else if (wantsAdult) {
+            if (hasAdult || hasAllStages) {
+                delta += 8;
+            } else if ((hasJunior || hasSenior) && !hasAdult) {
+                delta -= 10;
+            }
+        }
+        return delta;
     }
 
     private boolean isPublicCatalogProduct(Product product) {

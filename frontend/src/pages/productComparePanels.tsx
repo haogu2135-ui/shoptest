@@ -16,9 +16,11 @@ import ShopTag from '../components/ShopTag';
 import ShopAlert from '../components/ShopAlert';
 import SkeletonLoader from '../components/SkeletonLoader';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import { usePetProfiles } from '../hooks/usePetProfiles';
 import {
   compareImageFallback,
   buildCompareDifferenceSignals,
+  buildComparePetFitSummary,
   collectCompareSpecKeys,
   getPrice,
   getSpecValue,
@@ -28,6 +30,7 @@ import {
   type CompareRow,
   type CompareTranslate,
 } from './productCompareHelpers';
+import '../styles/pet-domain.css';
 
 export type ProductCompareCopy = {
   detailDifferences: string;
@@ -113,6 +116,12 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
   compareAttributeHeader,
   tableMinWidth,
 }) => {
+  const { activePet } = usePetProfiles();
+  const activePetName = String(activePet?.name || '').trim();
+  const petFitSummary = useMemo(
+    () => buildComparePetFitSummary(products, activePet),
+    [activePet, products],
+  );
   const specKeys = useMemo(() => collectCompareSpecKeys(products), [products]);
 
   const specRows = useMemo<CompareRow[]>(() => specKeys.map((specKey) => {
@@ -172,8 +181,49 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
   const brandDifferent = differenceSignals.brand;
   const stockDifferent = differenceSignals.stock;
   const shippingDifferent = differenceSignals.shipping;
+  const petFitDifferent = Boolean(activePetName) && products.length > 1 && new Set(
+    products.map((product) => petFitSummary.assessmentsById[product.id]?.status || 'neutral'),
+  ).size > 1;
 
   const rows: CompareRow[] = [
+    ...(activePetName ? [{
+      key: 'pet-fit',
+      label: renderAttributeLabel(t('petDomain.compareActivePetRow', { pet: activePetName }), petFitDifferent),
+      isDifferent: petFitDifferent,
+      alwaysVisible: true,
+      render: (product: Product) => {
+        const assessment = petFitSummary.assessmentsById[product.id];
+        if (!assessment || assessment.status === 'neutral') {
+          return <span className="product-compare__spec-value product-compare__spec-value--missing">{compareCopy.missing}</span>;
+        }
+        const isBestForPet = petFitSummary.bestForPetId === product.id && products.length > 1;
+        const reasonKeys = assessment.cautions.length > 0 ? assessment.cautions : assessment.reasons;
+        return (
+          <div className="product-compare__stackTight">
+            <span className={`pet-fit-pill pet-fit-pill--${assessment.status}`}>
+              {assessment.cautions.length > 0
+                ? t('petDomain.fitCaution', { pet: activePetName })
+                : t('petDomain.fitGreat', { pet: activePetName })}
+            </span>
+            {isBestForPet ? (
+              <ShopTag color="green">{t('petDomain.comparePetPick', { pet: activePetName })}</ShopTag>
+            ) : null}
+            {reasonKeys.length > 0 ? (
+              <div className="pet-fit-reasons">
+                {reasonKeys.slice(0, 2).map((code) => (
+                  <span
+                    key={code}
+                    className={`pet-fit-reasonChip${assessment.cautions.includes(code) ? ' pet-fit-reasonChip--caution' : ''}`}
+                  >
+                    {t(`petDomain.reasons.${code}`)}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      },
+    }] : []),
     {
       key: 'image',
       label: t('common.image'),

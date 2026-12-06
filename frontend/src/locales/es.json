@@ -124,7 +124,16 @@
     "care": "Cuidado",
     "flavor": "Sabor",
     "lifeStage": "Etapa de vida",
-    "coatType": "Tipo de pelaje"
+    "coatType": "Tipo de pelaje",
+    "species": "Especie",
+    "protein": "Proteína",
+    "allergens": "Alérgenos",
+    "mainIngredient": "Ingrediente principal",
+    "ingredients": "Ingredientes",
+    "texture": "Textura",
+    "safety": "Seguridad",
+    "replenishment": "Reposición",
+    "calories": "Calorías"
   },
   "messages": {
     "loginRequired": "Inicia sesión primero",
@@ -3109,5 +3118,60 @@
       "changeOptionFailed": "No se pudo actualizar la opción del artículo",
       "walletChipApply": "Aplicar {code}"
     }
+  },
+  "petDomain": {
+    "lifeStages": {
+      "JUNIOR": "Cachorro / Gatito (<1 año)",
+      "ADULT": "Adulto (1-7 años)",
+      "SENIOR": "Mayor (7+ años)"
+    },
+    "species": {
+      "DOG": "Perro",
+      "CAT": "Gato",
+      "SMALL_PET": "Mascota pequeña"
+    },
+    "fitGreat": "Ideal para {pet}",
+    "fitGood": "Apto para {pet}",
+    "fitCaution": "Revisar ajuste para {pet}",
+    "reasons": {
+      "speciesMatch": "Especie compatible",
+      "speciesMismatch": "Otra especie",
+      "lifeStageMatch": "Etapa adecuada",
+      "lifeStageMismatch": "Otra etapa de vida",
+      "sizeMatch": "Talla adecuada",
+      "sizeMismatch": "Verificar talla",
+      "breedMatch": "Apto para su raza",
+      "sensitiveSkinMatch": "Fórmula suave",
+      "allergenFree": "Sin granos"
+    },
+    "specCalloutTitle": "Nutrición, seguridad y ajuste",
+    "grainFreeTag": "Fórmula sin granos",
+    "sensitiveSafeTag": "Apto piel sensible",
+    "supplyFood": "~{daily}g/día · Dura ~{days} días",
+    "supplyFilter": "Cambiar cada {days} días ({total} días por {qty})",
+    "supplyGeneral": "~{days} días por unidad · Reponer cada {weeks} sem.",
+    "supplyTwoMonthTip": "Sugerido para 2 meses: {qty} uds",
+    "qaStarterNutrition": "¿Cuáles son las proteínas principales y alérgenos?",
+    "qaStarterSafety": "¿El material es libre de BPA y seguro para uso diario?",
+    "qaStarterFeeding": "¿Cuál es la porción diaria o frecuencia de cambio?",
+    "scenariosTitle": "Escenarios de cuidado",
+    "scenarios": {
+      "new_pet": "Cachorro / Gatito",
+      "sensitive_skin": "Piel sensible",
+      "dental_play": "Juego y dental",
+      "quiet_hydration": "Hidratación y dieta",
+      "senior_comfort": "Confort senior"
+    },
+    "filterSpecies": "Especie",
+    "filterLifeStage": "Etapa de vida",
+    "compareActivePetRow": "Ajuste para {pet}",
+    "comparePetPick": "Mejor para {pet}",
+    "galleryShopDog": "Ver esenciales para perro",
+    "galleryShopCat": "Ver esenciales para gato",
+    "galleryShopSmall": "Ver cuidado pequeñas mascotas",
+    "restockAction": "Reponer y cuidar",
+    "sizeGuideCareTitle": "Guía de alimentación y cuidado",
+    "sizeGuideFeedingRule": "Realiza cambios de alimento gradualmente en 5-7 días y ajusta gramos diarios según peso y actividad.",
+    "sizeGuideHydrationRule": "Enjuaga la bomba cada semana y cambia los filtros a tiempo para mantener el agua fresca."
   }
 }

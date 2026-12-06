@@ -4542,3 +4542,24 @@ a.cart-page__mobileItemTitle:focus-visible,
     padding: 8px 12px;
   }
 }
+
+/* Round 11: Mall Designer Cart Hierarchy & Contrast Polish */
+.cart-page__tableRow {
+  transition: background 0.15s ease;
+}
+
+.cart-page__priceText,
+.cart-page__totalAmount {
+  color: #c73719;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-page__summaryLine,
+.cart-page__summaryTotal {
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-page__trustItem {
+  border-radius: 10px;
+}

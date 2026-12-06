@@ -9,6 +9,9 @@ import ProductCompare from './ProductCompare';
 jest.mock('../api', () => ({
   createApiAbortController: () => new AbortController(),
   cartApi: { addItem: jest.fn() },
+  petProfileApi: {
+    getMine: jest.fn(),
+  },
   productApi: {
     getByIds: jest.fn(),
   },
@@ -152,5 +155,24 @@ describe('ProductCompare shareable URL sync and copy link', () => {
     expect(container.querySelector('.product-compare__winnerTag--topRated')).toHaveTextContent('pages.compare.topRated');
     expect(container.querySelector('.product-compare__winnerTag--recommended')).toHaveTextContent('pages.compare.recommendationEyebrow');
     expect(container.querySelectorAll('.product-compare__tableCell--winner').length).toBe(2);
+  });
+
+  it('displays active-pet fit row and best-for-pet badge when signed-in user has an active pet', async () => {
+    const { petProfileApi } = require('../api') as { petProfileApi: { getMine: jest.Mock } };
+    window.localStorage.setItem('token', 'demo-jwt');
+    petProfileApi.getMine.mockResolvedValue({
+      data: [{ id: 1, name: 'Max', petType: 'DOG', size: 'LARGE', weight: 28 }],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/compare?ids=11,22']}>
+        <ProductCompare />
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText('Orthopedic Dog Bed');
+    expect(await screen.findByText('petDomain.compareActivePetRow:{"pet":"Max"}')).toBeInTheDocument();
+    expect(screen.getByText('petDomain.comparePetPick:{"pet":"Max"}')).toBeInTheDocument();
+    expect(screen.getByText('petDomain.fitGreat:{"pet":"Max"}')).toBeInTheDocument();
   });
 });

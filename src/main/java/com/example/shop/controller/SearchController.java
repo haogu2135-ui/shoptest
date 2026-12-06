@@ -72,6 +72,8 @@ public class SearchController {
             @RequestParam(required = false) List<String> petSize,
             @RequestParam(required = false) List<String> material,
             @RequestParam(required = false) List<String> color,
+            @RequestParam(required = false) String petType,
+            @RequestParam(required = false) String lifeStage,
             @RequestParam(required = false) String collection,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
@@ -80,12 +82,13 @@ public class SearchController {
         int safePage = validateSearchPage(page);
         int safeSize = validateSearchPageSize(size);
         validateExplicitBlankSearch(q, keyword, search, resolvedKeyword, categoryId, discount, featured,
-                brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color, collection);
+                brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
+                petSize, material, color, petType, lifeStage, collection);
 
         ProductListQuery query = buildSearchQuery(
                 resolvedKeyword, categoryId, includeChildren, discount, featured, brand,
                 inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
-                petSize, material, color, collection, safePage, safeSize, sort);
+                petSize, material, color, petType, lifeStage, collection, safePage, safeSize, sort);
         ProductListQueryValidator.validate(query);
         Page<Product> result = productService.findPublicProductPage(query);
         return ResponseEntity.ok(ProductPublicPageResponse.of(
@@ -93,6 +96,33 @@ public class SearchController {
                 result.getTotalElements(),
                 result.getNumber(),
                 result.getSize()));
+    }
+
+    public ResponseEntity<ProductPublicPageResponse> searchProducts(
+            String q,
+            String keyword,
+            String search,
+            Long categoryId,
+            Boolean includeChildren,
+            Boolean discount,
+            Boolean featured,
+            String brand,
+            Boolean inStockOnly,
+            BigDecimal minRating,
+            BigDecimal minPrice,
+            BigDecimal priceMin,
+            BigDecimal maxPrice,
+            BigDecimal priceMax,
+            List<String> petSize,
+            List<String> material,
+            List<String> color,
+            String collection,
+            Integer page,
+            Integer size,
+            String sort) {
+        return searchProducts(q, keyword, search, categoryId, includeChildren, discount, featured, brand,
+                inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color,
+                null, null, collection, page, size, sort);
     }
 
     @GetMapping("/search/facets")
@@ -114,17 +144,44 @@ public class SearchController {
             @RequestParam(required = false) List<String> petSize,
             @RequestParam(required = false) List<String> material,
             @RequestParam(required = false) List<String> color,
+            @RequestParam(required = false) String petType,
+            @RequestParam(required = false) String lifeStage,
             @RequestParam(required = false) String collection) {
         String resolvedKeyword = resolveKeyword(keyword, q, search);
         validateExplicitBlankSearch(q, keyword, search, resolvedKeyword, categoryId, discount, featured,
-                brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color, collection);
+                brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
+                petSize, material, color, petType, lifeStage, collection);
 
         ProductListQuery query = buildSearchQuery(
                 resolvedKeyword, categoryId, includeChildren, discount, featured, brand,
                 inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
-                petSize, material, color, collection, DEFAULT_SEARCH_PAGE, DEFAULT_SEARCH_PAGE_SIZE, null);
+                petSize, material, color, petType, lifeStage, collection, DEFAULT_SEARCH_PAGE, DEFAULT_SEARCH_PAGE_SIZE, null);
         ProductListQueryValidator.validate(query);
         return ResponseEntity.ok(productService.getPublicProductFacets(query));
+    }
+
+    public ResponseEntity<ProductFacetsResponse> searchProductFacets(
+            String q,
+            String keyword,
+            String search,
+            Long categoryId,
+            Boolean includeChildren,
+            Boolean discount,
+            Boolean featured,
+            String brand,
+            Boolean inStockOnly,
+            BigDecimal minRating,
+            BigDecimal minPrice,
+            BigDecimal priceMin,
+            BigDecimal maxPrice,
+            BigDecimal priceMax,
+            List<String> petSize,
+            List<String> material,
+            List<String> color,
+            String collection) {
+        return searchProductFacets(q, keyword, search, categoryId, includeChildren, discount, featured, brand,
+                inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax, petSize, material, color,
+                null, null, collection);
     }
 
     private ProductListQuery buildSearchQuery(
@@ -143,6 +200,8 @@ public class SearchController {
             List<String> petSize,
             List<String> material,
             List<String> color,
+            String petType,
+            String lifeStage,
             String collection,
             int page,
             int size,
@@ -161,6 +220,8 @@ public class SearchController {
         query.setPetSizes(petSize);
         query.setMaterials(material);
         query.setColors(color);
+        query.setPetType(petType);
+        query.setLifeStage(lifeStage);
         query.setCollection(collection);
         query.setPage(page);
         query.setSize(size);
@@ -226,12 +287,14 @@ public class SearchController {
                                              List<String> petSize,
                                              List<String> material,
                                              List<String> color,
+                                             String petType,
+                                             String lifeStage,
                                              String collection) {
         if (resolvedKeyword != null || (!isExplicitBlank(q) && !isExplicitBlank(keyword) && !isExplicitBlank(search))) {
             return;
         }
         if (hasSearchFilter(categoryId, discount, featured, brand, inStockOnly, minRating, minPrice, priceMin, maxPrice, priceMax,
-                petSize, material, color, collection)) {
+                petSize, material, color, petType, lifeStage, collection)) {
             return;
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "search query is required");
@@ -250,6 +313,8 @@ public class SearchController {
                                     List<String> petSize,
                                     List<String> material,
                                     List<String> color,
+                                    String petType,
+                                    String lifeStage,
                                     String collection) {
         return categoryId != null
                 || Boolean.TRUE.equals(discount)
@@ -264,6 +329,8 @@ public class SearchController {
                 || hasAnyValue(petSize)
                 || hasAnyValue(material)
                 || hasAnyValue(color)
+                || (petType != null && !petType.isBlank())
+                || (lifeStage != null && !lifeStage.isBlank())
                 || (collection != null && !collection.isBlank());
     }
 

@@ -8164,3 +8164,66 @@ body.shop-mobile-app.shop-mobile-app.shop-mobile-app .shop-app-shell--product-de
   object-fit: cover;
   display: block;
 }
+
+/* Round 11: Mall Designer PDP Buy-Box Hierarchy, Option Contrast & Sticky Bar Polish */
+.product-detail-page .product-price-panel {
+  padding: 16px;
+  border: 1px solid #d5e5da;
+  border-radius: 14px;
+}
+
+.product-price-line,
+.product-price-line__original,
+.product-desktop-sticky-bar__price,
+.product-desktop-sticky-bar__originalPrice,
+.product-mobile-buybar__meta strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.product-option-radio__option {
+  border-color: #cfe0d5;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.product-option-radio__option:hover:not(.product-option-radio__option--disabled):not(.product-option-radio__option--selected) {
+  border-color: #124734;
+  background: #f5fbf7;
+}
+
+.product-option-radio__option--selected:not(.product-option-radio__option--disabled) {
+  box-shadow: inset 0 0 0 1px #8f2d17, 0 6px 14px rgba(143, 45, 23, 0.12);
+}
+
+.product-actions .ant-space-item:nth-child(2) .ant-btn:not(.ant-btn-primary) {
+  border: 1.5px solid #124734;
+  background: #f8fcf9;
+  color: #124734;
+}
+
+.product-actions .ant-space-item:nth-child(2) .ant-btn:not(.ant-btn-primary):hover {
+  background: #eaf4ef;
+}
+
+.product-detail-page .product-confidence-strip,
+.product-detail-page .product-trust-card {
+  border-radius: 12px;
+}
+
+.product-detail-page .product-trust-card__icon {
+  border-radius: 10px;
+  background: #eaf4ef;
+  color: #124734;
+}
+
+@media (min-width: 960px) {
+  .product-desktop-sticky-bar {
+    border-top-color: #cfe0d5;
+  }
+
+  .product-desktop-sticky-bar__variant {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef6f1;
+    color: #124734;
+  }
+}

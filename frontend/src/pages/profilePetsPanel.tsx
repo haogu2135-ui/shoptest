@@ -6,6 +6,8 @@ import ShopButton from '../components/ShopButton';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopProgress from '../components/ShopProgress';
 import ShopTag from '../components/ShopTag';
+import { derivePetLifeStage } from '../utils/petFit';
+import '../styles/pet-domain.css';
 
 type ProfilePetsPanelProps = {
   handleDeletePet: (id: number) => void | Promise<void>;
@@ -146,12 +148,21 @@ export const ProfilePetsPanel: React.FC<ProfilePetsPanelProps> = ({
                   <ul className="profile-page__itemList profile-page__petGrid" role="list">
                     {petProfiles.map((pet) => {
                       const petLabel = pet.name || `#${pet.id}`;
+                      const lifeStage = derivePetLifeStage(pet.birthday);
                       const editActionLabel = `${t('common.edit')}: ${petLabel}`;
                       const deleteActionLabel = `${t('common.delete')}: ${petLabel}`;
                       const shopActionLabel = `${t('pages.profile.shopForThisPet')}: ${petLabel}`;
+                      const restockActionLabel = `${t('petDomain.restockAction')}: ${petLabel}`;
                       return (
                       <li key={pet.id} className="profile-page__item profile-page__petGridItem">
-                        <section className="profile-section-card profile-pet-card"><div className="shop-panel__head"><div className="shop-panel__title">{pet.name}</div><div className="shop-panel__extra">{<ShopTag color="green">{petTypeLabel(pet.petType)}</ShopTag>}</div></div>
+                        <section className="profile-section-card profile-pet-card">
+                          <div className="shop-panel__head">
+                            <div className="shop-panel__title">{pet.name}</div>
+                            <div className="shop-panel__extra profile-page__chipRow">
+                              {lifeStage ? <ShopTag color="blue">{t(`petDomain.lifeStages.${lifeStage}`)}</ShopTag> : null}
+                              <ShopTag color="green">{petTypeLabel(pet.petType)}</ShopTag>
+                            </div>
+                          </div>
                           <div className="profile-page__stack">
                             <span className="profile-page__text">{t('pages.profile.petBreed')}: {pet.breed || t('common.unset')}</span>
                             <span className="profile-page__text">{t('pages.profile.petBirthday')}: {pet.birthday || t('common.unset')}</span>
@@ -161,6 +172,9 @@ export const ProfilePetsPanel: React.FC<ProfilePetsPanelProps> = ({
                             <div className="profile-page__chipRow">
                               <ShopButton size="small" icon={<ShopIcon path={SI.cart} />} aria-label={shopActionLabel} title={shopActionLabel} onClick={() => openPetShoppingPath(pet)}>
                                 {t('pages.profile.shopForThisPet')}
+                              </ShopButton>
+                              <ShopButton size="small" icon={<ShopIcon path={SI.reload} />} aria-label={restockActionLabel} title={restockActionLabel} onClick={() => navigate('/pet-finder')}>
+                                {t('petDomain.restockAction')}
                               </ShopButton>
                               <ShopButton size="small" icon={<ShopIcon path={SI.edit} />} aria-label={editActionLabel} title={editActionLabel} onClick={() => openPetModal(pet)}>
                                 {t('common.edit')}

@@ -120,4 +120,39 @@ describe('PetPersonalizedAssistant behavior', () => {
     expect(mockedGetPetRecommendations).toHaveBeenCalledWith(2, 8, expect.objectContaining({ signal: expect.anything() }));
     expect(mockedGetRecommendations).not.toHaveBeenCalled();
   });
+
+  it('renders pet life-stage tag, fit reasons, and replenishment cadence hint for consumables', async () => {
+    mockedUsePetProfiles.mockReturnValue({
+      pets: [{ id: 2, name: 'Milo', petType: 'CAT', birthday: '2023-03-01', weight: 4 }],
+      activePet: { id: 2, name: 'Milo', petType: 'CAT', birthday: '2023-03-01', weight: 4 },
+      activePetId: 2,
+      setActivePetId: jest.fn(),
+      loading: false,
+      refresh: jest.fn(),
+    });
+    mockedGetPetRecommendations.mockResolvedValue({
+      data: [
+        {
+          id: 203,
+          name: 'NutriTail Grain-Free Salmon Cat Food 2kg',
+          description: 'Dry cat food for adult cats.',
+          categoryId: 9,
+          price: 320,
+          stock: 10,
+          imageUrl: '/uploads/food.jpg',
+          specifications: { Weight: '2 kg', 'Life Stage': 'Adult' },
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <PetPersonalizedAssistant />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('petDomain.lifeStages.ADULT')).toBeInTheDocument();
+    expect(screen.getByText('petDomain.reasons.speciesMatch')).toBeInTheDocument();
+    expect(screen.getByText('petDomain.supplyFood')).toBeInTheDocument();
+  });
 });

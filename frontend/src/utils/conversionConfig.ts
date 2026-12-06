@@ -110,6 +110,16 @@ export const conversionConfig = {
       { max: 32, size: 'L' },
       { max: Infinity, size: 'XL' },
     ],
+    catWeightBandsKg: [
+      { max: 3.5, size: 'XS' },
+      { max: 6.5, size: 'S' },
+      { max: Infinity, size: 'M' },
+    ],
+    smallPetWeightBandsKg: [
+      { max: 1.5, size: 'XS' },
+      { max: 4, size: 'S' },
+      { max: Infinity, size: 'M' },
+    ],
   },
 };
 
@@ -157,13 +167,29 @@ export const getLowStockCount = (stock?: number | null, quantity = 1) => {
   return normalizedStock <= conversionConfig.cartUrgency.lowStockThreshold ? normalizedStock : null;
 };
 
-export const estimatePetSize = (breed: string, weightKg?: number | null): RecommendedPetSize | null => {
-  const normalizedBreed = String(breed || '').trim().toLowerCase();
-  const breedMatch = conversionConfig.sizeCalculator.breedDefaults.find((entry) =>
-    entry.tokens.some((token) => normalizedBreed.includes(token.toLowerCase())),
-  );
-  if (breedMatch) return breedMatch.size as RecommendedPetSize;
+export const estimatePetSize = (
+  breed: string,
+  weightKg?: number | null,
+  petType?: string | null,
+): RecommendedPetSize | null => {
   const normalizedWeight = Number(weightKg);
-  if (!Number.isFinite(normalizedWeight) || normalizedWeight <= 0) return null;
-  return conversionConfig.sizeCalculator.weightBandsKg.find((band) => normalizedWeight <= band.max)?.size as RecommendedPetSize;
+  const normalizedPetType = String(petType || '').trim().toUpperCase();
+  if (Number.isFinite(normalizedWeight) && normalizedWeight > 0) {
+    const bands = normalizedPetType === 'CAT'
+      ? conversionConfig.sizeCalculator.catWeightBandsKg
+      : normalizedPetType === 'SMALL_PET'
+        ? conversionConfig.sizeCalculator.smallPetWeightBandsKg
+        : conversionConfig.sizeCalculator.weightBandsKg;
+    return bands.find((band) => normalizedWeight <= band.max)?.size as RecommendedPetSize;
+  }
+  const normalizedBreed = String(breed || '').trim().toLowerCase();
+  if (normalizedBreed) {
+    const breedMatch = conversionConfig.sizeCalculator.breedDefaults.find((entry) =>
+      entry.tokens.some((token) => normalizedBreed.includes(token.toLowerCase())),
+    );
+    if (breedMatch) return breedMatch.size as RecommendedPetSize;
+  }
+  if (normalizedPetType === 'SMALL_PET') return 'XS';
+  if (normalizedPetType === 'CAT') return 'S';
+  return null;
 };

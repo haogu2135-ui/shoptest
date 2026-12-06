@@ -140,4 +140,19 @@ describe('PetGallery live vs fallback rendering (#330.7)', () => {
       true,
     ));
   });
+
+  it('renders pet-care scenario discovery links for dog, cat, small-pet, and Pet Finder', async () => {
+    (petGalleryApi.getAll as jest.Mock).mockResolvedValue({ data: [] });
+
+    render(
+      <MemoryRouter>
+        <PetGallery />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('petDomain.scenariosTitle')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'petDomain.galleryShopDog' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'petDomain.galleryShopCat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'petDomain.galleryShopSmall' })).toBeInTheDocument();
+  });
 });

@@ -37,6 +37,8 @@ public final class ProductListQueryValidator {
         validateFilterValues(query.getPetSizes(), "petSize");
         validateFilterValues(query.getMaterials(), "material");
         validateFilterValues(query.getColors(), "color");
+        requireMaxLength(query.getPetType(), MAX_STATUS_LENGTH, "petType");
+        requireMaxLength(query.getLifeStage(), MAX_STATUS_LENGTH, "lifeStage");
         requireMaxLength(query.getCollection(), MAX_COLLECTION_LENGTH, "collection");
         requireMaxLength(query.getStatus(), MAX_STATUS_LENGTH, "status");
         requireMaxLength(query.getSort(), MAX_SORT_LENGTH, "sort");

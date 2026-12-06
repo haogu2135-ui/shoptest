@@ -35,6 +35,10 @@ public class ProductListQuery {
     private List<@Size(max = 64) String> materials;
     @Size(max = 32)
     private List<@Size(max = 64) String> colors;
+    @Size(max = 40)
+    private String petType;
+    @Size(max = 40)
+    private String lifeStage;
     @Size(max = 80)
     private String collection;
     @Size(max = 40)

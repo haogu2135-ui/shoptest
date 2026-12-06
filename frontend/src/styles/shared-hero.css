@@ -58,9 +58,15 @@
 }
 
 .page-hero__actions .ant-btn:not(.ant-btn-primary) {
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.36);
   color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.page-hero__actions .ant-btn:not(.ant-btn-primary):hover,
+.page-hero__actions .ant-btn:not(.ant-btn-primary):focus-visible {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .page-hero__aside {
@@ -72,9 +78,9 @@
   display: grid;
   gap: 4px;
   padding: 14px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.11);
 }
 
 .page-hero__stat strong {
@@ -90,6 +96,7 @@
   font-size: 16px;
   font-weight: 700;
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Summary strip —3-column info cards below hero */
@@ -119,7 +126,7 @@
 }
 
 .page-summary-strip__card strong {
-  color: #173f2b;
+  color: #244b37;
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
@@ -131,6 +138,7 @@
   font-size: 18px;
   font-weight: 700;
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 720px) {

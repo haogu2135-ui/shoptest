@@ -23,6 +23,7 @@ import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/
 import ShopButton from '../components/ShopButton';
 import ShopAlert from '../components/ShopAlert';
 import ShopBreadcrumb from '../components/ShopBreadcrumb';
+import '../styles/pet-domain.css';
 import './PetGallery.css';
 
 const PET_GALLERY_MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -800,6 +801,28 @@ const PetGallery: React.FC = () => {
           ))}
         </div>
       )}
+
+      {!loading ? (
+        <section
+          className="pet-scenario-strip"
+          data-pet-gallery-scenarios="true"
+          aria-label={t('petDomain.scenariosTitle')}
+        >
+          <span className="pet-gallery-page__text pet-gallery-page__text--strong">{t('petDomain.scenariosTitle')}</span>
+          <button type="button" className="pet-scenario-chip" onClick={() => navigate('/products?keyword=dog')}>
+            {t('petDomain.galleryShopDog')}
+          </button>
+          <button type="button" className="pet-scenario-chip" onClick={() => navigate('/products?keyword=cat')}>
+            {t('petDomain.galleryShopCat')}
+          </button>
+          <button type="button" className="pet-scenario-chip" onClick={() => navigate('/products?keyword=small+pet')}>
+            {t('petDomain.galleryShopSmall')}
+          </button>
+          <button type="button" className="pet-scenario-chip" onClick={() => navigate('/pet-finder')}>
+            {t('nav.petFinder')}
+          </button>
+        </section>
+      ) : null}
 
       {!loading ? (
         <section

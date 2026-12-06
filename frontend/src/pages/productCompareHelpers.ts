@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import type { ProductPublic as Product } from '../types';
+import type { PetProfile, ProductPublic as Product } from '../types';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { needsOptionSelection } from '../utils/productOptions';
+import { assessProductForPet, type PetFitAssessment } from '../utils/petFit';
 
 export const compareImageFallback = productImageFallback;
 export const resolveCompareImage = resolveProductImage;
@@ -12,21 +13,48 @@ export const HIDDEN_SPEC_PREFIXES = ['options.', 'i18n.', 'bundle.'];
 
 export const PRIORITY_SPEC_KEYS = [
   'Pet Size',
-  'Capacity',
+  'Life Stage',
+  'Species',
+  'Main Ingredient',
+  'Protein',
+  'Allergens',
+  'Flavor',
+  'Formula',
+  'Coat Type',
+  'Filter',
+  'Replenishment',
   'Material',
-  'Color',
-  'Size',
+  'Care',
   'Weight',
   'Volume',
+  'Capacity',
   'Pack',
-  'Filter',
-  'Formula',
+  'Size',
+  'Color',
   'Closure',
-  'Care',
-  'Flavor',
-  'Life Stage',
-  'Coat Type',
 ];
+
+export const buildComparePetFitSummary = (
+  products: Product[],
+  activePet?: PetProfile | null,
+): { bestForPetId?: number; assessmentsById: Record<number, PetFitAssessment> } => {
+  const assessmentsById: Record<number, PetFitAssessment> = {};
+  const petName = String(activePet?.name || '').trim();
+  if (!activePet || !petName) {
+    return { assessmentsById };
+  }
+  let bestForPetId: number | undefined;
+  let bestScore = 0;
+  products.forEach((product) => {
+    const assessment = assessProductForPet(product, activePet);
+    assessmentsById[product.id] = assessment;
+    if (assessment.fits && assessment.scoreDelta > bestScore) {
+      bestScore = assessment.scoreDelta;
+      bestForPetId = product.id;
+    }
+  });
+  return { bestForPetId, assessmentsById };
+};
 
 export type CompareRow = {
   key: string;

@@ -23,6 +23,22 @@ public class ProductFacetsResponse {
     private List<ValueFacetItem> materials = List.of();
     private List<ValueFacetItem> colors = List.of();
     private Map<String, Long> ratingThresholds = defaultRatingThresholds();
+    private List<ValueFacetItem> petTypes = List.of();
+    private List<ValueFacetItem> lifeStages = List.of();
+
+    public ProductFacetsResponse(long totalMatching,
+                                 BigDecimal minPrice,
+                                 BigDecimal maxPrice,
+                                 long inStockCount,
+                                 long discountCount,
+                                 List<BrandFacetItem> brands,
+                                 List<ValueFacetItem> petSizes,
+                                 List<ValueFacetItem> materials,
+                                 List<ValueFacetItem> colors,
+                                 Map<String, Long> ratingThresholds) {
+        this(totalMatching, minPrice, maxPrice, inStockCount, discountCount,
+                brands, petSizes, materials, colors, ratingThresholds, List.of(), List.of());
+    }
 
     public static ProductFacetsResponse empty() {
         return new ProductFacetsResponse(
@@ -35,7 +51,9 @@ public class ProductFacetsResponse {
                 List.of(),
                 List.of(),
                 List.of(),
-                defaultRatingThresholds());
+                defaultRatingThresholds(),
+                List.of(),
+                List.of());
     }
 
     public static Map<String, Long> defaultRatingThresholds() {

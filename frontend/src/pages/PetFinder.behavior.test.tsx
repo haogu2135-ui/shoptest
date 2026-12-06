@@ -233,4 +233,58 @@ describe('PetFinder repeat-visit budget persistence', () => {
     const probe = await screen.findByTestId('products-search-target');
     expect(probe).toHaveTextContent('/products?keyword=dog+toy');
   });
+
+  it('filters by care scenario chips and surfaces explainable fit reasons and supply cadence for saved pets', async () => {
+    window.localStorage.setItem('token', 'demo-jwt');
+    (petProfileApi.getMine as jest.Mock).mockResolvedValue({
+      data: [
+        { id: 9, name: 'Luna', petType: 'CAT', birthday: '2023-02-01', size: 'SMALL', weight: 4 },
+      ],
+    });
+    const domainProducts = [
+      {
+        id: 101,
+        name: 'NutriTail Grain-Free Salmon Cat Food 2kg',
+        description: 'Complete dry cat food with salmon for adult cats.',
+        categoryId: 9,
+        price: 320,
+        effectivePrice: 320,
+        stock: 15,
+        imageUrl: '/uploads/cat-food.jpg',
+        specifications: { 'Pet Size': 'Cat', Weight: '2 kg', 'Life Stage': 'Adult' },
+      },
+      {
+        id: 102,
+        name: 'Orthopedic Senior Dog Bed',
+        description: 'Orthopedic foam bed for senior dogs.',
+        categoryId: 4,
+        price: 450,
+        effectivePrice: 450,
+        stock: 8,
+        imageUrl: '/uploads/bed.jpg',
+        specifications: { 'Pet Size': 'Large', Material: 'Orthopedic foam' },
+      },
+    ];
+    (productApi.getFinderCandidates as jest.Mock).mockResolvedValue({ data: domainProducts });
+
+    render(
+      <MemoryRouter>
+        <PetFinder />
+      </MemoryRouter>,
+    );
+
+    const lunaPill = await screen.findByRole('button', { name: /Match for Luna/i }, { timeout: 5000 });
+    fireEvent.click(lunaPill);
+
+    await screen.findByText('NutriTail Grain-Free Salmon Cat Food 2kg');
+    expect(screen.getByText('petDomain.fitGreat')).toBeInTheDocument();
+    expect(screen.getByText('petDomain.reasons.speciesMatch')).toBeInTheDocument();
+    expect(screen.getByText('petDomain.supplyFood')).toBeInTheDocument();
+
+    const sensitiveChip = screen.getByRole('button', { name: 'petDomain.scenarios.sensitive_skin' });
+    fireEvent.click(sensitiveChip);
+    expect(sensitiveChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('NutriTail Grain-Free Salmon Cat Food 2kg')).toBeInTheDocument();
+    expect(screen.queryByText('Orthopedic Senior Dog Bed')).not.toBeInTheDocument();
+  });
 });
