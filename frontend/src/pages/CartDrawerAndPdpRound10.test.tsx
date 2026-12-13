@@ -759,7 +759,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
   });
 
-  it('uses atomic updateSpecs for duplicate merge delta and skips updateSpecs when target is at cap in Cart and CartDrawer', async () => {
+  it('preserves every unit when a switch exceeds stock and uses atomic updateSpecs when it fits', async () => {
     window.localStorage.setItem('token', 'member-token');
     window.localStorage.setItem('userId', '42');
     const cappedProduct: Product = {
@@ -771,7 +771,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     } as Product;
     (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
 
-    // 1) Cart.tsx partial delta cap: source qty 4 + target qty 2 with stock 5 => atomic updateSpecs sends delta 3
+    // The sixth unit must not silently disappear from the cart.
     const sourceLine: CartItem = {
       id: 701,
       productId: 501,
@@ -794,11 +794,7 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
       productStatus: 'ACTIVE',
       selectedSpecs: JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
     };
-    const mergedTargetLine: CartItem = { ...existingTargetPartial, quantity: 5 };
     (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [sourceLine, existingTargetPartial] });
-    (cartApi.updateSpecs as jest.Mock).mockResolvedValueOnce({
-      data: { item: mergedTargetLine, items: [mergedTargetLine], merged: true },
-    });
 
     const cartRender = renderWithProviders(<Cart />, ['/cart']);
     await waitFor(() => {
@@ -808,18 +804,14 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'M' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
 
-    await waitFor(() => {
-      expect(cartApi.updateSpecs).toHaveBeenCalledWith(
-        701,
-        JSON.stringify({ Size: 'M', Color: 'Teal', _variantSku: 'HRN-M-TL' }),
-        3,
-      );
-    });
+    expect(screen.getByRole('button', { name: 'Save option' })).toBeDisabled();
+    expect(screen.getByText(/would total 6.*limit is 5/i)).toBeInTheDocument();
+    expect(cartApi.updateSpecs).not.toHaveBeenCalled();
     expect(cartApi.addItem).not.toHaveBeenCalled();
     expect(cartApi.removeItem).not.toHaveBeenCalled();
     cartRender.unmount();
 
-    // 2) CartDrawer.tsx zero-delta cap: source qty 2 + target qty 5 with stock 5 => skip updateSpecs/addItem, directly removeItem(801)
+    // A full target is not a request to delete the source line.
     jest.clearAllMocks();
     (productApi.getById as jest.Mock).mockResolvedValue({ data: cappedProduct });
     (couponApi.quote as jest.Mock).mockResolvedValue({
@@ -827,9 +819,9 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     });
     const drawerSource: CartItem = { ...sourceLine, id: 801, quantity: 2 };
     const drawerTargetAtCap: CartItem = { ...existingTargetPartial, id: 802, quantity: 5 };
-    (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [drawerTargetAtCap] });
+    (cartApi.getItems as jest.Mock).mockResolvedValue({ data: [drawerSource, drawerTargetAtCap] });
 
-    renderWithProviders(
+    const drawerRender = renderWithProviders(
       <CartDrawer initialOpenRequest={{ id: 88, items: [drawerSource, drawerTargetAtCap] }} />,
       ['/products'],
     );
@@ -840,11 +832,12 @@ describe('Round 10 Cart, CartDrawer, and PDP fixes & upgrades', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'M' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save option' }));
 
-    await waitFor(() => {
-      expect(cartApi.removeItem).toHaveBeenCalledWith(801);
-    });
+    expect(screen.getByRole('button', { name: 'Save option' })).toBeDisabled();
+    expect(screen.getByText(/would total 7.*limit is 5/i)).toBeInTheDocument();
+    expect(cartApi.removeItem).not.toHaveBeenCalled();
     expect(cartApi.updateSpecs).not.toHaveBeenCalled();
     expect(cartApi.addItem).not.toHaveBeenCalled();
+    drawerRender.unmount();
 
     // 3) CartDrawer.tsx in-place option switch uses atomic updateSpecs without addItem/removeItem
     jest.clearAllMocks();
