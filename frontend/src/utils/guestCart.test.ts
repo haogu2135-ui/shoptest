@@ -272,6 +272,16 @@ describe('guestCart', () => {
       }
     });
 
+    it('preserves stored lines if the catalog omits stock or price', async () => {
+      addGuestCartItem({ id: 101, name: 'Set', price: 30, stock: 5 }, 2);
+      const previous = getGuestCartItems();
+      for (const product of [{ id: 101, price: 24 }, { id: 101, stock: 1 }, { id: 101, price: 24, stock: -1 }]) {
+        (productApi.getByIds as jest.Mock).mockResolvedValueOnce({ data: [product] });
+        await expect(reconcileGuestCartWithProducts()).rejects.toThrow('Invalid guest cart stock or price');
+        expect(getGuestCartItems()).toEqual(previous);
+      }
+    });
+
     it('uses bundle pricing and counts only complete packs of the selected variant', async () => {
       addGuestCartItem({ id: 101, name: 'Set', price: 30, stock: 5 }, 2, '{"Size":"M","_purchaseMode":"bundle"}');
       (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [{

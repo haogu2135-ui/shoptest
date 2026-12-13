@@ -451,12 +451,16 @@ export const reconcileGuestCartWithProducts = async (
     if (options?.signal?.aborted) {
       return readGuestCart();
     }
-    const fetchedProducts = Array.isArray(response?.data) ? response.data : [];
+    const fetchedProducts = response?.data;
+    if (!Array.isArray(fetchedProducts)) throw new Error('Invalid guest cart product response');
     for (const product of fetchedProducts) {
       const productId = normalizePositiveProductId(product?.id);
-      if (productId !== null) {
-        productById.set(productId, product);
+      const price = product?.effectivePrice ?? product?.price;
+      if (productId === null || !Number.isSafeInteger(product.stock) || product.stock < 0
+        || !Number.isFinite(price) || price < 0) {
+        throw new Error('Invalid guest cart stock or price');
       }
+      productById.set(productId, product);
     }
   }
 

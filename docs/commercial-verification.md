@@ -44,6 +44,14 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-polic
 
 在 320、390、1024 和 1366 像素宽度下核对商品详情、默认公告栏和退货期限。中文桌面和西语窄屏读取实际配置；西语平板与英文手机分别在浏览器内覆盖 `returnWindowDays` 为 14 和 0，不修改服务端配置。0 表示不展示可申请天数。此检查不提交退货或退款。
 
+## 访客结算恢复
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-checkout-recovery-smoke.js
+```
+
+临时访客购物车预置 9101 号套装的旧价格及超出库存的数量。中文桌面模拟批量商品接口 503，西语手机模拟格式错误的成功响应。检查故障和重试等待期间不展示提交入口，购物车不丢失；重试读取测试站实际价格和库存，核对完整套数与邮箱草稿。最后只在浏览器中模拟库存不足一套，确认无法下单。拦截订单与支付写请求，不证明真实付款。发布前可设置 `SHOPTEST_CHECKOUT_BUILD` 为候选构建绝对路径，发布后去掉该变量复测。
+
 ## 测试站下单与撤销
 
 仅在确认 `shoptest.petsanything.com` 指向隔离测试库、禁用外部收款和通知、无人同时修改样例库存后运行。**每次会保留一笔已取消的测试订单和访客记录**。要求 9101 号套装售价 159.90 MXN、运费 30 MXN、每套占用 4 件库存。
