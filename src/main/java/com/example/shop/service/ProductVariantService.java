@@ -70,6 +70,44 @@ public class ProductVariantService {
         return unitsPerQuantity <= 1 ? rawStock : Math.max(0, rawStock / unitsPerQuantity);
     }
 
+    // One request-local balance per product. Keep loose units until the requested
+    // purchase mode is known; one pack and one single may use the same variant.
+    final class ReorderStock {
+        private final Product product;
+        private final List<Map<String, Object>> variants;
+        private final Map<Map<String, String>, Integer> remainingByOptions = new LinkedHashMap<>();
+        private Integer remainingTotal;
+
+        ReorderStock(Product product) {
+            this.product = product;
+            variants = product.getVariantsList();
+            remainingTotal = product.getStock();
+            for (Map<String, Object> variant : variants) {
+                Integer stock = integerValue(variant.get("stock"));
+                remainingByOptions.put(parseVariantOptions(variant), stock == null ? 0 : Math.max(0, stock));
+            }
+        }
+
+        int available(String specs) {
+            int units = remainingTotal == null ? (variants.isEmpty() ? 0 : Integer.MAX_VALUE) : remainingTotal;
+            if (!variants.isEmpty()) {
+                int variantUnits = findSelectedVariant(variants, parseSelectedSpecs(specs))
+                        .map(ProductVariantService.this::parseVariantOptions)
+                        .map(remainingByOptions::get).orElse(0);
+                units = Math.min(units, variantUnits);
+            }
+            return Math.max(0, units) / resolveStockUnitsPerQuantity(product, specs);
+        }
+
+        void consume(String specs, int quantity) {
+            long units = (long) quantity * resolveStockUnitsPerQuantity(product, specs);
+            if (remainingTotal != null) remainingTotal = (int) Math.max(0, remainingTotal - units);
+            findSelectedVariant(variants, parseSelectedSpecs(specs)).ifPresent(variant ->
+                    remainingByOptions.computeIfPresent(parseVariantOptions(variant),
+                            (key, stock) -> (int) Math.max(0, stock - units)));
+        }
+    }
+
     public static Integer resolveTotalSellableStock(Product product) {
         if (product == null) {
             return null;

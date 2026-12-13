@@ -5067,14 +5067,28 @@ public class OrderService implements OrderModule {
 
             Map<String, Integer> existingQtyByKey = new LinkedHashMap<>();
             Map<String, String> existingNormalizedSpecsByKey = new LinkedHashMap<>();
+            Map<Long, ProductVariantService.ReorderStock> balances = new LinkedHashMap<>();
+            ProductVariantService selections = productVariantService != null ? productVariantService : new ProductVariantService();
             List<CartItem> existingCart = loadUserCartItems(userId, maxLinesPerUser);
+            int cartLines = existingCart.size();
             for (CartItem cartItem : existingCart) {
                 if (cartItem == null || cartItem.getProductId() == null) {
                     continue;
                 }
-                String cartNormalizedSpecs = normalizeReorderSpecs(cartItem.getSelectedSpecs());
+                Product product = productsById.get(cartItem.getProductId());
+                if (product == null || !"ACTIVE".equals(product.getStatus())) continue;
+                String cartNormalizedSpecs;
+                try {
+                    cartNormalizedSpecs = selections.normalizeSpecs(cartItem.getSelectedSpecs());
+                    selections.validateSelection(product, cartNormalizedSpecs);
+                } catch (IllegalArgumentException | IllegalStateException unavailable) {
+                    // Unavailable cart rows occupy a line, but cannot consume inventory at checkout.
+                    continue;
+                }
                 String key = reorderCartKey(cartItem.getProductId(), cartNormalizedSpecs);
                 int qty = cartItem.getQuantity() == null ? 0 : Math.max(0, cartItem.getQuantity());
+                balances.computeIfAbsent(product.getId(), id -> selections.new ReorderStock(product))
+                        .consume(cartNormalizedSpecs, qty);
                 existingQtyByKey.put(key, existingQtyByKey.getOrDefault(key, 0) + qty);
                 if (cartNormalizedSpecs != null) {
                     existingNormalizedSpecsByKey.putIfAbsent(key, cartNormalizedSpecs);
@@ -5097,27 +5111,25 @@ public class OrderService implements OrderModule {
                     continue;
                 }
 
-                String normalizedSpecs = normalizeReorderSpecs(item.getSelectedSpecs());
-                if (productVariantService != null) {
-                    try {
-                        productVariantService.validateSelection(product, normalizedSpecs);
-                    } catch (IllegalArgumentException | IllegalStateException ex) {
-                        unavailableItems.add(reorderUnavailableEntry(productId, productName, "VARIANT_UNAVAILABLE"));
-                        continue;
-                    }
+                String normalizedSpecs;
+                try {
+                    normalizedSpecs = selections.normalizeSpecs(item.getSelectedSpecs());
+                    selections.validateSelection(product, normalizedSpecs);
+                    normalizedSpecs = selections.canonicalizeSelection(product, normalizedSpecs);
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "VARIANT_UNAVAILABLE"));
+                    continue;
                 }
 
-                Integer availableStock = productVariantService != null
-                        ? productVariantService.resolveStock(product, normalizedSpecs)
-                        : product.getStock();
-                if (availableStock == null || availableStock <= 0) {
+                ProductVariantService.ReorderStock balance = balances.computeIfAbsent(productId,
+                        id -> selections.new ReorderStock(product));
+                int remainingStock = balance.available(normalizedSpecs);
+                if (remainingStock <= 0) {
                     unavailableItems.add(reorderUnavailableEntry(productId, productName, "OUT_OF_STOCK"));
                     continue;
                 }
 
-                BigDecimal currentPrice = productVariantService != null
-                        ? productVariantService.resolvePrice(product, normalizedSpecs)
-                        : product.getEffectivePrice();
+                BigDecimal currentPrice = selections.resolvePrice(product, normalizedSpecs);
                 if (currentPrice == null) {
                     currentPrice = product.getPrice();
                 }
@@ -5131,12 +5143,15 @@ public class OrderService implements OrderModule {
                 String cartKey = reorderCartKey(productId, normalizedSpecs);
                 String targetCartSpecs = existingNormalizedSpecsByKey.getOrDefault(cartKey, normalizedSpecs);
                 int existingCartQty = existingQtyByKey.getOrDefault(cartKey, 0);
-                int remainingStock = Math.max(0, availableStock - existingCartQty);
+                boolean newLine = !existingQtyByKey.containsKey(cartKey);
+                if (newLine && cartLines >= maxLinesPerUser) {
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "CART_UNAVAILABLE"));
+                    continue;
+                }
                 int remainingLineCap = Math.max(0, maxQtyPerLine - existingCartQty);
                 int maxAddable = Math.min(remainingStock, remainingLineCap);
                 if (maxAddable <= 0) {
-                    String reason = remainingStock <= 0 ? "OUT_OF_STOCK" : "MAX_QUANTITY_REACHED";
-                    unavailableItems.add(reorderUnavailableEntry(productId, productName, reason));
+                    unavailableItems.add(reorderUnavailableEntry(productId, productName, "MAX_QUANTITY_REACHED"));
                     continue;
                 }
 
@@ -5155,6 +5170,9 @@ public class OrderService implements OrderModule {
                     }
                 }
 
+                balance.consume(normalizedSpecs, qtyToAdd);
+                if (newLine) cartLines++;
+                if (targetCartSpecs != null) existingNormalizedSpecsByKey.putIfAbsent(cartKey, targetCartSpecs);
                 existingQtyByKey.put(cartKey, existingCartQty + qtyToAdd);
                 addedCount++;
 
