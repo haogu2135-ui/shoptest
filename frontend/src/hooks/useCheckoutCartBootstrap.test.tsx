@@ -184,13 +184,13 @@ describe('useCheckoutCartBootstrap guest cart reconciliation', () => {
     expect(setCartItems).not.toHaveBeenCalled();
   });
 
-  it('recovers authenticated checkout when stale pre-login guest selection ids match zero server items', async () => {
+  it('never replaces a stale checkout selection with unrelated server items, even on reload', async () => {
     const { addressApi, cartApi } = require('../api');
     const serverItems: CartItem[] = [
       { id: 42, productId: 10, quantity: 2, productName: 'Bowl', imageUrl: '', price: 20, stock: 5, productStatus: 'ACTIVE' },
     ];
     (mockHasAuthenticatedCartSession as jest.Mock).mockReturnValue(true);
-    (mockReadCheckoutCartItemIds as jest.Mock).mockReturnValue([-9001]);
+    (mockReadCheckoutCartItemIds as jest.Mock).mockReturnValue([9001]);
     (cartApi.getItems as jest.Mock).mockResolvedValue({ data: serverItems });
     (addressApi.getByUser as jest.Mock).mockResolvedValue({ data: [] });
 
@@ -227,8 +227,8 @@ describe('useCheckoutCartBootstrap guest cart reconciliation', () => {
     render(<Harness />);
     await flushMicrotasks();
 
-    expect(setCartItems).toHaveBeenCalledWith(serverItems);
-    expect(mockSyncCheckoutCartItemIds).toHaveBeenCalledWith(serverItems);
-    expect(showCheckoutMessage).not.toHaveBeenCalledWith('warning', 'pages.checkout.unavailableSelected');
+    expect(setCartItems).toHaveBeenLastCalledWith([]);
+    expect(mockSyncCheckoutCartItemIds).not.toHaveBeenCalled();
+    expect(showCheckoutMessage).toHaveBeenCalledWith('warning', 'pages.checkout.unavailableSelected');
   });
 });

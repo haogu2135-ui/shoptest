@@ -302,7 +302,7 @@ jest.mock('../utils/cartSession', () => ({
   clearCheckoutCartItemIds: jest.fn(),
   hasAuthenticatedCartSession: jest.fn(() => true),
   readCheckoutCartItemIds: jest.fn(() => [1]),
-  syncCheckoutCartItemIds: jest.fn(),
+  syncCheckoutCartItemIds: () => true,
 }));
 
 jest.mock('../utils/guestCart', () => ({

@@ -286,6 +286,7 @@ async function checkRepricing(browser, width, height, language) {
   const payments = [];
   const errors = [];
   const item = { id: 77, name: 'Travel kit', price: 500, stock: 6, freeShipping: false, status: 'ACTIVE' };
+  const direct = { ...item, id: 78, name: 'Travel mat', price: 125, categoryId: 1, description: 'Lightweight travel mat' };
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const request = route.request();
@@ -295,7 +296,8 @@ async function checkRepricing(browser, width, height, language) {
     if (pathname.startsWith('/api/')) {
       if (pathname === '/api/products') return route.fulfill({ json: [product] });
       if (pathname === '/api/products/12') return route.fulfill({ json: product });
-      if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item, product] });
+      if (pathname === '/api/products/78') return route.fulfill({ json: direct });
+      if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item, product, direct] });
       if (pathname === '/api/app/config') return route.fulfill({ json: { freeShippingThreshold: -1, defaultShippingFee: 30 } });
       if (pathname === '/api/payments/channels') return route.fulfill({ json: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }] });
       if (pathname.startsWith('/api/payments/')) payments.push(pathname);
@@ -311,7 +313,7 @@ async function checkRepricing(browser, width, height, language) {
   });
   await page.addInitScript(({ language, item, guestPaymentEmail }) => {
     localStorage.setItem('shop-language', language);
-    if (location.pathname === '/products') {
+    if (location.pathname.startsWith('/products')) {
       localStorage.setItem('currency', 'MXN');
       return;
     }
@@ -349,6 +351,31 @@ async function checkRepricing(browser, width, height, language) {
   assert.equal(await page.evaluate(() => sessionStorage.getItem('checkoutPendingOrder')), null);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0].quantity), 2);
   await checkListPurchase(page, width, language, output);
+  const buyLabel = require(`../src/locales/${language}.json`).pages.productDetail.buyNow;
+  const buyNow = async () => {
+    await page.goto(`${origin}/products/78`, { waitUntil: 'domcontentloaded' });
+    await page.locator('button:enabled:visible').filter({ hasText: buyLabel }).first().click();
+  };
+  await buyNow();
+  await page.waitForURL(`${origin}/checkout`);
+  const selection = await page.evaluate(() => ({
+    lines: JSON.parse(localStorage.getItem('shop-guest-cart')),
+    ids: JSON.parse(sessionStorage.getItem('checkoutCartItemIds:guest')),
+  }));
+  const selected = selection.lines.find(line => line.productId === direct.id);
+  assert.ok(selected.id < 0);
+  assert.equal(selection.lines.length, 3);
+  assert.deepEqual(selection.ids, [selected.id]);
+  await page.locator('.checkout-page__mobilePayBar > button:visible:enabled, .checkout-page__submitButton:visible:enabled').first().click();
+  await dialog.waitFor();
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[1].expectedTotalAmount, 155);
+  assert.deepEqual(attempts[1].items.map(row => [row.productId, row.quantity]), [[78, 1]]);
+  await buyNow();
+  await page.waitForURL(`${origin}/cart`);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart')).find(line => line.productId === 78).quantity), 2);
+  assert.equal(attempts.length, 2);
+  console.log(`PASS guest buy now selection and merge ${width} ${language}`);
   assert.deepEqual(payments, []);
   assert.deepEqual(errors, []);
   await page.close();

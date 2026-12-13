@@ -17,7 +17,7 @@ jest.mock('../api', () => ({
 jest.mock('../utils/cartSession', () => ({
   hasAuthenticatedCartSession: () => true,
   clearCheckoutCartItemIds: jest.fn(),
-  syncCheckoutCartItemIds: jest.fn(),
+  syncCheckoutCartItemIds: () => true,
 }));
 jest.mock('../utils/domEvents', () => ({ dispatchDomEvent: jest.fn() }));
 jest.mock('../utils/guestCart', () => ({ addGuestCartItem: jest.fn(), removeGuestCartItems: jest.fn() }));
@@ -166,13 +166,51 @@ test('does not redirect or discard recovery when payment returns after unmount',
   expect(params.setPayment).not.toHaveBeenCalled();
 });
 
-test('passes the lifecycle abort signal to recommendation cart writes', async () => {
+test('adds only the suggested line to the prior checkout selection and passes the lifecycle signal', async () => {
   (cartApi.addItem as jest.Mock).mockResolvedValueOnce({});
-  (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [] });
   const params = makeParams();
+  const added = { ...params.cartItems[0], id: 5, productId: 4 };
+  const unrelated = { ...params.cartItems[0], id: 8, productId: 9 };
+  (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [...params.cartItems, unrelated, added] });
   const { result } = renderHook(() => useCheckoutOrderActions(params));
   await act(async () => { await result.current.addSuggestedProduct({ id: 4 } as Parameters<typeof result.current.addSuggestedProduct>[0]); });
   const options = (cartApi.addItem as jest.Mock).mock.calls[0][4];
   expect(options.signal).toBeInstanceOf(AbortSignal);
   expect(cartApi.getItems).toHaveBeenCalledWith(0, { signal: options.signal });
+  expect(params.setCartItems).toHaveBeenCalledWith([...params.cartItems, added]);
+});
+
+test('expired member add-on sessions never write the guest cart', async () => {
+  const params = makeParams();
+  const expired = { response: { status: 401 } };
+  (cartApi.addItem as jest.Mock).mockRejectedValueOnce(expired);
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await expect(result.current.addSuggestedProduct({ id: 4 } as never)).rejects.toBe(expired);
+  expect(addGuestCartItem).not.toHaveBeenCalled();
+  expect(params.navigate).toHaveBeenCalledWith(expect.stringContaining('/login'), { replace: true });
+});
+
+test('prevents checkout during an add-on request and sends merged lines for review', async () => {
+  const params = makeParams();
+  const request = deferred();
+  (cartApi.addItem as jest.Mock).mockReturnValueOnce(request.promise);
+  const merged = { ...params.cartItems[0], id: 5, productId: 4, quantity: 2 };
+  (cartApi.getItems as jest.Mock).mockResolvedValueOnce({ data: [...params.cartItems, merged] });
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  const pending = result.current.addSuggestedProduct({ id: 4 } as never);
+  await result.current.handleSubmit({ paymentMethod: 'STRIPE' });
+  expect(orderApi.checkout).not.toHaveBeenCalled();
+  request.resolve({});
+  await expect(pending).rejects.toThrow('pages.cart.reviewAddedItems');
+  expect(params.navigate).toHaveBeenCalledWith('/cart');
+  expect(params.setCartItems).not.toHaveBeenCalled();
+});
+
+test('rejects 81 checkout lines before API normalization can trim them', async () => {
+  const params = makeParams();
+  params.cartItems = Array.from({ length: 81 }, (_, i) => ({ ...params.cartItems[0], id: i + 1 }));
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await result.current.handleSubmit({ paymentMethod: 'STRIPE' });
+  expect(params.showCheckoutMessage).toHaveBeenCalledWith('error', 'pages.cart.checkoutLineLimit');
+  expect(orderApi.checkout).not.toHaveBeenCalled();
 });

@@ -44,7 +44,7 @@ import { removeSessionStorageItem } from '../utils/safeStorage';
 import { navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
-import { normalizePositiveProductId } from '../utils/cartUi';
+import { CHECKOUT_LINE_LIMIT, DEFAULT_CART_QUANTITY_LIMIT, normalizePositiveProductId } from '../utils/cartUi';
 type PaymentMethodDetail = { value: string };
 
 type UseCheckoutOrderActionsParams = {
@@ -222,31 +222,50 @@ export const useCheckoutOrderActions = ({
   });
 
   const addSuggestedProduct = async (product: Product) => {
+    if (cartItems.length >= CHECKOUT_LINE_LIMIT) {
+      throw new Error(t('pages.cart.checkoutLineLimit', { max: CHECKOUT_LINE_LIMIT }));
+    }
+    if (submittingRef.current || suggestedProductCartAbortRef.current || createdOrder) throw new Error(t('messages.addFailed'));
     const productId = normalizePositiveProductId(product.id);
     if (productId === null) {
       throw new Error(t('messages.addFailed'));
     }
     const productWithSafeId = { ...product, id: productId };
+    const reviewCart = () => {
+      showCheckoutMessage('warning', t('pages.cart.reviewAddedItems'));
+      navigate('/cart');
+      throw new Error(t('pages.cart.reviewAddedItems'));
+    };
+    const includeAddedLine = (snapshot: CartItem[]) => {
+      const selected = new Set(cartItems.map(item => item.id));
+      const existing = snapshot.filter(item => selected.has(item.id));
+      const unchanged = cartItems.every(item => existing.some(current => current.id === item.id
+        && current.productId === item.productId && current.quantity === item.quantity
+        && (current.selectedSpecs || '') === (item.selectedSpecs || '')));
+      const added = snapshot.filter(item => item.productId === productId && !item.selectedSpecs && !selected.has(item.id));
+      if (added.length !== 1 || added[0].quantity !== 1 || !isPurchasable(added[0])
+        || !unchanged || existing.length !== selected.size || !existing.every(isPurchasable)) return reviewCart();
+      const nextItems = [...existing, added[0]];
+      if (!syncCheckoutCartItemIds(nextItems)) return reviewCart();
+      setCartItems(nextItems);
+    };
     const hasToken = hasAuthenticatedCartSession();
     if (hasToken) {
       const abortController = createApiAbortController();
-      suggestedProductCartAbortRef.current?.abort();
       suggestedProductCartAbortRef.current = abortController;
       try {
         await cartApi.addItem(0, productId, 1, undefined, { signal: abortController.signal });
         if (!mountedRef.current || abortController.signal.aborted) return;
-        const response = await cartApi.getItems(0, { signal: abortController.signal });
-        if (!mountedRef.current || abortController.signal.aborted) return;
-        const purchasableItems = response.data.filter(isPurchasable);
-        setCartItems(purchasableItems);
-        syncCheckoutCartItemIds(purchasableItems);
         dispatchDomEvent('shop:cart-updated');
+        const response = await cartApi.getItems(0, { signal: abortController.signal }).catch(() => null);
+        if (!mountedRef.current || abortController.signal.aborted) return;
+        if (!response) return reviewCart();
+        includeAddedLine(response.data);
         return;
       } catch (error: unknown) {
         if (!mountedRef.current || abortController.signal.aborted) return;
-        if (!isAuthExpiredError(error)) {
-          throw error;
-        }
+        if (isAuthExpiredError(error)) navigate(buildLoginUrlFromWindow(), { replace: true });
+        throw error;
       } finally {
         if (suggestedProductCartAbortRef.current === abortController) suggestedProductCartAbortRef.current = null;
       }
@@ -255,13 +274,19 @@ export const useCheckoutOrderActions = ({
     if (!addedItem) {
       throw new Error(t('messages.addFailed'));
     }
-    const nextItems = readGuestCartSnapshot().filter(isPurchasable);
-    setCartItems(nextItems);
-    syncCheckoutCartItemIds(nextItems);
+    includeAddedLine(readGuestCartSnapshot());
   };
 
   const handleSubmit = async (values: CheckoutFormValues) => {
     closeCheckoutRegionCascader();
+    if (suggestedProductCartAbortRef.current) {
+      showCheckoutMessage('warning', t('pages.cart.checkoutSyncFailed'));
+      return;
+    }
+    if (cartItems.length > CHECKOUT_LINE_LIMIT) {
+      showCheckoutMessage('error', t('pages.cart.checkoutLineLimit', { max: CHECKOUT_LINE_LIMIT }));
+      return;
+    }
     if (!mountedRef.current || submittingRef.current) {
       return;
     }
@@ -271,7 +296,8 @@ export const useCheckoutOrderActions = ({
       const hasToken = hasAuthenticatedCartSession();
       const cartSubmitGuard = resolveCheckoutCartSubmitGuard({
         cartItemCount: cartItems.length,
-        hasUnavailableSelected: cartItems.some((item) => !isPurchasable(item)),
+        hasUnavailableSelected: cartItems.some((item) => !isPurchasable(item))
+          || cartItems.some(item => !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > DEFAULT_CART_QUANTITY_LIMIT),
         paymentMethodsAvailable,
       });
       if (cartSubmitGuard === 'empty_cart') {

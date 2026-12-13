@@ -674,6 +674,7 @@ describe('cart to checkout flows', () => {
     (readCheckoutCartItemIds as jest.Mock).mockImplementation(() => mockCheckoutCartItemIds);
     (syncCheckoutCartItemIds as jest.Mock).mockImplementation((items: Array<{ id: number }>) => {
       mockCheckoutCartItemIds = Array.from(new Set(items.map((item) => item.id)));
+      return true;
     });
     (clearCheckoutCartItemIds as jest.Mock).mockImplementation(() => {
       mockCheckoutCartItemIds = [];
@@ -778,6 +779,16 @@ describe('cart to checkout flows', () => {
       expect(syncCheckoutCartItemIds).toHaveBeenCalledWith([guestCartItem]);
       expect(mockNavigate).toHaveBeenCalledWith('/checkout');
     });
+  });
+
+  it('stays in the cart if selection storage is blocked', async () => {
+    mockGuestCartItems = [guestCartItem];
+    (syncCheckoutCartItemIds as jest.Mock).mockReturnValueOnce(false);
+    renderWithRouter(<Cart />, '/cart');
+    await screen.findAllByText('Guest Bowl');
+    fireEvent.click(getCartSummaryCheckoutButton());
+    await waitForCondition(() => expect(syncCheckoutCartItemIds).toHaveBeenCalledWith([guestCartItem]));
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('reloads the cart when the signed-in account changes', async () => {

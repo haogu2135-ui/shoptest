@@ -15,7 +15,7 @@ describe('cartSession', () => {
   it('deduplicates malformed checkout item ids from storage', () => {
     sessionStorage.setItem('checkoutCartItemIds:guest', JSON.stringify([3, '3', 4, null, 0, -2, 1.5, Number.MAX_SAFE_INTEGER + 1]));
 
-    expect(readCheckoutCartItemIds()).toEqual([3, 4]);
+    expect(readCheckoutCartItemIds()).toEqual([3, 4, -2]);
   });
 
   it('clears the legacy checkout key when syncing current scoped ids', () => {
@@ -89,7 +89,7 @@ describe('cartSession', () => {
       throw new Error('storage unavailable');
     });
 
-    expect(() => syncCheckoutCartItemIds([{ id: 2 }])).not.toThrow();
+    expect(syncCheckoutCartItemIds([{ id: 2 }])).toBe(false);
 
     setItemSpy.mockRestore();
   });
@@ -123,6 +123,10 @@ describe('cartSession', () => {
     expect(readCheckoutCartItemIds()).toEqual([]);
 
     syncCheckoutCartItemIds([{ id: 10 }, { id: 10 }, { id: 12 }, { id: -1 }]);
-    expect(readCheckoutCartItemIds()).toEqual([10, 12]);
+    expect(readCheckoutCartItemIds()).toEqual([10, 12, -1]);
+    localStorage.setItem('token', 'member');
+    localStorage.setItem('userId', '15');
+    sessionStorage.setItem('checkoutCartItemIds:auth:15', '[-1,10]');
+    expect(readCheckoutCartItemIds()).toEqual([10]);
   });
 });

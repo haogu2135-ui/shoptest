@@ -6,13 +6,15 @@ const CHECKOUT_CART_ITEM_IDS_KEY = 'checkoutCartItemIds';
 
 const normalizeCheckoutCartItemIds = <T>(
   values: Iterable<T>,
+  guest: boolean,
   getId: (value: T) => unknown = (value) => value,
 ): number[] => {
   const ids: number[] = [];
   const seen = new Set<number>();
   for (const value of Array.from(values)) {
     const id = Number(getId(value));
-    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
+    // New guest rows have negative local IDs. Older guest snapshots may use positive IDs.
+    if (!Number.isSafeInteger(id) || id === 0 || (!guest && id < 0) || seen.has(id)) continue;
     seen.add(id);
     ids.push(id);
   }
@@ -62,7 +64,7 @@ export const readCheckoutCartItemIds = () => {
       || getSessionStorageItem(CHECKOUT_CART_ITEM_IDS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return normalizeCheckoutCartItemIds(parsed);
+    return normalizeCheckoutCartItemIds(parsed, !token);
   } catch (error) {
     reportNonBlockingError('cartSession.readCheckoutCartItemIds', error);
     return [];
@@ -73,7 +75,7 @@ export const syncCheckoutCartItemIds = (items: Pick<CartItem, 'id'>[]) => {
   try {
     const token = getLocalStorageItem('token');
     const currentKey = getCheckoutCartItemIdsKey(token);
-    const ids = normalizeCheckoutCartItemIds(items, (item) => item?.id);
+    const ids = normalizeCheckoutCartItemIds(items, !token, (item) => item?.id);
     const serialized = JSON.stringify(ids);
     if (!setSessionStorageItem(currentKey, serialized) || getSessionStorageItem(currentKey) !== serialized) return false;
     removeLegacyCheckoutCartItemIds(token, currentKey);

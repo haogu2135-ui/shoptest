@@ -186,9 +186,14 @@ export const useProductDetailPurchaseActions = ({
         await cartApi.addItem(0, Number(id), quantity, specs);
         if (!isCurrentRequest()) return;
         dispatchDomEvent('shop:cart-updated');
-        const cartRes = await cartApi.getItems(0, { signal: abortController.signal }).catch(() => null);
+        try {
+          const cartRes = await cartApi.getItems(0, { signal: abortController.signal });
+          cartItem = findCheckoutCartItem(cartRes.data, specs);
+        } catch (_error) {
+          // The write already succeeded. Never prompt the shopper to repeat it.
+          cartItem = undefined;
+        }
         if (!isCurrentRequest()) return;
-        cartItem = cartRes ? findCheckoutCartItem(cartRes.data, specs) : undefined;
       } else {
         cartItem = addGuestCartItem(buildCartProductSnapshot(), quantity, specs, displayPrice, { requireFullQuantity: true });
         if (!cartItem) {
