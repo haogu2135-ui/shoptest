@@ -133,6 +133,30 @@ class ProductControllerPaginationTest {
     }
 
     @Test
+    void publicCatalogIncludesOnlyStorefrontTranslations() throws Exception {
+        com.example.shop.entity.Product product = new com.example.shop.entity.Product();
+        product.setId(9L);
+        product.setName("Harness");
+        product.setSpecificationsMap(Map.of(
+                "i18n.es.name", " Arnes ", "i18n.zh.description", "Lightweight",
+                "i18n.en.brand", "Trail", "i18n.es.detailContent", "Full detail",
+                "i18n.internal.name", "Draft", "i18n.zh.name", "  "));
+        when(productService.findPublicProductPage(any())).thenReturn(new PageImpl<>(List.of(product)));
+
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].name").value("Harness"))
+                .andExpect(jsonPath("$.items[0].localizedContent.es.name").value("Arnes"))
+                .andExpect(jsonPath("$.items[0].localizedContent.zh.description").value("Lightweight"))
+                .andExpect(jsonPath("$.items[0].localizedContent.en.brand").value("Trail"))
+                .andExpect(jsonPath("$.items[0].localizedContent.es.detailContent").doesNotExist())
+                .andExpect(jsonPath("$.items[0].localizedContent.internal").doesNotExist())
+                .andExpect(jsonPath("$.items[0].localizedContent.zh.name").doesNotExist())
+                .andExpect(jsonPath("$.items[0].specifications").isEmpty())
+                .andExpect(jsonPath("$.items[0].i18n").doesNotExist());
+    }
+
+    @Test
     void publicProductListUsesLightweightItemsInsteadOfDetailPayload() throws Exception {
         com.example.shop.entity.Product product = new com.example.shop.entity.Product();
         product.setId(9L);

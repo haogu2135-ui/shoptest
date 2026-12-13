@@ -1,9 +1,11 @@
 package com.example.shop.dto;
 
 import com.example.shop.entity.Product;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -11,6 +13,7 @@ public class ProductPublicListItemResponse {
     private Long id;
     private String name;
     private String description;
+    private Map<String, Map<String, String>> localizedContent;
     private BigDecimal price;
     private Integer stock;
     private Long categoryId;
@@ -45,6 +48,7 @@ public class ProductPublicListItemResponse {
         response.setId(product.getId());
         response.setName(product.getName());
         response.setDescription(product.getDescription());
+        response.localizedContent = catalogTranslations(product);
         response.setPrice(product.getPrice());
         response.setStock(product.getStock());
         response.setCategoryId(product.getCategoryId());
@@ -71,6 +75,27 @@ public class ProductPublicListItemResponse {
         response.setOptionGroups(product.getOptionGroupsList());
         response.setBundle(product.storefrontBundle());
         return response;
+    }
+
+    private static Map<String, Map<String, String>> catalogTranslations(Product product) {
+        Map<String, Map<String, String>> result = new LinkedHashMap<>();
+        Map<String, Map<String, String>> translations = product.getI18nMap();
+        for (String language : List.of("es", "en", "zh")) {
+            Map<String, String> fields = translations.get(language);
+            if (fields == null) continue;
+            for (String field : List.of("name", "description", "brand")) {
+                String value = fields.get(field);
+                if (value != null) {
+                    result.computeIfAbsent(language, ignored -> new LinkedHashMap<>()).put(field, value);
+                }
+            }
+        }
+        return result;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public Map<String, Map<String, String>> getLocalizedContent() {
+        return localizedContent;
     }
 
     public Long getId() {
