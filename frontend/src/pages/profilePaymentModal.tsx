@@ -11,6 +11,7 @@ import { dispatchDomEvent } from '../utils/domEvents';
 import { paymentMethodLabel, type PaymentMethodDetail, type PaymentMethodOption } from '../utils/paymentMethods';
 import { navigateToCommercialPaymentUrl, formatPaymentUrlLabel, getPaymentRecoveryState } from '../utils/paymentRecovery';
 import { normalizeStatusCode } from '../utils/profileHelpers';
+import { checkoutPaymentActions } from '../utils/checkoutHelpers';
 
 
 type ProfilePaymentModalProps = {
@@ -87,29 +88,33 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
   setPaymentModalVisible,
   setSelectedPaymentMethod,
   t,
-}) => (
-<ShopModal
+}) => {
+  const { canOpen, canRetry } = checkoutPaymentActions(selectedOrder?.status, selectedPayment);
+  const openCurrentPayment = () => {
+    if (!selectedPayment?.paymentUrl || !checkoutPaymentActions(selectedOrder?.status, selectedPayment).canOpen
+      || !navigateToCommercialPaymentUrl(selectedPayment.paymentUrl)) {
+      announceAccessibleMessage(t('pages.payment.failed'), 'error');
+    }
+  };
+  return (
+      <ShopModal
         title={t('pages.profile.continuePay')}
         open={paymentModalVisible}
         onClose={() => setPaymentModalVisible(false)}
         className="profile-mobile-safe-modal profile-payment-modal"
         footer={[
-          selectedPayment?.status === 'PENDING' && selectedPayment.paymentUrl && !selectedPaymentRecovery.isExpired && !selectedPaymentExpiredOrFailed && (
+          canOpen && !selectedPaymentRecovery.isExpired && !selectedPaymentExpiredOrFailed && (
             <ShopButton
               key="pay"
               type="primary"
               aria-label={openPaymentActionLabel}
               title={openPaymentActionLabel}
-              onClick={() => {
-                if (!navigateToCommercialPaymentUrl(selectedPayment.paymentUrl)) {
-                  announceAccessibleMessage(t('pages.payment.failed'), 'error');
-                }
-              }}
+              onClick={openCurrentPayment}
             >
               {t('pages.checkout.openPayment')}
             </ShopButton>
           ),
-          selectedPayment && !selectedPaymentPaid && !selectedPaymentReconcileRequired && (
+          selectedPayment && canRetry && (
             <ShopButton key="refresh" loading={refreshingPayment} disabled={paymentChannelsLoading || paymentOptions.length === 0} aria-label={refreshPaymentActionLabel} title={refreshPaymentActionLabel} onClick={handleRefreshPayment}>
               {t('pages.profile.refreshPayment')}
             </ShopButton>
@@ -187,11 +192,11 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
                   onChange={(value) => setSelectedPaymentMethod(value || '')}
                   popupClassName="shop-mobile-popup-layer"
                   popupZIndex={12050}
-                  disabled={selectedPaymentPaid || selectedPaymentReconcileRequired || paymentChannelsLoading || paymentOptions.length === 0}
+                  disabled={!canRetry || paymentChannelsLoading || paymentOptions.length === 0}
                   ariaLabel={paymentMethodSelectLabel}
                   title={paymentMethodSelectLabel}
                 />
-                {handleSwitchPaymentMethod && selectedOrder.status === 'PENDING_PAYMENT' && !selectedPaymentPaid && !selectedPaymentReconcileRequired && selectedPaymentMethod && selectedPaymentMethod !== selectedOrder.paymentMethod ? (
+                {handleSwitchPaymentMethod && canRetry && selectedPaymentMethod && selectedPaymentMethod !== selectedOrder.paymentMethod ? (
                   <ShopButton
                     size="small"
                     loading={switchingPaymentMethod}
@@ -242,17 +247,13 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
               </div>
               <div className="profile-page__descRow">
                 <dt className="profile-page__descLabel">{t('pages.checkout.paymentLink')}</dt>
-                <dd className="profile-page__descValue">{selectedPayment.paymentUrl && !selectedPaymentPaid && !selectedPaymentReconcileRequired && !selectedPaymentExpiredOrFailed ? (
+                <dd className="profile-page__descValue">{selectedPayment.paymentUrl && canOpen && !selectedPaymentExpiredOrFailed ? (
                   <ShopButton
                     type="link"
                     className="profile-payment-link"
                     aria-label={paymentLinkActionLabel}
                     title={paymentLinkActionLabel}
-                    onClick={() => {
-                      if (!navigateToCommercialPaymentUrl(selectedPayment.paymentUrl)) {
-                        announceAccessibleMessage(t('pages.payment.failed'), 'error');
-                      }
-                    }}
+                    onClick={openCurrentPayment}
                   >
                     {formatPaymentUrlLabel(selectedPayment.paymentUrl)}
                   </ShopButton>
@@ -376,6 +377,7 @@ export const ProfilePaymentModal: React.FC<ProfilePaymentModalProps> = ({
           </div>
         )}
       </ShopModal>
-);
+  );
+};
 
 export default ProfilePaymentModal;

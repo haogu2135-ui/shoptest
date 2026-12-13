@@ -5,6 +5,7 @@ import type { OrderCustomer, PaymentChannel, PaymentCustomer } from '../types';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { getPaymentRecoveryState } from '../utils/paymentRecovery';
+import { checkoutPaymentActions } from '../utils/checkoutHelpers';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   getPreferredPaymentChannel,
@@ -118,6 +119,7 @@ export const useProfilePaymentActions = ({
   }, [mountedRef, paymentChannels, setOrderPayments, setSelectedOrder, setSelectedPayment, setSelectedPaymentMethod]);
 
   const handleContinuePayment = useCallback(async (order: OrderCustomer) => {
+    if (order.status !== 'PENDING_PAYMENT') return;
     if (continuingPaymentRef.current !== null) return;
     continuePaymentAbortRef.current?.abort();
     const abortController = createApiAbortController();
@@ -126,13 +128,15 @@ export const useProfilePaymentActions = ({
     if (mountedRef.current) setPayingOrderId(order.id);
     try {
       const paymentListRes = await paymentApi.getByOrder(order.id, undefined, undefined, { signal: abortController.signal });
+      if (abortController.signal.aborted || !mountedRef.current) return;
       const paymentList = paymentListRes.data;
       const preferredMethod = getPreferredPaymentChannel(paymentChannels, order.paymentMethod || paymentList[0]?.channel);
       const paidPayment = paymentList.find((item) => normalizeStatusCode(item.status) === 'PAID');
       const reconcilePayment = paymentList.find((item) => normalizeStatusCode(item.status) === 'RECONCILE_REQUIRED');
       const pendingPayment = paymentList.find((item) => normalizeStatusCode(item.status) === 'PENDING' && !getPaymentRecoveryState(item).isExpired);
       // Reconcile payments must surface for review — never open/create a competing gateway charge.
-      const reusablePayment = paidPayment || reconcilePayment || pendingPayment;
+      const refundPayment = paymentList.find((item) => ['REFUNDING', 'REFUNDED'].includes(normalizeStatusCode(item.status)));
+      const reusablePayment = refundPayment || paidPayment || reconcilePayment || pendingPayment;
       if (!reusablePayment && !preferredMethod) {
         throw new Error(profileLocalizationRef.current.t('pages.checkout.paymentUnavailable'));
       }
@@ -175,6 +179,7 @@ export const useProfilePaymentActions = ({
       announceAccessibleMessage(t('pages.profile.paymentReturnReconcileRequired'), 'warning');
       return;
     }
+    if (!checkoutPaymentActions(selectedOrder.status, selectedPayment).canRetry) return;
     const method = getPreferredPaymentChannel(paymentChannels, selectedPaymentMethod || selectedPayment?.channel || selectedOrder.paymentMethod);
     if (!method) {
       announceAccessibleMessage(t('pages.checkout.paymentUnavailable'), 'error');
@@ -252,8 +257,7 @@ export const useProfilePaymentActions = ({
 
   const handleSwitchPaymentMethod = useCallback(async () => {
     if (!selectedOrder || selectedOrder.status !== 'PENDING_PAYMENT') return;
-    const currentPaymentStatus = normalizeStatusCode(selectedPayment?.status);
-    if (currentPaymentStatus === 'PAID' || currentPaymentStatus === 'RECONCILE_REQUIRED') return;
+    if (!checkoutPaymentActions(selectedOrder.status, selectedPayment).canRetry) return;
     const method = getPreferredPaymentChannel(paymentChannels, selectedPaymentMethod || selectedOrder.paymentMethod);
     if (!method || method === selectedOrder.paymentMethod || typeof orderApi?.updatePaymentMethod !== 'function') return;
     setSwitchingPaymentMethod?.(true);

@@ -8,7 +8,7 @@ import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/R
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
 import { ShopIcon, SI } from '../components/ShopIcon';
-import { createPaymentMethodOptions } from '../utils/paymentMethods';
+import { createPaymentMethodOptions, filterPaymentChannelsForMarket } from '../utils/paymentMethods';
 import { useLanguage } from '../i18n';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -20,7 +20,7 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { addGuestCartItem } from '../utils/guestCart';
-import { buildGuestRestoreCartLine, clearCancelledCheckout } from '../utils/checkoutHelpers';
+import { buildGuestRestoreCartLine, checkoutPaymentActions, clearCancelledCheckout } from '../utils/checkoutHelpers';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -491,14 +491,15 @@ const OrderTracking: React.FC = () => {
     setPaying(true);
     try {
       const paymentsRes = await paymentApi.getByOrder(order.id, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined, { signal: abortController.signal });
+      if (!isCurrentPaymentRequest()) return;
       const payments = paymentsRes.data || [];
       let reconcileRequired = false;
       let paidPayment: PaymentCustomer | undefined;
       let pendingPayment: PaymentCustomer | undefined;
       payments.forEach((payment: PaymentCustomer) => {
         const normalizedStatus = String(payment.status || '').trim().toUpperCase();
-        if (normalizedStatus === 'RECONCILE_REQUIRED') reconcileRequired = true;
-        if (!paidPayment && payment.status === 'PAID') {
+        if (['RECONCILE_REQUIRED', 'REFUNDING', 'REFUNDED'].includes(normalizedStatus)) reconcileRequired = true;
+        if (!paidPayment && normalizedStatus === 'PAID') {
           paidPayment = payment;
         } else if (!pendingPayment && payment.status === 'PENDING' && !getPaymentRecoveryState(payment).isExpired) {
           pendingPayment = payment;
@@ -512,7 +513,8 @@ const OrderTracking: React.FC = () => {
       let payment = reusablePayment;
       if (!payment) {
         const channelsRes = await paymentApi.getChannels({ signal: abortController.signal });
-        const channels = channelsRes.data || [];
+        if (!isCurrentPaymentRequest()) return;
+        const channels = filterPaymentChannelsForMarket(channelsRes.data || [], { currency });
         let matchingChannel: string | undefined;
         let recommendedChannel: string | undefined;
         channels.forEach((item) => {
@@ -527,15 +529,22 @@ const OrderTracking: React.FC = () => {
         payment = (await paymentApi.create(order.id, channel, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined, { signal: abortController.signal })).data;
       }
       if (!isCurrentPaymentRequest()) return;
-      if (payment.status === 'PAID') {
+      if (String(payment.status).trim().toUpperCase() === 'PAID') {
         announceAccessibleMessage(t('pages.checkout.paidTitle'), 'success');
         await refreshTrackedOrder();
         return;
       }
-      announceAccessibleMessage(t('pages.checkout.paymentReady'), 'success');
-      if (payment.paymentUrl && !navigateToCommercialPaymentUrl(payment.paymentUrl)) {
-        announceAccessibleMessage(t('pages.payment.failed'), 'error');
+      if (payment.status === 'RECONCILE_REQUIRED') {
+        announceAccessibleMessage(t('pages.profile.paymentReturnReconcileRequired'), 'warning');
+        return;
       }
+      if (payment.status !== 'PENDING' || getPaymentRecoveryState(payment).isExpired
+        || (payment.paymentUrl && (!checkoutPaymentActions(order.status, payment).canOpen || !navigateToCommercialPaymentUrl(payment.paymentUrl)))) {
+        announceAccessibleMessage(t('pages.payment.failed'), 'error');
+        return;
+      }
+      announceAccessibleMessage(t('pages.checkout.paymentReady'), 'success');
+      if (!payment.paymentUrl) navigate(`/payment/${encodeURIComponent(String(order.orderNo || order.id))}`);
     } catch (error: unknown) {
       if (!isCurrentPaymentRequest()) return;
       announceAccessibleMessage(getApiErrorMessage(error, t('pages.profile.continuePayFailed'), language), 'error');

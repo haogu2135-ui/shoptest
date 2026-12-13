@@ -2048,11 +2048,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     onApplyBestCoupon: handleApplyBestCoupon,
     selectedCoupon: !isGuestCheckout && appliedAuthCouponCode
       ? {
-          id: 0,
-          couponId: 0,
           couponName: couponQuote?.appliedCouponName || appliedAuthCouponCode,
-          couponType: 'PROMO_CODE',
-          status: 'UNUSED',
         }
       : selectedCoupon,
     selectedIsBestCoupon: appliedAuthCouponCode ? false : selectedIsBestCoupon,

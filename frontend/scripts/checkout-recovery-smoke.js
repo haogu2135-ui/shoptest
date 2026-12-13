@@ -46,10 +46,24 @@ async function checkRecovery(browser, width, height, language) {
   const label = require(`../src/locales/${language}.json`).pages.checkout.rollbackPaymentAction;
   await page.goto(`${origin}/checkout`, { waitUntil: 'domcontentloaded' });
   const rollback = page.getByRole('button', { name: new RegExp(`^${label}`) });
+  await rollback.waitFor({ timeout: 12000 });
+  const metrics = await page.locator('.checkout-page__resultExtra button').evaluateAll(buttons => buttons.map(button => {
+    const label = button.querySelector('.shop-button__label');
+    const { x, width, height } = button.getBoundingClientRect();
+    return { x, width, height, clipped: label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1 };
+  }));
+  assert.equal(metrics.length, 4);
+  for (const button of metrics) {
+    assert.ok(button.height >= 44 && button.x >= 0 && button.x + button.width <= width + 1 && !button.clipped, JSON.stringify(button));
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
+  if (output) await page.screenshot({ path: path.join(output, `checkout-${width}.png`), animations: 'disabled' });
   await rollback.click({ timeout: 12000 });
   const dialog = page.getByRole('dialog');
   await dialog.waitFor({ timeout: 4000 });
   assert.ok((await dialog.innerText()).includes(order.orderNo));
+  if (output) await page.screenshot({ path: path.join(output, `confirmation-${width}.png`), animations: 'disabled' });
   const confirm = dialog.getByRole('button', { name: label, exact: true });
   await confirm.scrollIntoViewIfNeeded();
   const rect = await confirm.boundingBox();

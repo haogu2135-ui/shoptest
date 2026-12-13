@@ -22,6 +22,7 @@ import type {
   CouponQuote,
   OrderMilestoneEvent,
   CustomerQuestionPage,
+  CustomerQuestionItem,
   CustomerReviewPage,
   GuestOrderClaimRequest,
   GuestOrderClaimResponse,

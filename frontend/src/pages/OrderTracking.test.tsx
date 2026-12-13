@@ -6,6 +6,7 @@ import OrderTracking, { ORDER_TRACKING_AUTO_REFRESH_MS, shouldAutoRefreshTracked
 import { getTrackingStep, resolveOrderTrackingAssurancePlanDescriptor, resolveOrderTrackingNextActionDescriptor } from './orderTrackingHelpers';
 import type { OrderCustomer } from '../types';
 import { orderApi, paymentApi } from '../api';
+import { navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
 
 const readOrderTrackingPage = () => fs.readFileSync(path.resolve(__dirname, 'OrderTracking.tsx'), 'utf8');
 const readOrderTrackingSource = () => [
@@ -230,6 +231,7 @@ jest.mock('../utils/productMedia', () => ({
 }));
 
 jest.mock('../utils/paymentMethods', () => ({
+  filterPaymentChannelsForMarket: jest.requireActual('../utils/paymentMethods').filterPaymentChannelsForMarket,
   paymentMethodLabel: (method: string) => method,
   createPaymentMethodOptions: (
     _t: (key: string) => string,
@@ -1813,6 +1815,27 @@ describe('OrderTracking after-sales return and refund polish', () => {
       expect(orderApi.cancelReturn).toHaveBeenCalledWith(220, undefined);
     });
     unmount();
+  });
+
+  it('does not redirect to an expired payment link returned by the provider', async () => {
+    const orderNo = 'SO202606080231';
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({ data: {
+      restricted: false,
+      order: makeTrackedOrder({ id: 231, orderNo, status: 'PENDING_PAYMENT', paymentMethod: 'STRIPE', guestOrder: true }),
+      items: [],
+    } });
+    (paymentApi.getByOrder as jest.Mock).mockResolvedValueOnce({ data: [] });
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: [{ code: 'STRIPE', market: 'GLOBAL' }] });
+    (paymentApi.create as jest.Mock).mockResolvedValueOnce({ data: {
+      status: 'PENDING', paymentUrl: 'https://pay.example/old', expiresAt: '2001-01-01T00:00:00Z',
+    } });
+    render(<MemoryRouter initialEntries={['/track-order']}><OrderTracking /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: orderNo } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: /^Continue payment/ }));
+    await waitFor(() => expect(paymentApi.create).toHaveBeenCalledTimes(1));
+    expect(navigateToCommercialPaymentUrl).not.toHaveBeenCalled();
   });
 
   it('only cancels unpaid guest orders after confirmation and never uses the refund route', async () => {

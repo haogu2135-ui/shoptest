@@ -821,7 +821,7 @@ describe('Checkout payment availability', () => {
     const source = readCheckoutPageSource();
     expect(source).toContain("process.env.NODE_ENV !== 'production'");
     expect(source).toContain("process.env.REACT_APP_ENABLE_PAYMENT_SIMULATION === 'true'");
-    expect(readCheckoutShellSource()).toContain("paymentStatusCode === 'RECONCILE_REQUIRED'");
+    expect(readCheckoutShellSource()).toContain('const isReconcileRequired = !canRetry && !paid && !closedStatus;');
     expect(readCheckoutSurfaceSource()).toContain("t('pages.checkout.paymentRecoveryReconcileRequired')");
     expect(readCheckoutSurfaceSource()).toContain("t('pages.checkout.paymentRecoveryNextReconcileRequired')");
     expect(readCheckoutShellSource()).toContain('const { canOpen, canRetry } = checkoutPaymentActions(createdOrder.status, payment)');

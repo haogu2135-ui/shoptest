@@ -157,7 +157,7 @@ export type CheckoutMainShellProps = {
   onRetryCouponQuote?: () => void;
   bestCouponSuggestion?: CheckoutBestCouponSuggestion | null;
   onApplyBestCoupon?: () => void;
-  selectedCoupon?: UserCoupon | null;
+  selectedCoupon?: Pick<UserCoupon, 'couponName'> | null;
   selectedIsBestCoupon: boolean;
   couponQuote: CouponQuote | null;
   availableCoupons: UserCoupon[];
