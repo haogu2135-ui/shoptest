@@ -39,7 +39,7 @@ public class SearchController {
     public ResponseEntity<SearchTrendingResponse> trendingSearch(
             @RequestParam(required = false) Integer limit) {
         int safeLimit = limit == null ? DEFAULT_TRENDING_LIMIT : Math.max(1, Math.min(limit, MAX_TRENDING_LIMIT));
-        return ResponseEntity.ok(productService.getTrendingSearch(safeLimit));
+        return ResponseEntity.ok().varyBy("Accept-Language").body(productService.getTrendingSearch(safeLimit));
     }
 
     @GetMapping("/search/suggest")
@@ -47,10 +47,10 @@ public class SearchController {
             @RequestParam(required = false, name = "q") String q,
             @RequestParam(required = false) Integer limit) {
         if (q == null || q.isBlank()) {
-            return ResponseEntity.ok(SearchSuggestResponse.empty());
+            return ResponseEntity.ok().varyBy("Accept-Language").body(SearchSuggestResponse.empty());
         }
         int safeLimit = limit == null ? DEFAULT_SUGGEST_LIMIT : Math.max(1, Math.min(limit, MAX_SUGGEST_LIMIT));
-        return ResponseEntity.ok(productService.suggest(q, safeLimit));
+        return ResponseEntity.ok().varyBy("Accept-Language").body(productService.suggest(q, safeLimit));
     }
 
     @GetMapping("/search")

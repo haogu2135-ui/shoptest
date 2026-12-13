@@ -921,6 +921,13 @@ const Navbar: React.FC = () => {
   }, [suggestOpen]);
 
   useEffect(() => {
+    trendingLoadedRef.current = false;
+    setTrendingData(null);
+    setSuggestData(null);
+    setActiveSuggestIndex(-1);
+  }, [language]);
+
+  useEffect(() => {
     if (!suggestOpen || trendingLoadedRef.current || typeof searchApi?.trending !== 'function') {
       return;
     }
@@ -948,7 +955,7 @@ const Navbar: React.FC = () => {
       disposed = true;
       abortController.abort();
     };
-  }, [suggestOpen]);
+  }, [suggestOpen, language]);
 
   useEffect(() => {
     if (!suggestOpen || !trimmedSearchQuery) {
@@ -1018,7 +1025,7 @@ const Navbar: React.FC = () => {
       suggestAbortRef.current?.abort();
       suggestAbortRef.current = null;
     };
-  }, [suggestOpen, trimmedSearchQuery]);
+  }, [suggestOpen, trimmedSearchQuery, language]);
 
   const suggestOptions = useMemo<NavSuggestOption[]>(() => {
     const options: NavSuggestOption[] = [];

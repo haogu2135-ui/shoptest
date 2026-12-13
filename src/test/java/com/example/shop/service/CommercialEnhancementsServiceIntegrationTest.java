@@ -203,7 +203,8 @@ class CommercialEnhancementsServiceIntegrationTest {
                 "es", Map.of("name", "Comederos")));
         smartFeeder.setSpecificationsMap(Map.of("i18n.zh.name", productName,
                 "i18n.es.name", "Alimentacion inteligente", "i18n.es.brand", "Mascota"));
-        productRepository.flush();
+        categoryRepository.saveAndFlush(feedersCategory);
+        productRepository.saveAndFlush(smartFeeder);
         when(runtimeConfig.getLong("product.search-cache-ttl-ms", 30000)).thenReturn(30000L);
         var previous = LocaleContextHolder.getLocaleContext();
         try {

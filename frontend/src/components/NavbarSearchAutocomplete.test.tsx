@@ -62,7 +62,7 @@ jest.mock('../i18n', () => {
   return {
     LANGUAGE_LABELS: { en: 'English' },
     SUPPORTED_LANGUAGES: ['en'],
-    useLanguage: () => ({ language: 'en', setLanguage: jest.fn(), t }),
+    useLanguage: () => ({ language: mockLanguage, setLanguage: jest.fn(), t }),
   };
 });
 
@@ -94,12 +94,14 @@ const LocationProbe = () => {
   return <span data-testid="location">{location.pathname}{location.search}</span>;
 };
 
-const renderNavbar = (initialPath = '/') => render(
+let mockLanguage = 'en';
+const navbarTree = (initialPath = '/') => (
   <MemoryRouter initialEntries={[initialPath]}>
     <Navbar />
     <LocationProbe />
-  </MemoryRouter>,
+  </MemoryRouter>
 );
+const renderNavbar = (initialPath = '/') => render(navbarTree(initialPath));
 
 const flushMicrotasks = async () => {
   await act(async () => {
@@ -111,6 +113,7 @@ const flushMicrotasks = async () => {
 
 describe('Navbar Live Search Autocomplete', () => {
   beforeEach(() => {
+    mockLanguage = 'en';
     jest.clearAllMocks();
     (announcementApi.getActive as jest.Mock).mockResolvedValue({ data: [] });
     (fetchLatestMobileRelease as jest.Mock).mockResolvedValue(null);
@@ -359,6 +362,28 @@ describe('Navbar Live Search Autocomplete', () => {
     const litterButton = screen.getByRole('button', { name: 'cat litter' });
     fireEvent.click(litterButton);
     expect(screen.getByTestId('location')).toHaveTextContent('/products?keyword=litter');
+  });
+
+  it('refreshes trending and the current query after changing languages', async () => {
+    jest.useFakeTimers('modern');
+    (searchApi.trending as jest.Mock).mockResolvedValueOnce({ data: { keywords: ['feeders'] } })
+      .mockResolvedValueOnce({ data: { keywords: ['comederos'] } });
+    const { rerender } = renderNavbar();
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    await flushMicrotasks();
+    expect(screen.getByRole('option', { name: 'feeders' })).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'dog' } });
+    act(() => { jest.advanceTimersByTime(250); });
+    await flushMicrotasks();
+    mockLanguage = 'es';
+    rerender(navbarTree());
+    act(() => { jest.advanceTimersByTime(250); });
+    await flushMicrotasks();
+    expect(searchApi.suggest).toHaveBeenCalledTimes(2);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getByRole('option', { name: 'comederos' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'feeders' })).toBeNull();
   });
 
   it('fetches and routes live trending keywords and category chips when search opens', async () => {
