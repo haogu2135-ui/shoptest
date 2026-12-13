@@ -19,6 +19,8 @@
 ./scripts/run-bounded-task.sh ./mvnw -q -Dsurefire.enableProcessChecker=none test
 ```
 
+在安装了 MySQL 8.4 的 Linux 主机上执行离线 SQL 测试：`scripts/run-bounded-task.sh node scripts/test-mysql-migrations.js`。脚本使用临时数据目录和 `mysqld --no-defaults --initialize-insecure --skip-networking`，仅在初始化期间执行 SQL 后退出，不使用线上连接配置。此测试不代替在预发布环境按实际数据库版本、数据规模和 Flyway 记录验证升级、并发和锁等待。
+
 移动 WebView Bundle、Ant Design tree-shaking 和 Bundle 预算检查：
 
 ```sh
