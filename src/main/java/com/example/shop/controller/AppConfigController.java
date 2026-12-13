@@ -3,6 +3,7 @@ package com.example.shop.controller;
 import com.example.shop.config.MailAccountProperties;
 import com.example.shop.dto.AppConfigResponse;
 import com.example.shop.service.RuntimeConfigService;
+import com.example.shop.service.ShippingPolicy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,8 +45,8 @@ public class AppConfigController {
         String fxUpdatedAt = resolveFxUpdatedAt(fxRates);
         return new AppConfigResponse(
                 mailAccountProperties.hasConfiguredAccount(),
-                positiveMoney(runtimeConfig.getBigDecimal("order.default-shipping-fee", new BigDecimal("30.00"))),
-                positiveMoney(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00"))),
+                ShippingPolicy.fee(runtimeConfig),
+                ShippingPolicy.threshold(runtimeConfig),
                 returnWindowDays,
                 AppConfigResponse.DEFAULT_BASE_CURRENCY,
                 fxRates,
@@ -101,7 +102,4 @@ public class AppConfigController {
         return value;
     }
 
-    private BigDecimal positiveMoney(BigDecimal value) {
-        return value == null || value.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : value;
-    }
 }

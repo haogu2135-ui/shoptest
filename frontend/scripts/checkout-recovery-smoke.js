@@ -239,6 +239,67 @@ async function checkOptionSwitch(page, language, width, output) {
   assert.deepEqual(await readLine(), ['S', 2, 125]);
 }
 
+async function checkRepricing(browser, width, height, language) {
+  const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
+  page.setDefaultTimeout(10000);
+  const attempts = [];
+  const payments = [];
+  const errors = [];
+  const item = { id: 77, name: 'Travel kit', price: 125, stock: 6, freeShipping: true, status: 'ACTIVE' };
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    const { pathname } = url;
+    if (pathname.startsWith('/api/')) {
+      if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item] });
+      if (pathname === '/api/app/config') return route.fulfill({ json: { runtimeMode: 'production' } });
+      if (pathname === '/api/payments/channels') return route.fulfill({ json: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }] });
+      if (pathname.startsWith('/api/payments/')) payments.push(pathname);
+      if (pathname === '/api/orders/checkout/guest') {
+        attempts.push(request.postDataJSON());
+        return route.fulfill({ status: 409, json: { code: 'CHECKOUT_TOTAL_CHANGED', currentTotalAmount: 280, error: 'Checkout total changed' } });
+      }
+      return route.fulfill({ json: [] });
+    }
+    const asset = path.resolve(build, request.isNavigationRequest() ? 'index.html' : `.${pathname}`);
+    if (!asset.startsWith(build + path.sep)) return route.abort();
+    return route.fulfill({ path: asset }).catch(() => route.abort());
+  });
+  await page.addInitScript(({ language, item, guestPaymentEmail }) => {
+    localStorage.setItem('shop-language', language);
+    localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
+    localStorage.setItem('shop-guest-cart', JSON.stringify([{ id: 1, productId: item.id, productName: item.name,
+      price: item.price, stock: item.stock, quantity: 2, freeShipping: true }]));
+    sessionStorage.setItem('checkoutGuestDraft', JSON.stringify({ guestEmail: guestPaymentEmail, recipientName: 'Guest Buyer',
+      phone: '5512345678', region: ['Mexico', 'Ciudad de México', 'Coyoacán'], postalCode: '04000', shippingAddress: '88 Guest Road' }));
+  }, { language, item, guestPaymentEmail });
+  const copy = require(`../src/locales/${language}.json`).pages.checkout;
+  await page.goto(`${origin}/checkout`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.checkout-page__submitButton:enabled').first().click();
+  const dialog = page.getByRole('dialog').filter({ hasText: copy.totalChanged });
+  await dialog.waitFor();
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].expectedTotalAmount, 250);
+  const totals = await dialog.locator('dd').allInnerTexts();
+  assert.equal(totals.length, 2);
+  assert.notEqual(totals[0], totals[1]);
+  const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
+  if (output) await page.screenshot({ path: path.join(output, `repricing-${width}.png`), animations: 'disabled' });
+  assert.ok(await dialog.evaluate(el => [el, ...el.querySelectorAll('dt, dd, .shop-button__label')].every(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+  })), `Repricing dialog clipped at ${width}`);
+  await dialog.getByRole('button', { name: copy.reviewCart, exact: true }).click();
+  await page.waitForURL(`${origin}/cart`);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0].quantity), 2);
+  assert.deepEqual(payments, []);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log(`PASS checkout repricing ${width}x${height} ${language}`);
+}
+
 async function checkAdminBundle(browser, width, height, language) {
   const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
@@ -339,6 +400,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height, language] of [[320, 568, 'es'], [390, 844, 'en'], [1280, 800, 'zh']]) {
+      await checkRepricing(browser, width, height, language);
       await checkAdminBundle(browser, width, height, language);
       await checkRecovery(browser, width, height, language);
     }

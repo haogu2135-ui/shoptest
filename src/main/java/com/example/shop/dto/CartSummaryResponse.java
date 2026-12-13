@@ -26,6 +26,6 @@ public class CartSummaryResponse {
         BigDecimal safeThreshold = (threshold == null ? new BigDecimal("899.00") : threshold)
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        return new CartSummaryResponse(0, 0, 0, 0, zero, zero, zero, safeThreshold, false, safeThreshold);
+        return new CartSummaryResponse(0, 0, 0, 0, zero, zero, zero, safeThreshold, false, safeThreshold.max(zero));
     }
 }

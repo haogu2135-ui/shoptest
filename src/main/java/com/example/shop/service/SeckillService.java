@@ -912,15 +912,15 @@ public class SeckillService implements SeckillModule {
     }
 
     private BigDecimal calculateShippingFee(Product product, BigDecimal subtotal) {
-        BigDecimal freeThreshold = runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00"));
-        if (freeThreshold != null && freeThreshold.compareTo(BigDecimal.ZERO) >= 0 && subtotal.compareTo(freeThreshold) >= 0) {
+        BigDecimal freeThreshold = ShippingPolicy.threshold(runtimeConfig);
+        if (freeThreshold.compareTo(BigDecimal.ZERO) >= 0 && subtotal.compareTo(freeThreshold) >= 0) {
             return BigDecimal.ZERO.setScale(2);
         }
         boolean free = Boolean.TRUE.equals(product.getFreeShipping())
                 || (product.getFreeShippingThreshold() != null
                 && product.getFreeShippingThreshold().compareTo(BigDecimal.ZERO) > 0
                 && subtotal.compareTo(product.getFreeShippingThreshold()) >= 0);
-        return free ? BigDecimal.ZERO.setScale(2) : runtimeConfig.getBigDecimal("order.default-shipping-fee", new BigDecimal("30.00"));
+        return free ? BigDecimal.ZERO.setScale(2) : ShippingPolicy.fee(runtimeConfig);
     }
 
     private String resolveContactEmail(Long userId, String requestedEmail) {

@@ -68,11 +68,7 @@ public class CartService implements CartModule {
     @Override
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public CartSummaryResponse getCartSummary(Long userId) {
-        BigDecimal threshold = (runtimeConfig == null
-                ? new BigDecimal("899.00")
-                : runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00")))
-                .max(BigDecimal.ZERO)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal threshold = ShippingPolicy.threshold(runtimeConfig);
         List<CartItem> items = cartItemMapper.findByUserIdLimited(userId, maxLinesPerUser());
         if (items == null || items.isEmpty()) {
             return CartSummaryResponse.empty(threshold);
@@ -137,7 +133,8 @@ public class CartService implements CartModule {
 
         BigDecimal productSavings = originalSubtotal.subtract(subtotal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         boolean freeShippingQualified = inStockLineCount > 0
-                && (subtotal.compareTo(threshold) >= 0 || allInStockFreeShipping);
+                && ((threshold.signum() >= 0 && subtotal.compareTo(threshold) >= 0)
+                    || allInStockFreeShipping || ShippingPolicy.fee(runtimeConfig).signum() == 0);
         BigDecimal amountToFreeShipping = freeShippingQualified
                 ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
                 : threshold.subtract(subtotal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);

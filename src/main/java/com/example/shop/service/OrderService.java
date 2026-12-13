@@ -1068,9 +1068,8 @@ public class OrderService implements OrderModule {
         BigDecimal subtotal = items.stream()
                 .map(this::requireLineAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal threshold = runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00"));
-        if (threshold != null
-                && threshold.compareTo(BigDecimal.ZERO) >= 0
+        BigDecimal threshold = ShippingPolicy.threshold(runtimeConfig);
+        if (threshold.compareTo(BigDecimal.ZERO) >= 0
                 && subtotal.compareTo(threshold) >= 0) {
             return BigDecimal.ZERO;
         }
@@ -1090,7 +1089,7 @@ public class OrderService implements OrderModule {
                 break;
             }
         }
-        return allItemsFreeShipping ? BigDecimal.ZERO : runtimeConfig.getBigDecimal("order.default-shipping-fee", new BigDecimal("30.00"));
+        return allItemsFreeShipping ? BigDecimal.ZERO : ShippingPolicy.fee(runtimeConfig);
     }
 
     private BigDecimal requireLineAmount(CartItem item) {

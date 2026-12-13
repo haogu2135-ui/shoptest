@@ -283,6 +283,38 @@ class OrderCheckoutParityTest {
     }
 
     @Test
+    void publicConfigCartAndCheckoutAgreeWhenGlobalShippingPromotionIsDisabled() {
+        when(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00")))
+                .thenReturn(new BigDecimal("-0.001"));
+        Product product = simpleProduct(3L, new BigDecimal("1100.00"), null);
+        CartItem item = cartItem(1L, 7L, 3L, 1, null);
+        when(cartItemMapper.findByUserIdLimited(7L, 200)).thenReturn(List.of(item));
+        when(cartItemMapper.findByIds(List.of(1L))).thenReturn(List.of(item));
+        when(productRepository.findAllById(any())).thenReturn(List.of(product));
+        var config = new com.example.shop.controller.AppConfigController(runtimeConfig,
+                new com.example.shop.config.MailAccountProperties());
+        var cart = new CartService(cartItemMapper, productRepository, new ProductVariantService(), runtimeConfig);
+        CouponQuoteRequest request = new CouponQuoteRequest();
+        request.setUserId(7L);
+        request.setCartItemIds(List.of(1L));
+        var summary = cart.getCartSummary(7L);
+        assertEquals(1, summary.getInStockLineCount());
+        assertEquals(new BigDecimal("-1.00"), config.config().getFreeShippingThreshold());
+        assertEquals(config.config().getFreeShippingThreshold(), summary.getFreeShippingThreshold());
+        assertEquals(false, summary.isFreeShippingQualified());
+        assertEquals(new BigDecimal("0.00"), summary.getAmountToFreeShipping());
+        assertEquals(new BigDecimal("30.00"), orderService.quoteCheckout(request).getShippingFee());
+        product.setFreeShipping(true);
+        assertEquals(true, cart.getCartSummary(7L).isFreeShippingQualified());
+        assertEquals(0, orderService.quoteCheckout(request).getShippingFee().signum());
+        product.setFreeShipping(false);
+        when(runtimeConfig.getBigDecimal("order.free-shipping-threshold", new BigDecimal("899.00"))).thenReturn(BigDecimal.ZERO);
+        assertEquals(0, config.config().getFreeShippingThreshold().signum());
+        assertEquals(true, cart.getCartSummary(7L).isFreeShippingQualified());
+        assertEquals(0, orderService.quoteCheckout(request).getShippingFee().signum());
+    }
+
+    @Test
     void zeroFreeShippingThresholdWaivesShippingWhileNegativeDisablesThreshold() {
         Product product = simpleProduct(3L, new BigDecimal("50.00"), "https://cdn.example.com/parent.jpg");
         CartItem cartItem = cartItem(1L, 7L, 3L, 1, null);
