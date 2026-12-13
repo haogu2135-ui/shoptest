@@ -145,6 +145,23 @@ The adapter should reply with HTTP `2xx` and a payload similar to:
 
 `paymentUrl` and `transactionId` are required for `GENERIC_API` create responses. If either is missing, the backend rejects the payment creation request instead of generating a fake fallback URL.
 
+When configuring `status-url`, verify the adapter returns a **payment-specific** result for each lookup. Example:
+
+```json
+{
+  "status": "PAID",
+  "orderNo": "SO...",
+  "transactionId": "provider-transaction-id",
+  "providerReference": "provider-reference-id",
+  "amount": "123.45",
+  "currency": "MXN"
+}
+```
+
+Every status, including pending, failed and expired, must echo at least one stored identifier: `transactionId` (`transaction_id`), `providerReference` (`reference`), or `id` matching either. All supplied identifiers and any `orderNo` must agree with the payment. Do not use a lookup request ID as `id`. A paid result must include `currency` and `amount` or `paidAmount` in major units. If both amounts are present, both must equal the payment total. `paymentStatus` may substitute for `status`; do not return conflicting statuses.
+
+An empty response, HTTP 404, transport error, unknown status or inconsistent evidence does not authorize shipment or local expiry. Investigate recurring deferred lookups before enabling the channel. Use `PENDING`, `CREATED` or `UNPAID` with the matching identifier for an unpaid attempt eligible for local timeout. Never encode an uncertain lookup as unpaid.
+
 For `GENERIC_API` refunds, the backend posts:
 
 ```json

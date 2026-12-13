@@ -2372,7 +2372,13 @@ public class PaymentService implements PaymentModule {
     }
 
     private Payment syncProviderPaymentState(Payment payment) {
-        return syncProviderPaymentState(payment, false);
+        // A null result allows callers to expire the payment. A failed lookup does not.
+        try {
+            return syncProviderPaymentState(payment, true);
+        } catch (ProviderSyncException unavailable) {
+            log.warn("Deferring payment expiry after inconclusive provider lookup: paymentId={}", payment.getId());
+            return payment;
+        }
     }
 
     private Payment syncProviderPaymentState(Payment payment, boolean propagateProviderErrors) {
@@ -2603,30 +2609,24 @@ public class PaymentService implements PaymentModule {
                     : circuitBreakerService.execute("payment-lookup-" + channel.getCode(), () -> restTemplate.exchange(
                             safeUrl, HttpMethod.GET, new HttpEntity<>(headers), String.class));
             if (!response.getStatusCode().is2xxSuccessful()) {
-                if (propagateProviderErrors && response.getStatusCodeValue() != 404) {
+                if (propagateProviderErrors) {
                     throw new ProviderSyncException("Generic API payment sync failed: HTTP " + response.getStatusCodeValue());
                 }
                 return null;
             }
             if (isBlank(response.getBody())) {
-                return null;
+                throw new ProviderSyncException("Generic API payment status response is empty");
             }
             JsonNode root = objectMapper.readTree(response.getBody());
             String rawStatus = firstNonBlank(readText(root, "status"), readText(root, "paymentStatus"));
-            if (isBlank(rawStatus)) {
-                return null;
-            }
             String normalizedStatus = rawStatus.trim().toUpperCase(Locale.ROOT);
-            String providerRef = firstNonBlank(
-                    readText(root, "providerReference"),
-                    readText(root, "reference"),
-                    readText(root, "id"),
-                    payment.getProviderReference());
-            String txId = firstNonBlank(
-                    readText(root, "transactionId"),
-                    readText(root, "transaction_id"),
-                    providerRef,
-                    payment.getTransactionId());
+            String alternateStatus = readText(root, "paymentStatus");
+            if (alternateStatus != null && !normalizedStatus.equalsIgnoreCase(alternateStatus)) {
+                throw new ProviderSyncException("Generic API payment statuses conflict");
+            }
+            validateGenericApiSyncIdentity(root, payment);
+            String providerRef = firstNonBlank(payment.getProviderReference(), payment.getTransactionId());
+            String txId = firstNonBlank(payment.getTransactionId(), providerRef);
             if ("PAID".equals(normalizedStatus) || "SUCCESS".equals(normalizedStatus)
                     || "SUCCEEDED".equals(normalizedStatus) || "APPROVED".equals(normalizedStatus)
                     || "COMPLETED".equals(normalizedStatus)) {
@@ -2673,11 +2673,11 @@ public class PaymentService implements PaymentModule {
                     return failed;
                 });
             }
+            if (!List.of("PENDING", "CREATED", "UNPAID").contains(normalizedStatus)) {
+                throw new ProviderSyncException("Generic API payment status is inconclusive");
+            }
             return null;
         } catch (HttpStatusCodeException e) {
-            if (e.getRawStatusCode() == 404) {
-                return null;
-            }
             log.warn("Generic API payment sync failed: paymentId={}, orderId={}, orderNo={}, channel={}, status={}",
                     payment.getId(), payment.getOrderId(), payment.getOrderNo(), payment.getChannel(), e.getRawStatusCode(), e);
             if (propagateProviderErrors) {
@@ -2724,20 +2724,40 @@ public class PaymentService implements PaymentModule {
         return builder.toString();
     }
 
-    private void validateGenericApiSyncAmountAndCurrency(JsonNode root, Payment payment, PaymentChannelConfig.Channel channel) {
-        String amountText = firstNonBlank(readText(root, "amount"), readText(root, "paidAmount"));
-        if (!isBlank(amountText)) {
-            BigDecimal actualAmount = new BigDecimal(amountText.trim());
-            if (payment.getAmount() == null || actualAmount.compareTo(payment.getAmount()) != 0) {
-                throw new IllegalArgumentException("Generic API payment amount mismatch");
-            }
+    private void validateGenericApiSyncIdentity(JsonNode root, Payment payment) {
+        if (root.has("orderNo") && !firstNonBlank(payment.getOrderNo()).equals(readText(root, "orderNo"))) {
+            throw new ProviderSyncException("Generic API order number mismatch");
         }
-        String currencyText = trimToNull(readText(root, "currency"));
-        if (currencyText != null) {
-            String expectedCurrency = resolveCurrency(channel);
-            if (!expectedCurrency.equalsIgnoreCase(currencyText)) {
-                throw new IllegalArgumentException("Generic API payment currency mismatch");
+        String transaction = trimToNull(payment.getTransactionId());
+        String reference = trimToNull(payment.getProviderReference());
+        boolean matched = false;
+        for (String field : List.of("transactionId", "transaction_id", "providerReference", "reference", "id")) {
+            if (!root.hasNonNull(field)) continue;
+            String value = readText(root, field);
+            boolean matchesTransaction = value != null && value.equals(transaction)
+                    && List.of("transactionId", "transaction_id", "id").contains(field);
+            boolean matchesReference = value != null && value.equals(reference)
+                    && List.of("providerReference", "reference", "id").contains(field);
+            if (!matchesTransaction && !matchesReference) throw new ProviderSyncException("Generic API payment reference mismatch");
+            matched = true;
+        }
+        if (!matched) throw new ProviderSyncException("Generic API payment reference is missing");
+    }
+
+    private void validateGenericApiSyncAmountAndCurrency(JsonNode root, Payment payment, PaymentChannelConfig.Channel channel) {
+        boolean foundAmount = false;
+        for (String field : List.of("amount", "paidAmount")) {
+            if (!root.hasNonNull(field)) continue;
+            String value = readText(root, field);
+            if (value == null || payment.getAmount() == null || payment.getAmount().signum() <= 0
+                    || new BigDecimal(value).compareTo(payment.getAmount()) != 0) {
+                throw new ProviderSyncException("Generic API payment amount mismatch");
             }
+            foundAmount = true;
+        }
+        if (!foundAmount) throw new ProviderSyncException("Generic API payment amount is missing");
+        if (!resolveCurrency(channel).equalsIgnoreCase(readText(root, "currency"))) {
+            throw new ProviderSyncException("Generic API payment currency mismatch");
         }
     }
 

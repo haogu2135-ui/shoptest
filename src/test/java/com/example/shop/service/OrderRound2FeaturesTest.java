@@ -553,6 +553,7 @@ class OrderRound2FeaturesTest {
         apiPayment.setId(902L);
         apiPayment.setOrderId(802L);
         apiPayment.setOrderNo("ORD-API-SYNC");
+        apiPayment.setTransactionId("tx-902");
         apiPayment.setChannel("CUSTOM_API");
         apiPayment.setStatus("PENDING");
         apiPayment.setAmount(new BigDecimal("75.00"));
@@ -566,7 +567,7 @@ class OrderRound2FeaturesTest {
                 eq(HttpMethod.GET),
                 any(HttpEntity.class),
                 eq(String.class)))
-                .thenReturn(ResponseEntity.ok("{\"status\":\"FAILED\"}"));
+                .thenReturn(ResponseEntity.ok("{\"status\":\"FAILED\",\"transactionId\":\"tx-902\"}"));
 
         Payment syncedApi = paymentService.syncPayment(902L);
         assertEquals("FAILED", syncedApi.getStatus());
