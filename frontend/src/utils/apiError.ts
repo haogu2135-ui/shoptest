@@ -155,6 +155,18 @@ const apiErrorMessage = (
   params: TranslationParams = {},
 ) => translateForLanguage(language, `apiErrors.${key}`, { defaultValue, ...params });
 
+export const localizeBundleIssue = (text: string, language: Language) => {
+  if (!text?.startsWith('specifications: bundle.')) return undefined;
+  const item = text.match(/bundle\.items\[(\d+)\]\.(name|quantity)\b/);
+  if (item) return apiErrorMessage(language, item[2] === 'name' ? 'bundleItemName' : 'bundleItemQuantity', text,
+    { index: Number(item[1]) + 1 });
+  if (text.startsWith('specifications: bundle.price ')) return apiErrorMessage(language, 'bundlePrice', text);
+  if (text.startsWith('specifications: bundle.stockUnits ')) return translateForLanguage(language, 'bundle.invalidStockUnits');
+  if (text.startsWith('specifications: bundle.items ')) return apiErrorMessage(language, 'bundleList', text);
+  if (text.startsWith('specifications: bundle.enabled ')) return apiErrorMessage(language, 'bundleEnabled', text);
+  return undefined;
+};
+
 export const getApiErrorMessage = (
   error: unknown,
   fallback: string,
@@ -165,6 +177,13 @@ export const getApiErrorMessage = (
   const errorText = String(errorLike.message || '');
   const serverMessage = errorLike.response ? getApiErrorDiagnosticText(errorLike) : errorText;
   if (!errorLike.response || Number(errorLike.response.status || 400) === 400) {
+    const issue = localizeBundleIssue(serverMessage, language);
+    if (issue) return issue;
+    if (serverMessage === 'Product specifications are too large') return apiErrorMessage(language, 'specLimits', fallback);
+    if (serverMessage === 'Invalid product specifications') return apiErrorMessage(language, 'specFormat', fallback);
+    if (serverMessage === 'Selected bundle is unavailable' || /^Selected bundle (title does|items do) not match product bundle$/.test(serverMessage)) {
+      return apiErrorMessage(language, 'bundleChanged', fallback);
+    }
     if (serverMessage === 'Invalid product options') return apiErrorMessage(language, 'invalidOptions', fallback);
     if (serverMessage === 'Selected options are too large') return apiErrorMessage(language, 'optionsTooLong', fallback);
   }

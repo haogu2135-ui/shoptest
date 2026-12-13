@@ -510,18 +510,21 @@ export const normalizeImageListParam = (values: unknown, limit = 30, maxLength =
 };
 
 const normalizeProductSpecifications = (value: unknown) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    return Object.entries(value as Record<string, unknown>).slice(0, 80).reduce<Record<string, string>>((acc, [key, rawValue]) => {
-        const normalizedKey = normalizeTextParam(key, 80);
-        const normalizedValue = normalizedKey === 'bundle.items'
-            ? String(rawValue ?? '').trim()
-            : normalizeTextParam(rawValue, 500);
-        if (normalizedValue.length > 1000) throw new Error('Selected options are too large');
+    if (value == null) return {};
+    if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid product specifications');
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length > 100) throw new Error('Product specifications are too large');
+    return entries.reduce<Record<string, string>>((acc, [key, rawValue]) => {
+        const normalizedKey = stripControlChars(key).trim();
+        if (rawValue != null && typeof rawValue === 'object') throw new Error('Invalid product specifications');
+        const normalizedValue = String(rawValue ?? '').trim();
+        if (normalizedKey.length > 120 || normalizedValue.length > 1000) throw new Error('Product specifications are too large');
         if (normalizedKey && normalizedValue) {
+            if (hasOwn(acc, normalizedKey)) throw new Error('Invalid product specifications');
             acc[normalizedKey] = normalizedValue;
         }
         return acc;
-    }, {});
+    }, Object.create(null));
 };
 
 const normalizeProductDetailContent = (value: unknown) => {

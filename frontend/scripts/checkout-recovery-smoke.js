@@ -248,6 +248,8 @@ async function checkAdminBundle(browser, width, height, language) {
   const entry = {
     id: 42, name: 'Travel set', categoryId: 1, categoryName: 'Travel', status: 'ACTIVE',
     stock: 18, price: 100, description: 'Lightweight set for travel and everyday use.',
+    specifications: { Material: 'Cotton', FitCode: 'M' },
+    localizedContent: { fr: { name: 'Voyage' }, es: { description: 'Viaje '.repeat(120).trim() } },
     imageUrl: `${origin}/favicon.ico`, images: JSON.stringify([`${origin}/favicon.ico`]),
     bundle: { enabled: true, title: 'Set', price: 240, stockUnits: 2, stockUnitsAutomatic: false, items },
   };
@@ -302,13 +304,32 @@ async function checkAdminBundle(browser, width, height, language) {
     const rect = node.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
   })), `Inventory clipped at ${width}`);
-  await page.getByRole('button', { name: `${copy.common.save}: ${entry.name}`, exact: true }).click();
+  const save = page.getByRole('button', { name: `${copy.common.save}: ${entry.name}`, exact: true });
+  const row = page.locator('.shopify-metafield-row').nth(1);
+  const key = row.locator('input').first();
+  await key.fill('Material');
+  await save.click();
+  const duplicate = row.getByText(copy.apiErrors.specName, { exact: true });
+  await duplicate.waitFor();
+  assert.equal(saved.length, 0);
+  if (output) await page.screenshot({ path: path.join(output, `spec-validation-${width}.png`), animations: 'disabled' });
+  assert.ok(await duplicate.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight
+      && node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1;
+  }), `Specification error not in view at ${width}`);
+  await key.fill('Fit');
+  await save.click();
   await inventory.waitFor({ state: 'hidden' });
   assert.equal(saved.length, 1);
   const raw = saved[0].specifications;
   const specs = typeof raw === 'string' ? JSON.parse(raw) : raw;
   assert.equal(specs['bundle.stockUnits'], width < 1000 ? undefined : '4');
   assert.deepEqual(JSON.parse(specs['bundle.items']), items);
+  assert.equal(specs.Material, 'Cotton');
+  assert.equal(specs.Fit, 'M');
+  assert.equal(specs['i18n.fr.name'], 'Voyage');
+  assert.equal(specs['i18n.es.description'], entry.localizedContent.es.description);
   assert.deepEqual(errors, []);
   await page.close();
   console.log(`PASS admin bundle inventory ${width}x${height} ${language}`);

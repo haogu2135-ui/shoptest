@@ -44,7 +44,7 @@ import { productImageFallback, resolveProductImage } from '../utils/productMedia
 import { csvRow } from '../utils/csvExport';
 import { downloadBlob } from '../utils/adminDownload';
 import PageError from '../components/PageError';
-import { getApiErrorMessage } from '../utils/apiError';
+import { getApiErrorMessage, localizeBundleIssue } from '../utils/apiError';
 import { labelTableSelectionCheckbox } from '../utils/tableSelectionAccessibility';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { buildPaginationItemRender } from '../utils/paginationLabels';
@@ -475,6 +475,7 @@ const formatImportFieldLabel = (field?: string, labels: Record<string, string> =
 type ImportErrorCopy = {
   file: string;
   row: (rowNumber: number) => string;
+  issue?: (text: string) => string;
 };
 
 type ImportErrorReportCopy = {
@@ -526,7 +527,7 @@ const importErrorRows = (
         rowLabel: rowError.rowNumber > 0 ? copy.row(rowError.rowNumber) : copy.file,
         fieldKey: rowError.field || '',
         fieldLabel,
-        message: rowError.message,
+        message: copy.issue?.(rowError.message) || rowError.message,
       };
     });
   }
@@ -919,7 +920,8 @@ const ProductManagement: React.FC = () => {
   const importErrorCopy = useMemo<ImportErrorCopy>(() => ({
     file: t('pages.productAdmin.importErrorFile'),
     row: (rowNumber) => t('pages.productAdmin.importErrorRow', { row: rowNumber }),
-  }), [t]);
+    issue: text => localizeBundleIssue(text, language) || text,
+  }), [t, language]);
   const importErrorReportCopy = useMemo<ImportErrorReportCopy>(() => ({
     importId: t('pages.productAdmin.importErrorReport.importId'),
     filename: t('pages.productAdmin.importErrorReport.filename'),
@@ -1747,14 +1749,28 @@ const ProductManagement: React.FC = () => {
         },
       };
       setProductSubmitting(true);
-      // Convert specifications from array of {key, value} to object
-      const specs: Record<string, string> = {};
-      if (values.specifications) {
-        values.specifications.forEach((item) => {
-          const key = String(item?.key || '').trim();
-          const value = String(item?.value || '').trim();
-          if (key && value) specs[key] = value;
+      const specs: Record<string, string> = Object.create(null);
+      // Preserve imported translations that have no corresponding editor field.
+      if (editingProduct) {
+        Object.entries(getProductAdminSpecs(editingProduct)).forEach(([key, value]) => {
+          if (key.startsWith('i18n.') && !/^i18n\.(es|zh)\.(name|description|brand)$/.test(key)) specs[key] = value;
         });
+      }
+      const specRows = values.specifications || [];
+      for (let index = 0; index < specRows.length; index++) {
+        const key = String(specRows[index]?.key || '').trim();
+        const value = String(specRows[index]?.value || '').trim();
+        if (!key && !value) continue;
+        const invalidKey = !key || /^(bundle|options|i18n)\./.test(key) || Object.prototype.hasOwnProperty.call(specs, key);
+        if (invalidKey || !value || key.length > 120 || value.length > 1000) {
+          const field = invalidKey || key.length > 120 ? 'key' : 'value';
+          const name: ['specifications', number, 'key' | 'value'] = ['specifications', index, field];
+          const issue = !key || !value ? 'specPair' : invalidKey ? 'specName' : 'specLimits';
+          form.setFields([{ name, errors: [t(`apiErrors.${issue}`)] }]);
+          form.scrollToField(name, { block: 'center' });
+          return;
+        }
+        specs[key] = value;
       }
       // Filter out empty image URLs
       const rawMainImage = String(values.imageUrl || '').trim();
@@ -1819,7 +1835,7 @@ const ProductManagement: React.FC = () => {
           }
           specs['bundle.stockUnits'] = String(values.bundleStockUnits);
         }
-        if (specs['bundle.items'].length > 1000 || Object.keys(specs).length > 80) {
+        if (specs['bundle.items'].length > 1000) {
           message.error(t('bundle.tooLong'));
           return;
         }

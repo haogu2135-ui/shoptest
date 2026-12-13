@@ -3476,6 +3476,17 @@ const { adminApi } = require('./admin');
     ]);
   });
 
+  it('preserves full product specifications up to server limits and rejects lossy writes', () => {
+    const { normalizeProductPayload } = require('./core');
+    const specs = Object.fromEntries(Array.from({ length: 99 }, (_, i) => [`field${i}`, 'value']));
+    specs['i18n.es.description'] = 'A  B'.repeat(250);
+    expect(normalizeProductPayload({ specifications: specs }).specifications).toEqual(specs);
+    for (const specifications of [{ ...specs, extra: 'x' }, { field: 'x'.repeat(1001) }, { ['a'.repeat(121)]: 'x' }]) {
+      expect(() => normalizeProductPayload({ specifications })).toThrow('Product specifications are too large');
+    }
+    expect(() => normalizeProductPayload({ specifications: { key: 'one', ' key ': 'two' } })).toThrow('Invalid product specifications');
+  });
+
   it('normalizes nullable product fields to null on undefined/empty instead of coercing to 0 or empty string', () => {
     const { normalizeProductPayload } = require('./core');
 

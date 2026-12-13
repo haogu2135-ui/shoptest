@@ -68,6 +68,15 @@ describe('getApiErrorMessage', () => {
     expect(getApiErrorMessage(new Error('Network Error'), 'fallback', 'en')).toContain('internet connection');
   });
 
+  it('numbers bundle import errors from one and gives shoppers a localized recovery action', () => {
+    const error = apiError('specifications: bundle.items[1].quantity must be a whole number between 1 and 99');
+    expect(getApiErrorMessage(error, 'fallback', 'zh')).toContain('第 2 项');
+    expect(getApiErrorMessage(error, 'fallback', 'es')).toContain('Artículo 2');
+    expect(getApiErrorMessage(error, 'fallback', 'en')).toContain('Bundle item 2');
+    expect(getApiErrorMessage(apiError('Selected bundle items do not match product bundle'), 'fallback', 'zh')).toContain('返回商品页');
+    expect(getApiErrorMessage(new Error('Product specifications are too large'), 'fallback', 'es')).toContain('100 especificaciones');
+  });
+
   it('uses server detail for English pages', () => {
     expect(getApiErrorMessage(apiError('Payment link expired'), 'Payment failed', 'en')).toBe('Payment link expired');
   });

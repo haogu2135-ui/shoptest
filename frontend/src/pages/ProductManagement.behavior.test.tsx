@@ -103,6 +103,7 @@ const SAMPLE_PRODUCT = {
   imageUrl: 'https://cdn.example.com/salmon-kibble.jpg',
   images: JSON.stringify(['https://cdn.example.com/salmon-kibble.jpg']),
   specifications: JSON.stringify({
+    'i18n.fr.name': 'Saumon 5kg',
     'i18n.es.name': 'Croquetas de Salmón 5kg',
     'i18n.es.description': 'Croquetas ricas en proteína de salmón',
     'i18n.es.brand': 'PawPrime MX',
@@ -182,6 +183,29 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     expect(JSON.parse(specs['bundle.items'])).toEqual(items);
   });
 
+  it('keeps duplicate or incomplete specifications editable without submitting a lossy update', async () => {
+    const product = { ...SAMPLE_PRODUCT, specifications: { Material: 'Cotton', FitCode: 'M' } };
+    (adminApi.getProducts as jest.Mock).mockResolvedValue({
+      data: { items: [product], total: 1, page: 0, size: 50, totalPages: 1 },
+    });
+    render(<MemoryRouter><ProductManagement /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Salmon Kibble 5kg' }));
+    const secondKey = await screen.findByDisplayValue('FitCode');
+    const save = screen.getByRole('button', { name: 'Save: Salmon Kibble 5kg' });
+    fireEvent.change(secondKey, { target: { value: ' Material ' } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/Choose a unique name/)).toBeInTheDocument();
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    fireEvent.change(secondKey, { target: { value: '' } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/Enter both a name and a value/)).toBeInTheDocument();
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    fireEvent.change(secondKey, { target: { value: 'Fit' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(adminApi.updateProduct).toHaveBeenCalledTimes(1));
+    expect((adminApi.updateProduct as jest.Mock).mock.calls[0][1].specifications).toMatchObject({ Material: 'Cotton', Fit: 'M' });
+  });
+
   it('preserves inactive Chinese and Spanish locale fields on save and renders MXN prefixes + pricing hints', async () => {
     render(
       <MemoryRouter initialEntries={['/admin/products']}>
@@ -219,6 +243,7 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     expect(savedSpecs['i18n.zh.name']).toBe('三文鱼犬粮 5kg');
     expect(savedSpecs['i18n.zh.description']).toBe('高蛋白深海三文鱼配方犬粮');
     expect(savedSpecs['i18n.zh.brand']).toBe('爪优选');
+    expect(savedSpecs['i18n.fr.name']).toBe('Saumon 5kg');
   });
 
   it('surfaces an info notice when exporting CSV while a local listing-quality chip is active', async () => {
