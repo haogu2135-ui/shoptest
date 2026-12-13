@@ -4,7 +4,7 @@ import { announceAccessibleMessage } from './accessibleMessage';
 import { clearCheckoutCartItemIds } from './cartSession';
 import { dispatchDomEvent } from './domEvents';
 import { getGuestCartItems, replaceGuestCartItems } from './guestCart';
-import { createLocalId } from './localIds';
+import { createGuestLineId } from './localIds';
 import { reportNonBlockingError } from './nonBlockingError';
 
 /** Matches backend CartService.MAX_MERGE_ITEMS. */
@@ -226,7 +226,7 @@ const executeGuestCartMerge = async (
     const originalQuantity = normalizeItemQuantity(original.quantity);
     if (!sameSelection || currentQuantity > originalQuantity) {
       // A residual is a new line, not a retry of the acknowledged quantity.
-      const id = createLocalId(usedIds);
+      const id = createGuestLineId(usedIds);
       usedIds.add(id);
       remainingGuestItems.push({
         ...current,
@@ -235,7 +235,8 @@ const executeGuestCartMerge = async (
       });
     }
   }
-  const cleanupFailed = mergedQuantity > 0 && !replaceGuestCartItems(remainingGuestItems);
+  // An empty read can also mean blocked storage. Never write back an empty snapshot in that case.
+  const cleanupFailed = mergedQuantity > 0 && (currentGuestItems.length === 0 || !replaceGuestCartItems(remainingGuestItems));
   if (mergedQuantity > 0) {
     clearCheckoutCartItemIds();
     dispatchDomEvent('shop:cart-updated', latestItems.length > 0 ? { items: latestItems } : undefined);

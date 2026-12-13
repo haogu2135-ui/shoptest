@@ -629,9 +629,9 @@ describe('Login accessibility labels', () => {
     await waitFor(() => expect(cartApi.merge).toHaveBeenCalledTimes(1));
     expect(cartApi.addItem).not.toHaveBeenCalled();
     expect(cartApi.merge).toHaveBeenCalledWith([
-      { productId: 501, quantity: 2, selectedSpecs: 'size=m' },
-      { productId: 502, quantity: 1, selectedSpecs: 'color=red' },
-      { productId: 503, quantity: 3 },
+      { sourceLineId: 1001, productId: 501, quantity: 2, selectedSpecs: 'size=m' },
+      { sourceLineId: 1002, productId: 502, quantity: 1, selectedSpecs: 'color=red' },
+      { sourceLineId: 1003, productId: 503, quantity: 3 },
     ]);
     expect(replaceGuestCartItems).not.toHaveBeenCalled();
 

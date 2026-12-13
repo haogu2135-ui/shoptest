@@ -1,5 +1,5 @@
 import type { CartItem, ProductPublic, ProductVariant } from '../types';
-import { createLocalId } from './localIds';
+import { createGuestLineId } from './localIds';
 import { dispatchDomEvent } from './domEvents';
 import { getLocalStorageItem, setLocalStorageItem } from './safeStorage';
 import { reportNonBlockingError } from './nonBlockingError';
@@ -213,7 +213,7 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
   const existingIds = new Set<number>();
   for (const cartItem of items) existingIds.add(cartItem.id);
   const item: CartItem = {
-    id: createLocalId(existingIds),
+    id: createGuestLineId(existingIds),
     productId,
     quantity: normalizedQuantity,
     productName,

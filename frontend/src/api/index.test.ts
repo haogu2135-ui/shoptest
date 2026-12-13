@@ -1011,6 +1011,7 @@ describe('api parameter normalization', () => {
     expect(mockPost).not.toHaveBeenCalled();
 
     const oversizedBatch = Array.from({ length: 55 }, (_, index) => ({
+      sourceLineId: index === 0 ? -1000000000001 : undefined,
       productId: index + 1,
       quantity: index === 0 ? Number.NaN : 2,
       selectedSpecs: index === 0 ? `  ${oversizedSpecs}  ` : undefined,
@@ -1023,6 +1024,7 @@ describe('api parameter normalization', () => {
     const sentItems = mockPost.mock.calls[0][1].items;
     expect(sentItems).toHaveLength(50);
     expect(sentItems[0]).toEqual({
+      sourceLineId: -1000000000001,
       productId: 1,
       quantity: 1,
       selectedSpecs: 'x'.repeat(1000),
