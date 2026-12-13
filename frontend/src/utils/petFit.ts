@@ -73,7 +73,7 @@ export type PetConsumableSupplyEstimate = {
 
 export type PetProfileLike = Partial<PetProfile> & {
   species?: string;
-  lifeStage?: string;
+  lifeStage?: string | null;
 };
 
 const SPECIES_PATTERNS: Array<{ code: PetSpeciesCode; pattern: RegExp }> = [

@@ -109,13 +109,11 @@ export const useCheckoutDerivedTotals = ({
       shippingFee: shippingQuoteState.shippingFee,
       payableAmount: shippingQuoteState.payableAmount,
       freeShippingThreshold: market.freeShippingThreshold,
-      defaultShippingFee: market.defaultShippingFee,
       couponQuoteErrorMessage,
     }),
     [
       couponQuoteErrorMessage,
       formatMoney,
-      market.defaultShippingFee,
       market.freeShippingThreshold,
       shippingQuoteState.payableAmount,
       shippingQuoteState.shippingFee,

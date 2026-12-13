@@ -1,5 +1,6 @@
 import {
   buildCheckoutHeroHighlights,
+  buildCheckoutShippingCopy,
   buildCheckoutSummaryCards,
   deriveCheckoutEstimatedShippingSummary,
   deriveCheckoutShippingQuoteState,
@@ -8,6 +9,16 @@ import {
   deriveCheckoutDeliveryPromise,
   resolveCheckoutDeliveryLocale,
 } from './checkoutHelpers';
+
+test.each([-1, 899])('shipping policy matches the quoted fee at threshold %i', freeShippingThreshold => {
+  const copy = buildCheckoutShippingCopy({
+    t: (_, values) => String(values?.fee), formatMoney: String, shippingFee: 45, payableAmount: 245,
+    freeShippingThreshold, shippingQuoteReady: true, shippingQuotePending: false,
+    shippingQuoteFallbackActive: false, shippingQuoteUnavailable: false, couponQuoteErrorMessage: null,
+  });
+  expect(copy.shippingPolicyText).toBe('45');
+  expect(copy.shippingFeeText).toBe('45');
+});
 
 test('disabled global shipping promotion shows a real fee, not a zero gap or free shipping', () => {
   const items = [{ id: 1, productId: 2, quantity: 1, price: 1100, productName: 'Travel kit', imageUrl: '' }];

@@ -126,7 +126,7 @@ export const normalizeSelectedSpecsParam = (value: unknown) => {
     let parsed: unknown;
     try {
         parsed = JSON.parse(raw);
-    } catch {
+    } catch (_error) {
         throw new Error('Invalid product options');
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid product options');

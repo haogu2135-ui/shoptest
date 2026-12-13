@@ -3,7 +3,10 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import Home from './Home';
 import { HomeSeckillSection } from './homeSeckillPanel';
 import { seckillApi } from '../api';
+import { addGuestCartItem } from '../utils/guestCart';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
+
+jest.mock('../utils/guestCart', () => ({ ...jest.requireActual('../utils/guestCart'), addGuestCartItem: jest.fn() }));
 
 jest.mock('../components/HomePetGallery', () => ({
   __esModule: true,
@@ -170,6 +173,20 @@ describe('Home Seckill Flash-Sale Showcase', () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it('previews discounted products and passes structured variant choices to the guest cart', async () => {
+    const options = { Size: 'Large' };
+    const product = { ...sampleProduct, originalPrice: 90, variants: [{ sku: 'BED-L', options, stock: 3, price: 62 }] };
+    (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [] });
+    (productApi.getAll as jest.Mock).mockResolvedValue({ data: [product] });
+    (productApi.getFeatured as jest.Mock).mockResolvedValue({ data: [product] });
+    renderHome();
+    fireEvent.click((await screen.findAllByRole('button', { name: /quick preview/i }))[0]);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: /select variant.*large/i }));
+    fireEvent.click(dialog.getByRole('button', { name: /quick add/i }));
+    expect(addGuestCartItem).toHaveBeenCalledWith(expect.objectContaining({ id: product.id }), 1, JSON.stringify(options));
   });
 
   it('renders an active ongoing Seckill campaign with live HH:MM:SS countdown, discount badge, progress bar, and CTAs', async () => {

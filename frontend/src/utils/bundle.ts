@@ -99,7 +99,7 @@ export const formatStoredBundleItems = (value: string) => {
   try {
     const items = JSON.parse(value);
     return Array.isArray(items) ? bundleItemsLabel(items) : '';
-  } catch {
+  } catch (_error) {
     return '';
   }
 };

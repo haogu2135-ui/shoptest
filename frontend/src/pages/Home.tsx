@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n';
 import type { CategoryPublic, PetGalleryPhotoPublic, PetGalleryQuota, ProductPublic as Product } from '../types';
 import { useMarket } from '../hooks/useMarket';
-import { getDisplayCategoryRoots } from '../utils/categoryTree';
+import { getCategoryPath, getDisplayCategoryRoots } from '../utils/categoryTree';
+import { buildProductListBadges } from './productListHelpers';
 import { clearProductViewHistory, loadProductViewPreferences } from '../utils/productViewPreferences';
 import { needsOptionSelection } from '../utils/productOptions';
 import { buildLoginUrl, buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -399,10 +400,7 @@ const Home: React.FC = () => {
     initialOptions?: Record<string, string>,
   ) => {
     setPreviewProduct(null);
-    const selectedSpecs = initialOptions && Object.keys(initialOptions).length > 0
-      ? Object.entries(initialOptions).map(([key, value]) => `${key}: ${value}`).join(', ')
-      : undefined;
-    void handleQuickAddToCart(event, product, selectedSpecs ? { selectedSpecs } : undefined);
+    void handleQuickAddToCart(event, product, { selectedSpecs: initialOptions });
   }, [handleQuickAddToCart]);
 
 
@@ -640,8 +638,9 @@ const Home: React.FC = () => {
           <LazyProductListPreviewModal
             product={previewProduct}
             productName={homeProductName(previewProduct)}
-            topCategoryName={previewProduct.categoryName || t('nav.products')}
-            language={language}
+            topCategoryName={getCategoryPath(categories, previewProduct.categoryId, language) || t('nav.products')}
+            renderBadges={(product) => buildProductListBadges(product, t)}
+            renderSavingsText={(amount) => t('pages.productList.bestValueSavings', { amount: formatPrice(amount) })}
             wishlisted={wishlistedProductIds.has(previewProduct.id)}
             stockAlerted={false}
             formatMoney={formatPrice}

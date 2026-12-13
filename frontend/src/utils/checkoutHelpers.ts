@@ -1218,7 +1218,6 @@ export const buildCheckoutShippingCopy = (params: {
   shippingFee: number;
   payableAmount: number;
   freeShippingThreshold: number;
-  defaultShippingFee: number;
   couponQuoteErrorMessage: string | null;
 }): CheckoutShippingCopy => {
   const shippingPolicyText = params.shippingQuotePending
@@ -1231,11 +1230,11 @@ export const buildCheckoutShippingCopy = (params: {
           ? params.t('pages.checkout.shippingPolicyFreeApplied')
           : params.freeShippingThreshold > 0
             ? params.t('pages.checkout.shippingPolicyStandardWithThreshold', {
-              fee: params.formatMoney(params.defaultShippingFee),
+              fee: params.formatMoney(params.shippingFee),
               threshold: params.formatMoney(params.freeShippingThreshold),
             })
             : params.t('pages.checkout.shippingPolicyStandardOnly', {
-              fee: params.formatMoney(params.defaultShippingFee),
+              fee: params.formatMoney(params.shippingFee),
             });
   const shippingQuoteAlertDescription = params.shippingQuoteFallbackActive
     ? (params.couponQuoteErrorMessage || params.t('pages.checkout.shippingFeeFallbackDescription'))
