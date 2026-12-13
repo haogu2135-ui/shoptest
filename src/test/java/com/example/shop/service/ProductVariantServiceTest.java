@@ -42,6 +42,21 @@ class ProductVariantServiceTest {
     }
 
     @Test
+    void reordersCanReplayCatalogListsThatExpandWhenEscaped() {
+        Product product = new Product();
+        String row = "{\"name\":\"Pack\",\"quantity\":2,\"productId\":71}";
+        String items = "[" + String.join(",", java.util.Collections.nCopies(22, row)) + "]";
+        assertTrue(items.length() <= 1000);
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.price", "50", "bundle.items", items));
+        String canonical = service.canonicalizeSelection(product, "{\"_purchaseMode\":\"bundle\"}");
+        assertTrue(canonical.length() <= 1000);
+        assertTrue(canonical.contains(product.bundleItemsLabel()));
+        service.validateSelection(product, canonical);
+        assertEquals(canonical, service.canonicalizeSelection(product, canonical));
+        assertEquals(44, service.resolveStockUnitsPerQuantity(product, canonical));
+    }
+
+    @Test
     void publicBundleUnitsMatchCheckoutAndRespectConfiguredOverrides() {
         Product product = new Product();
         product.setStock(11);

@@ -123,6 +123,7 @@ type ProductVariantFormRow = {
 };
 
 type ProductBundleItemFormRow = {
+  productId?: number;
   name?: unknown;
   quantity?: unknown;
 };
@@ -326,10 +327,12 @@ const bundleItemsToFormRows = (value?: string) => {
   try {
     const parsed = JSON.parse(value);
     if (Array.isArray(parsed)) {
-      const rows: Array<{ name: string; quantity: number }> = [];
+      const rows: ProductBundleItemFormRow[] = [];
       for (const item of parsed) {
         const name = String(item?.name || '').trim();
-        if (name) rows.push({ name, quantity: Number(item?.quantity || 1) });
+        const id = Number(item?.productId);
+        if (name) rows.push({ name, quantity: Number(item?.quantity || 1),
+          productId: Number.isSafeInteger(id) && id > 0 ? id : undefined });
       }
       return rows.length > 0 ? rows : [{ name: '', quantity: 1 }];
     }
@@ -1789,7 +1792,7 @@ const ProductManagement: React.FC = () => {
         }
       });
       if (values.bundleEnabled) {
-        const bundleItems: Array<{ name: string; quantity: number }> = [];
+        const bundleItems: ProductBundleItemFormRow[] = [];
         for (const item of (values.bundleItems || [])) {
           const name = String(item?.name || '').trim();
           if (!name) continue;
@@ -1798,7 +1801,7 @@ const ProductManagement: React.FC = () => {
             message.error(t('bundle.invalidQuantity'));
             return;
           }
-          bundleItems.push({ name, quantity });
+          bundleItems.push({ name, quantity, productId: item.productId });
         }
         const bundlePriceNum = Number(values.bundlePrice || 0);
         if (bundleItems.length === 0 || !Number.isFinite(bundlePriceNum) || bundlePriceNum <= 0) {

@@ -139,7 +139,17 @@ public class ProductVariantService {
             selected.remove("_bundleItems");
         }
         try {
-            return mapper.writeValueAsString(selected);
+            String canonical = mapper.writeValueAsString(selected);
+            // Escaped catalog JSON can exceed the cart request limit on reorder.
+            if (canonical.length() > 1000 && serverItems != null && serverItems.startsWith("[")) {
+                String label = product.bundleItemsLabel();
+                if (!label.isBlank()) {
+                    selected.put("_bundleItems", label);
+                    String compact = mapper.writeValueAsString(selected);
+                    if (compact.length() <= 1000) return compact;
+                }
+            }
+            return canonical;
         } catch (Exception e) {
             return normalized;
         }

@@ -160,6 +160,28 @@ describe('ProductManagement Round 9 i18n, MXN, export & permissions behavior', (
     });
   });
 
+  it.each(['4', ''])('previews and saves bundle stock units %j without losing linked products', async (value) => {
+    const items = [{ name: 'Pack', quantity: 3, productId: 71 }];
+    const bundle = { enabled: true, title: 'Set', price: 40, items, stockUnits: 2, stockUnitsAutomatic: false };
+    (adminApi.getProducts as jest.Mock).mockResolvedValue({
+      data: { items: [{ ...SAMPLE_PRODUCT, bundle }], total: 1, page: 0, size: 50, totalPages: 1 },
+    });
+    render(<MemoryRouter><ProductManagement /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Salmon Kibble 5kg' }));
+    const input = await screen.findByLabelText(require('../locales/en.json').bundle.stockUnits);
+    const available = document.querySelector('.shopify-bundle-inventory output strong');
+    await waitFor(() => expect(available).toHaveTextContent(/^9$/));
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(available).toHaveTextContent(value ? /^4$/ : /^6$/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save: Salmon Kibble 5kg' }));
+    await waitFor(() => expect(adminApi.updateProduct).toHaveBeenCalledTimes(1));
+    const raw = (adminApi.updateProduct as jest.Mock).mock.calls[0][1].specifications;
+    const specs = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    expect(specs['bundle.stockUnits']).toBe(value || undefined);
+    expect(JSON.parse(specs['bundle.items'])).toEqual(items);
+  });
+
   it('preserves inactive Chinese and Spanish locale fields on save and renders MXN prefixes + pricing hints', async () => {
     render(
       <MemoryRouter initialEntries={['/admin/products']}>

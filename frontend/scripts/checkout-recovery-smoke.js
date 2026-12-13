@@ -239,12 +239,88 @@ async function checkOptionSwitch(page, language, width, output) {
   assert.deepEqual(await readLine(), ['S', 2, 125]);
 }
 
+async function checkAdminBundle(browser, width, height, language) {
+  const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  const saved = [];
+  const items = [{ name: 'Pack', quantity: 3, productId: 71 }];
+  const entry = {
+    id: 42, name: 'Travel set', categoryId: 1, categoryName: 'Travel', status: 'ACTIVE',
+    stock: 18, price: 100, description: 'Lightweight set for travel and everyday use.',
+    imageUrl: `${origin}/favicon.ico`, images: JSON.stringify([`${origin}/favicon.ico`]),
+    bundle: { enabled: true, title: 'Set', price: 240, stockUnits: 2, stockUnitsAutomatic: false, items },
+  };
+  const profile = { id: 42, username: 'shopper', role: 'SUPER_ADMIN', roleCode: 'SUPER_ADMIN' };
+  const fixtures = {
+    '/api/app/config': { runtimeMode: 'production' },
+    '/api/users/profile': profile,
+    '/api/admin/me/permissions': { ...profile, permissions: ['products', 'products:read', 'products:write'] },
+    '/api/admin/products': { items: [entry], total: 1, page: 0, size: 50, totalPages: 1 },
+    '/api/admin/products/categories/options': [{ id: 1, name: 'Travel', level: 1 }],
+    '/api/admin/products/summary': { totalProducts: 1, activeProducts: 1 },
+  };
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/api/admin/products/42' && request.method() === 'PUT') {
+      saved.push(request.postDataJSON());
+      return route.fulfill({ json: entry });
+    }
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: fixtures[url.pathname] || [] });
+    const asset = path.resolve(build, request.isNavigationRequest() ? 'index.html' : `.${url.pathname}`);
+    if (!asset.startsWith(build + path.sep)) return route.abort();
+    return route.fulfill({ path: asset }).catch(() => route.abort());
+  });
+  await page.addInitScript(language => {
+    Object.assign(localStorage, { 'shop-language': language, token: 'local-session', refreshToken: 'local-refresh',
+      userId: '42', username: 'shopper', role: 'SUPER_ADMIN',
+      'shopmx.cookie-consent.v1': JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }) });
+  }, language);
+  const copy = require(`../src/locales/${language}.json`);
+  await page.goto(`${origin}/admin/products`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: `${copy.common.edit}: ${entry.name}`, exact: true }).first().click();
+  const inventory = page.locator('.shopify-bundle-inventory');
+  const input = inventory.locator('input');
+  const count = n => inventory.locator('output strong').filter({ hasText: new RegExp(`^${n}$`) }).waitFor();
+  await count(9);
+  await input.fill('4');
+  await input.blur();
+  await count(4);
+  if (width < 1000) {
+    await input.fill('');
+    await input.blur();
+    await count(6);
+  }
+  await inventory.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
+  if (output) await page.screenshot({ path: path.join(output, `inventory-${width}.png`), animations: 'disabled' });
+  assert.ok(await inventory.evaluate(el => [el, ...el.querySelectorAll('label, input, output')].every(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+  })), `Inventory clipped at ${width}`);
+  await page.getByRole('button', { name: `${copy.common.save}: ${entry.name}`, exact: true }).click();
+  await inventory.waitFor({ state: 'hidden' });
+  assert.equal(saved.length, 1);
+  const raw = saved[0].specifications;
+  const specs = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  assert.equal(specs['bundle.stockUnits'], width < 1000 ? undefined : '4');
+  assert.deepEqual(JSON.parse(specs['bundle.items']), items);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log(`PASS admin bundle inventory ${width}x${height} ${language}`);
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
-    await checkRecovery(browser, 320, 568, 'es');
-    await checkRecovery(browser, 390, 844, 'en');
-    await checkRecovery(browser, 1280, 800, 'zh');
+    for (const [width, height, language] of [[320, 568, 'es'], [390, 844, 'en'], [1280, 800, 'zh']]) {
+      await checkAdminBundle(browser, width, height, language);
+      await checkRecovery(browser, width, height, language);
+    }
   } finally {
     await browser.close();
   }
