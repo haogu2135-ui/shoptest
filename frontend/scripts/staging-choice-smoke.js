@@ -41,7 +41,7 @@ async function checkChoices(browser, lang, width) {
   }, { lang, name });
   const routes = [
     ['/compare?ids=9101,9102', '.product-compare__tableMatrix', labels.pages.wishlist.selectOptions],
-    ['/history', '.browsing-history__item', labels.pages.browsingHistory.resumeProduct],
+    ['/history', '.browsing-history__footer', labels.pages.browsingHistory.resumeProduct],
     ['/cart', '.cart-page__recentItem', labels.pages.wishlist.selectOptions],
     ['/stock-alerts', '.stock-alerts__itemActions', labels.pages.stockAlerts.selectOptions],
   ];
@@ -49,6 +49,11 @@ async function checkChoices(browser, lang, width) {
     await page.goto(origin + route, { waitUntil: 'domcontentloaded' });
     const choose = page.locator(selector).getByRole('button', { name: `${action}: ${name}`, exact: true });
     await choose.waitFor();
+    if (route === '/history') {
+      assert.equal(await page.locator(selector).getByRole('button', {
+        name: `${labels.pages.browsingHistory.addToCart}: ${name}`, exact: true,
+      }).count(), 0);
+    }
     if (route.startsWith('/compare')) {
       const bulk = page.getByRole('button', { name: labels.pages.compare.addReady.replace('{count}', '0'), exact: true });
       assert.ok(await bulk.isDisabled());
