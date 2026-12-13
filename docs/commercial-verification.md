@@ -52,6 +52,8 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-searc
 scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_CHECKOUT_BUILD=/var/www/shopstage node frontend/scripts/admin-refund-smoke.js
 ```
 
+对账场景使用已取消订单：订单金额 199.50 MXN、付款记录 180.00 MXN、已退 50.00 MXN。检查多笔候选付款禁止确认、64 位交易号及 128 位渠道编号可读、130.01 MXN 无法提交、留空确认仅发送剩余的 130.00 MXN 且不重复补库存。此为模拟接口断言，不会发起外部退款。
+
 可将 `SHOPTEST_CHECKOUT_BUILD` 改为候选构建目录。脚本只读取静态文件，浏览器拦截所有请求，在 320px 西语、390px 英语和 1280px 中文下模拟访客买两件退一件。核对整单余额 149.50 MXN、单件估算 99.75 MXN、申请明细及后台预填金额；再检查清空金额、超出申请范围、错误提示、弹窗宽度、已用凭证和重新确认，断言只提交一次 75.25 MXN 的部分退款。无需管理员密码，不写测试库，也不代表已完成真实渠道对账。`OrderBundleRestockIntegrationTest` 单独使用 H2 验证会员和访客的套装申请，比较申请前预览和从已保存明细计算的后台金额，并检查库存回补。
 
 ## 测试站退货文案
