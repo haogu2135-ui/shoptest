@@ -2573,6 +2573,14 @@ public class OrderService implements OrderModule {
             throw new IllegalArgumentException("Order not found");
         }
         Payment paidPayment = paymentRepository.findLatestPaidByOrderId(id);
+        if ("PENDING_PAYMENT".equals(order.getStatus())) {
+            if (paymentRepository.findLatestReconcileRequiredByOrderId(id) != null) {
+                throw new IllegalStateException("Payment reconciliation is required before confirmation");
+            }
+            if (paidPayment != null && !paidPayment.matchesOrderTotal(order)) {
+                throw new IllegalStateException("Paid amount or order identity does not match");
+            }
+        }
         if (paidPayment != null) {
             if ("PENDING_PAYMENT".equals(order.getStatus())) {
                 if (orderRepository.updateStatusIfCurrent(id, "PENDING_PAYMENT", "PENDING_SHIPMENT") > 0) {

@@ -359,9 +359,9 @@ Use deep links when wiring dashboard cards, support shortcuts, or incident playb
 ## Failure Recovery Rules
 
 - Payment record missing after order creation: regenerate the payment for the same order, do not create another order.
-- Payment link expired: create a fresh payment with the selected channel and keep the old payment in history.
-- Callback delayed: keep the order in pending payment until the callback or manual reconciliation confirms success.
-- Customer cancels a pending-payment order: the backend restores stock/coupons and marks local pending payments as `CANCELLED`; delayed success callbacks for that order are rejected unless finance manually reconciles them.
+- Payment link expired: verify there is no outstanding settlement or reconciliation before requesting another link. A same-channel retry can refresh the existing payment record.
+- Signed generic success after local expiry, or verified payment that no longer matches the locked order number or total: check `RECONCILE_REQUIRED` and the provider transaction and reference before taking any further action. Do not request a second payment, manually mark the order paid, or ship. Finance must compare the actual capture with the order and resolve any refund using the original payment.
+- Customer cancels a pending-payment order: the backend restores stock/coupons and marks local pending payments as `CANCELLED`; a verified late success is recorded for reconciliation without reopening the order.
 - Refund API failure: keep the order out of `RETURNED` until the provider refund succeeds or a manual refund reference is recorded.
 - Stuck `REFUNDING` payment: compare the idempotency key `return-refund-{orderId}-{paymentId}` with the provider dashboard, then retry the same payment or manually record the provider reference after finance confirms settlement.
 - Duplicate callbacks: rely on provider reference, transaction id, and idempotency keys; do not ship twice or refund twice.

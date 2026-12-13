@@ -166,7 +166,7 @@ public class PaymentService implements PaymentModule {
         // Re-lock the order FOR UPDATE in a short transaction to serialize against
         // concurrent cancellation/expiry and commit the payment + updated payment_method.
         return executeInTransaction(() -> commitPreparedGatewayPayment(
-                request.getOrderId(),
+                preflight.order,
                 channelConfig,
                 preparedGateway,
                 preparedAt));
@@ -185,6 +185,9 @@ public class PaymentService implements PaymentModule {
     }
 
     private PaymentPreflight preparePaymentPreflight(Order order, String channel) {
+        if (paymentRepository.findLatestReconcileRequiredByOrderId(order.getId()) != null) {
+            throw new IllegalStateException("Payment reconciliation is required before retrying");
+        }
         Payment existingForChannel = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
         if (existingForChannel != null) {
             if (PAID.equals(existingForChannel.getStatus())) {
@@ -192,6 +195,7 @@ public class PaymentService implements PaymentModule {
                 return PaymentPreflight.reuse(order, existingForChannel);
             }
             if (PENDING.equals(existingForChannel.getStatus()) && !isExpired(existingForChannel)) {
+                requireMatchingOrder(existingForChannel, order);
                 logPaymentLifecycle("Payment create reused active pending payment", existingForChannel);
                 return PaymentPreflight.reuse(order, existingForChannel);
             }
@@ -219,6 +223,7 @@ public class PaymentService implements PaymentModule {
             throw new IllegalArgumentException("Order not found");
         }
         validateOrderReadyForPayment(order);
+        requireNoSettlementBlocker(orderId);
         if (!"PENDING_PAYMENT".equals(order.getStatus())) {
             throw new IllegalStateException("Only pending-payment orders can create payment");
         }
@@ -230,6 +235,7 @@ public class PaymentService implements PaymentModule {
                 return existingForChannel;
             }
             if (PENDING.equals(existingForChannel.getStatus()) && !isExpired(existingForChannel)) {
+                requireMatchingOrder(existingForChannel, order);
                 syncOrderPaymentMethodIfChanged(order, channel);
                 logPaymentLifecycle("Payment create reused active pending payment", existingForChannel);
                 return existingForChannel;
@@ -249,6 +255,7 @@ public class PaymentService implements PaymentModule {
         } catch (DataIntegrityViolationException e) {
             Payment raced = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
             if (raced != null) {
+                requireMatchingOrder(raced, order);
                 syncOrderPaymentMethodIfChanged(order, channel);
                 logPaymentLifecycle("Payment create reused concurrently inserted payment", raced);
                 return raced;
@@ -313,10 +320,11 @@ public class PaymentService implements PaymentModule {
                 "Payment refreshed via generic API");
     }
 
-    private Payment commitPreparedGatewayPayment(Long orderId,
+    private Payment commitPreparedGatewayPayment(Order quotedOrder,
                                                  PaymentChannelConfig.Channel channelConfig,
                                                  PreparedGatewayPayment prepared,
                                                  LocalDateTime now) {
+        Long orderId = quotedOrder.getId();
         Order order = orderService.getOrderByIdForUpdate(orderId);
         if (order == null && transactionManager == null) {
             order = orderService.getOrderById(orderId);
@@ -325,6 +333,11 @@ public class PaymentService implements PaymentModule {
             throw new IllegalArgumentException("Order not found");
         }
         validateOrderReadyForPayment(order);
+        requireNoSettlementBlocker(orderId);
+        if (!quotedOrder.getOrderNo().equals(order.getOrderNo())
+                || quotedOrder.getTotalAmount().compareTo(order.getTotalAmount()) != 0) {
+            throw new IllegalStateException("Order changed while preparing payment");
+        }
         if (!"PENDING_PAYMENT".equals(order.getStatus())) {
             throw new IllegalStateException("Only pending-payment orders can create payment");
         }
@@ -336,6 +349,7 @@ public class PaymentService implements PaymentModule {
                 return existingForChannel;
             }
             if (PENDING.equals(existingForChannel.getStatus()) && !isExpired(existingForChannel)) {
+                requireMatchingOrder(existingForChannel, order);
                 syncOrderPaymentMethodIfChanged(order, channel);
                 logPaymentLifecycle("Payment create reused active pending payment", existingForChannel);
                 return existingForChannel;
@@ -381,6 +395,7 @@ public class PaymentService implements PaymentModule {
         } catch (DataIntegrityViolationException e) {
             Payment raced = paymentRepository.findByOrderIdAndChannel(order.getId(), channel);
             if (raced != null) {
+                requireMatchingOrder(raced, order);
                 syncOrderPaymentMethodIfChanged(order, channel);
                 logPaymentLifecycle("Payment create reused concurrently inserted payment", raced);
                 return raced;
@@ -475,7 +490,7 @@ public class PaymentService implements PaymentModule {
             throw new IllegalStateException("Only pending payments can be paid");
         }
         String transactionId = newTransactionId();
-        claimOrderForPaymentSuccess(payment.getOrderId());
+        claimOrderForPaymentSuccess(payment);
         int updated = paymentRepository.markPaidDetailed(paymentId, transactionId, transactionId, LocalDateTime.now(ZoneOffset.UTC));
         if (updated == 0) {
             Payment latest = paymentRepository.findById(paymentId);
@@ -537,7 +552,7 @@ public class PaymentService implements PaymentModule {
             if (isProviderPaidAlreadyAcknowledged(payment) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
                 return payment;
             }
-            if (requiresProviderPaidReconciliation(payment)) {
+            if (requiresProviderPaidReconciliation(payment) || isExpired(payment)) {
                 return markProviderPaidReconciliationRequired(
                         payment,
                         request.getTransactionId(),
@@ -546,10 +561,6 @@ public class PaymentService implements PaymentModule {
             }
             if (!PENDING.equals(payment.getStatus())) {
                 throw new IllegalStateException("Payment is not pending");
-            }
-            if (isExpired(payment)) {
-                expirePayment(payment);
-                throw new IllegalStateException("Payment has expired");
             }
             Payment reconcilePayment = claimOrderForProviderPaidSuccessOrReconcile(
                     payment,
@@ -2879,7 +2890,7 @@ public class PaymentService implements PaymentModule {
                                                                  String providerReference,
                                                                  LocalDateTime callbackAt) {
         try {
-            claimOrderForPaymentSuccess(payment.getOrderId());
+            claimOrderForPaymentSuccess(payment);
             return null;
         } catch (IllegalStateException e) {
             log.info("Payment provider-paid callback requires reconciliation: paymentId={}, orderId={}, orderNo={}, channel={}, reason={}",
@@ -2912,11 +2923,24 @@ public class PaymentService implements PaymentModule {
         }
     }
 
-    private void claimOrderForPaymentSuccess(Long orderId) {
+    private void requireMatchingOrder(Payment payment, Order order) {
+        if (!payment.matchesOrderTotal(order)) {
+            throw new IllegalStateException("Payment does not match the current order or total");
+        }
+    }
+
+    private void requireNoSettlementBlocker(Long orderId) {
+        if (paymentRepository.findCancellationBlockerForUpdate(orderId) != null) {
+            throw new IllegalStateException("Order already has a settled payment or requires reconciliation");
+        }
+    }
+
+    private void claimOrderForPaymentSuccess(Payment payment) {
+        Long orderId = payment.getOrderId();
         Order order = orderService.getOrderByIdForUpdate(orderId);
         // Keep service-level test doubles and older deployments compatible while the
         // production mapper provides the row lock above.
-        if (order == null) {
+        if (order == null && transactionManager == null) {
             order = orderService.getOrderById(orderId);
         }
         if (order == null) {
@@ -2926,6 +2950,8 @@ public class PaymentService implements PaymentModule {
             throw new IllegalStateException("Order is no longer awaiting payment");
         }
         validateOrderReadyForPayment(order);
+        requireMatchingOrder(payment, order);
+        requireNoSettlementBlocker(orderId);
 
         boolean updated;
         try {

@@ -410,6 +410,7 @@ class PaymentFlowServiceTest {
         racedPayment.setId(9L);
         racedPayment.setOrderId(42L);
         racedPayment.setOrderNo(order.getOrderNo());
+        racedPayment.setAmount(order.getTotalAmount());
         racedPayment.setChannel("OXXO");
         racedPayment.setStatus("PENDING");
 

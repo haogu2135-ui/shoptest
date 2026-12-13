@@ -45,4 +45,11 @@ public class Payment implements Serializable {
     private LocalDateTime callbackAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    public boolean matchesOrderTotal(Order order) {
+        return order != null && orderId != null && orderId.equals(order.getId())
+                && orderNo != null && !orderNo.isBlank() && orderNo.equals(order.getOrderNo())
+                && amount != null && amount.signum() > 0 && order.getTotalAmount() != null
+                && amount.compareTo(order.getTotalAmount()) == 0;
+    }
 }
