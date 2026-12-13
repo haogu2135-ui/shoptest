@@ -1122,7 +1122,7 @@ const OrderManagement: React.FC = () => {
         restock: effectiveRestock,
         manualRefundReference: manualRefundReference.trim(),
       };
-      if (refundAmountText !== '') {
+      if (refundAmountText !== '' || reconciliationOrder) {
         refundPayload.amount = effectiveRefundAmount;
       }
       const res = await adminApi.refundOrder(refundOrder.id, refundPayload);
@@ -1152,15 +1152,25 @@ const OrderManagement: React.FC = () => {
   const hasReconcileRequiredRefundPayment = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'RECONCILE_REQUIRED');
   const refundAlreadyProcessing = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'REFUNDING');
   const hasRefundablePayment = hasPaidRefundPayment || hasReconcileRequiredRefundPayment || refundAlreadyProcessing;
+  const reconciliationOrder = RECONCILIATION_REFUND_ORDER_STATUSES.has(normalizeStatusCode(refundOrder?.status));
+  const candidates = refundPayments.filter(payment => ['PAID', 'RECONCILE_REQUIRED', 'REFUNDING'].includes(normalizeStatusCode(payment.status)));
+  const settlement = reconciliationOrder && candidates.length === 1 ? candidates[0] : undefined;
+  const verifiedSettlement = settlement && settlement.orderId === refundOrder?.id
+    && settlement.orderNo === refundOrder?.orderNo && (!settlement.currency || settlement.currency === BASE_CURRENCY)
+    && ['RECONCILE_REQUIRED', 'REFUNDING'].includes(normalizeStatusCode(settlement.status))
+    && Number.isFinite(settlement.amount) && settlement.amount > 0
+    && Number.isFinite(settlement.refundedAmount) && Number(settlement.refundedAmount) >= 0
+    && Number(settlement.refundedAmount) <= settlement.amount ? settlement : null;
+  const missingSettlement = reconciliationOrder && !verifiedSettlement;
   const refundOrderCumulativeRefunded = (() => {
     if (!refundOrder) return 0;
+    if (reconciliationOrder) return verifiedSettlement?.refundedAmount ?? 0;
     const fromOrder = Number(refundOrder.refundedAmount ?? 0);
     const fromPayments = refundPayments.reduce((sum, payment) => sum + Number(payment.refundedAmount ?? 0), 0);
     return Math.max(Number.isFinite(fromOrder) ? fromOrder : 0, Number.isFinite(fromPayments) ? fromPayments : 0);
   })();
-  const refundOrderRemainingAmount = refundOrder
-    ? Math.max(0, Math.round((Number(refundOrder.totalAmount || 0) - refundOrderCumulativeRefunded) * 100) / 100)
-    : 0;
+  const refundBase = reconciliationOrder ? verifiedSettlement?.amount : refundOrder?.totalAmount;
+  const refundOrderRemainingAmount = Math.max(0, Math.round((Number(refundBase || 0) - refundOrderCumulativeRefunded) * 100) / 100);
   const partialReturn = requestedReturn && !requestedReturn.isFullReturn ? requestedReturn : null;
   const refundLimit = partialReturn ? Math.min(refundOrderRemainingAmount, partialReturn.estimatedRefundAmount) : refundOrderRemainingAmount;
   const effectiveRefundAmount = refundAmountText === '' && !partialReturn ? refundOrderRemainingAmount : Number(refundAmountText.replace(',', '.'));
@@ -1173,7 +1183,7 @@ const OrderManagement: React.FC = () => {
     payment.refundReference?.split(',').some(reference => reference.trim() === manualReference),
   ));
   const refundSyncing = refundPayments.some(payment => syncingPaymentIds.includes(payment.id));
-  const refundBlocked = invalidRefundAmount || invalidManualReference || refundPaymentsLoading || refundLoadFailed || refundSyncing || (hasLoadedRefundPayments && !hasRefundablePayment);
+  const refundBlocked = missingSettlement || invalidRefundAmount || invalidManualReference || refundPaymentsLoading || refundLoadFailed || refundSyncing || (hasLoadedRefundPayments && !hasRefundablePayment);
   const refundDisplayAmount = invalidRefundAmount || refundPaymentsLoading || refundLoadFailed ? '--' : formatBaseMxnAmount(effectiveRefundAmount);
   const refundOrderReturnImages = parseReturnImageUrls(refundOrder?.returnImageUrls);
   const detailOrderReturnImages = parseReturnImageUrls(detailOrder?.returnImageUrls);
@@ -2567,11 +2577,20 @@ const OrderManagement: React.FC = () => {
                   ))}
                 </div>
               ) : null}
-              <div className="order-management-page__refundCumulative">
+              {missingSettlement && !refundPaymentsLoading && !refundLoadFailed ? (
+                <ShopAlert type="warning" role="alert" showIcon message={t('pages.adminOrders.refundVerifySettlement')} />
+              ) : null}
+              {verifiedSettlement ? (
+                <div className="order-management-page__returnLines" data-refund-settlement>
+                  <div><span>{t('pages.adminOrders.refundOrderTotal')}</span><strong>{formatBaseMxnAmount(refundOrder.totalAmount)}</strong></div>
+                  <div><span>{t('pages.adminOrders.refundCollected')}</span><strong>{formatBaseMxnAmount(verifiedSettlement.amount)}</strong></div>
+                </div>
+              ) : null}
+              {!missingSettlement && <div className="order-management-page__refundCumulative">
                 <span>{t('pages.adminOrders.refundedAmount')}:</span>
                 <strong className="commerce-money">{formatBaseMxnAmount(refundOrderCumulativeRefunded)}</strong>
-              </div>
-              <div className="order-management-page__partialRefundField">
+              </div>}
+              {!missingSettlement && <div className="order-management-page__partialRefundField">
                 <label className="order-management-page__partialRefundLabel" htmlFor="admin-order-partial-refund-amount">
                   {t('pages.adminOrders.partialRefundBaseCurrencyLabel')}
                 </label>
@@ -2602,7 +2621,7 @@ const OrderManagement: React.FC = () => {
                     {t(refundOrderRemainingAmount === 0 ? 'pages.adminOrders.refundExhausted' : 'pages.adminOrders.invalidRefundAmount')}
                   </ShopTypography.Text></div> : null}
                 </div>
-              </div>
+              </div>}
             </div>
           ) : null}
           {refundOrderReturnImages.length > 0 ? (
@@ -2747,7 +2766,7 @@ const OrderManagement: React.FC = () => {
               message={t('pages.adminOrders.noPaidPaymentForRefund')}
             />
           ) : null}
-          {!canSyncOrderPayments ? (
+          {!canSyncOrderPayments && !reconciliationOrder ? (
             <ShopAlert
               type="warning"
               showIcon
