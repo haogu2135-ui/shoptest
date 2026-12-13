@@ -274,6 +274,7 @@ export const CheckoutTrustBar: React.FC<CheckoutTrustBarProps> = ({ t }) => (
 );
 
 export type CheckoutBenefitStripProps = {
+  shippingStatus?: string;
   t: Translate;
   freeShippingRemaining: number;
   freeShippingPercent: number;
@@ -287,6 +288,7 @@ export type CheckoutBenefitStripProps = {
 };
 
 export const CheckoutBenefitStrip: React.FC<CheckoutBenefitStripProps> = ({
+  shippingStatus,
   t,
   freeShippingRemaining,
   freeShippingPercent,
@@ -303,11 +305,11 @@ export const CheckoutBenefitStrip: React.FC<CheckoutBenefitStripProps> = ({
       <span className="checkout-page__benefitIcon"><ShopIcon path={SI.truck} /></span>
       <div>
         <span className="checkout-page__text checkout-page__text--strong">
-          {freeShippingRemaining > 0
+          {shippingStatus || (freeShippingRemaining > 0
             ? t('pages.cart.freeShippingRemaining', { amount: formatMoney(freeShippingRemaining) })
-            : t('pages.cart.freeShippingUnlocked')}
+            : t('pages.cart.freeShippingUnlocked'))}
         </span>
-        <ShopProgress percent={freeShippingPercent} showInfo={false} strokeColor="#124734" trailColor="#edf0ed" />
+        {!shippingStatus && <ShopProgress percent={freeShippingPercent} showInfo={false} strokeColor="#124734" trailColor="#edf0ed" />}
       </div>
     </div>
     {deliveryPromise.enabled ? (

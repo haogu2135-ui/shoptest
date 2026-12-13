@@ -76,6 +76,7 @@ export type CheckoutMainShellProps = {
   selectCheckoutPaymentMethod: (methodValue: string) => void;
   handlePaymentMethodKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, methodValue: string) => void;
   freeShippingRemaining: number;
+  freeShippingUnlocked: boolean;
   freeShippingPercent: number;
   formatMoney: CheckoutMoneyFormatter;
   deliveryPromise: CheckoutDeliveryPromiseView;
@@ -219,6 +220,7 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     selectCheckoutPaymentMethod,
     handlePaymentMethodKeyDown,
     freeShippingRemaining,
+    freeShippingUnlocked,
     freeShippingPercent,
     formatMoney,
     deliveryPromise,
@@ -582,6 +584,7 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
 
       <CheckoutBenefitStrip
         t={t}
+        shippingStatus={!shippingQuoteReady ? shippingFeeText : !freeShippingUnlocked && freeShippingRemaining <= 0 ? shippingPolicyText : undefined}
         freeShippingRemaining={freeShippingRemaining}
         freeShippingPercent={freeShippingPercent}
         formatMoney={formatMoney}

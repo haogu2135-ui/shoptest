@@ -589,6 +589,7 @@ export const buildHomeStoryCardDescriptors = (params: {
   promoProductsCount: number;
   bestSellersCount: number;
   freeShippingAmountText: string;
+  globalShippingDisabled?: boolean;
   petGalleryLiveItemsCount: number;
 }): HomeStoryCardDescriptor[] => [
   {
@@ -601,7 +602,9 @@ export const buildHomeStoryCardDescriptors = (params: {
   },
   {
     key: 'routine',
-    title: params.t('home.trust.freeShipping', { amount: params.freeShippingAmountText }),
+    title: params.freeShippingAmountText
+      ? params.t('home.trust.freeShipping', { amount: params.freeShippingAmountText })
+      : params.t(params.globalShippingDisabled ? 'pages.cart.shippingCalculatedAtCheckout' : 'pages.cart.freeShippingUnlocked'),
     summary: params.t('home.trust.fastDispatch'),
     actionLabel: params.t('home.shopAll'),
     iconKey: 'truck',

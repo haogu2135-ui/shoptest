@@ -371,13 +371,13 @@ const Navbar: React.FC = () => {
       t('nav.freeShippingOver', { amount: formatMoney(market.freeShippingThreshold) }),
       formatMoney(market.freeShippingThreshold),
     )
-    : t('pages.cart.freeShippingUnlocked');
+    : t(market.freeShippingThreshold < 0 ? 'pages.cart.shippingCalculatedAtCheckout' : 'pages.cart.freeShippingUnlocked');
   const trustFreeShippingText = market.freeShippingThreshold > 0
     ? renderNavAmountText(
       t('home.trust.freeShipping', { amount: formatMoney(market.freeShippingThreshold) }),
       formatMoney(market.freeShippingThreshold),
     )
-    : t('pages.cart.freeShippingUnlocked');
+    : t(market.freeShippingThreshold < 0 ? 'pages.cart.shippingCalculatedAtCheckout' : 'pages.cart.freeShippingUnlocked');
   const activePetDropdownItems = useMemo<ShopDropdownItem[]>(() => {
     if (!petProfiles.length) return [];
     return [

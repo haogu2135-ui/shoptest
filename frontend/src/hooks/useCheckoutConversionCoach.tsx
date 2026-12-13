@@ -26,6 +26,7 @@ type UseCheckoutConversionCoachParams = {
   discountAmount: number;
   formatMoney: CheckoutMoneyFormatter;
   freeShippingRemaining: number;
+  shippingStatus: string;
   freeShippingUnlocked: boolean;
   giftCelebrationOpen: boolean;
   giftEligible: boolean;
@@ -65,6 +66,7 @@ export const useCheckoutConversionCoach = ({
   discountAmount,
   formatMoney,
   freeShippingRemaining,
+  shippingStatus,
   freeShippingUnlocked,
   giftCelebrationOpen,
   giftEligible,
@@ -113,10 +115,10 @@ export const useCheckoutConversionCoach = ({
       key: 'shipping',
       icon: <ShopIcon path={SI.truck} />,
       ready: freeShippingUnlocked,
-      title: t('pages.checkout.savingsFreeShippingTitle'),
+      title: t(freeShippingUnlocked || freeShippingRemaining > 0 ? 'pages.checkout.savingsFreeShippingTitle' : 'pages.checkout.shippingFee'),
       text: freeShippingUnlocked
         ? t('pages.checkout.savingsFreeShippingUnlocked')
-        : t('pages.checkout.savingsFreeShippingText', { amount: formatMoney(freeShippingRemaining) }),
+        : freeShippingRemaining > 0 ? t('pages.checkout.savingsFreeShippingText', { amount: formatMoney(freeShippingRemaining) }) : shippingStatus,
     },
     giftEligible ? {
       key: 'gift',
@@ -145,6 +147,7 @@ export const useCheckoutConversionCoach = ({
     discountAmount,
     formatMoney,
     freeShippingRemaining,
+    shippingStatus,
     freeShippingUnlocked,
     giftEligible,
     giftName,
@@ -188,7 +191,7 @@ export const useCheckoutConversionCoach = ({
       label: t('pages.checkout.readinessSavings'),
       text: freeShippingUnlocked
         ? t('pages.checkout.readinessFreeShippingReady')
-        : t('pages.checkout.readinessFreeShippingGap', { amount: formatMoney(freeShippingRemaining) }),
+        : freeShippingRemaining > 0 ? t('pages.checkout.readinessFreeShippingGap', { amount: formatMoney(freeShippingRemaining) }) : shippingStatus,
     },
   ]), [
     cartItemCount,
@@ -196,6 +199,7 @@ export const useCheckoutConversionCoach = ({
     discountAmount,
     formatMoney,
     freeShippingRemaining,
+    shippingStatus,
     freeShippingUnlocked,
     giftUnlocked,
     paymentMethodsAvailable,

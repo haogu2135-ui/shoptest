@@ -582,7 +582,7 @@ export const CheckoutEmptyShell: React.FC<CheckoutEmptyShellProps> = ({
             <ShopIcon path={SI.truck} />
             {freeShippingThreshold > 0
               ? t('pages.cart.freeShippingRemaining', { amount: formatMoney(freeShippingThreshold) })
-              : t('pages.cart.freeShippingUnlocked')}
+              : t(freeShippingThreshold < 0 ? 'pages.cart.shippingCalculatedAtCheckout' : 'pages.cart.freeShippingUnlocked')}
           </span>
           <span>
             <ShopIcon path={SI.support} />

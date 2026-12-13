@@ -245,7 +245,7 @@ async function checkRepricing(browser, width, height, language) {
   const attempts = [];
   const payments = [];
   const errors = [];
-  const item = { id: 77, name: 'Travel kit', price: 125, stock: 6, freeShipping: true, status: 'ACTIVE' };
+  const item = { id: 77, name: 'Travel kit', price: 500, stock: 6, freeShipping: false, status: 'ACTIVE' };
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const request = route.request();
@@ -254,12 +254,12 @@ async function checkRepricing(browser, width, height, language) {
     const { pathname } = url;
     if (pathname.startsWith('/api/')) {
       if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item] });
-      if (pathname === '/api/app/config') return route.fulfill({ json: { runtimeMode: 'production' } });
+      if (pathname === '/api/app/config') return route.fulfill({ json: { freeShippingThreshold: -1, defaultShippingFee: 30 } });
       if (pathname === '/api/payments/channels') return route.fulfill({ json: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }] });
       if (pathname.startsWith('/api/payments/')) payments.push(pathname);
       if (pathname === '/api/orders/checkout/guest') {
         attempts.push(request.postDataJSON());
-        return route.fulfill({ status: 409, json: { code: 'CHECKOUT_TOTAL_CHANGED', currentTotalAmount: 280, error: 'Checkout total changed' } });
+        return route.fulfill({ status: 409, json: { code: 'CHECKOUT_TOTAL_CHANGED', currentTotalAmount: 1040, error: 'Checkout total changed' } });
       }
       return route.fulfill({ json: [] });
     }
@@ -271,7 +271,7 @@ async function checkRepricing(browser, width, height, language) {
     localStorage.setItem('shop-language', language);
     localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
     localStorage.setItem('shop-guest-cart', JSON.stringify([{ id: 1, productId: item.id, productName: item.name,
-      price: item.price, stock: item.stock, quantity: 2, freeShipping: true }]));
+      price: item.price, stock: item.stock, quantity: 2, freeShipping: false }]));
     sessionStorage.setItem('checkoutGuestDraft', JSON.stringify({ guestEmail: guestPaymentEmail, recipientName: 'Guest Buyer',
       phone: '5512345678', region: ['Mexico', 'Ciudad de México', 'Coyoacán'], postalCode: '04000', shippingAddress: '88 Guest Road' }));
   }, { language, item, guestPaymentEmail });
@@ -281,10 +281,10 @@ async function checkRepricing(browser, width, height, language) {
   const dialog = page.getByRole('dialog').filter({ hasText: copy.totalChanged });
   await dialog.waitFor();
   assert.equal(attempts.length, 1);
-  assert.equal(attempts[0].expectedTotalAmount, 250);
+  assert.equal(attempts[0].expectedTotalAmount, 1030);
   const totals = await dialog.locator('dd').allInnerTexts();
   assert.equal(totals.length, 2);
-  assert.notEqual(totals[0], totals[1]);
+  assert.deepEqual(totals.map(text => text.replace(/\D/g, '')), ['103000', '104000']);
   const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
   if (output) await page.screenshot({ path: path.join(output, `repricing-${width}.png`), animations: 'disabled' });
   assert.ok(await dialog.evaluate(el => [el, ...el.querySelectorAll('dt, dd, .shop-button__label')].every(node => {

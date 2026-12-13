@@ -154,7 +154,7 @@ export const withShippingConfig = (
     : normalizeFxRate(resolveConfigFxRate(config?.fxRates, market.currency), market.rateFromMxn);
   return {
     ...market,
-    freeShippingThreshold: Number.isFinite(threshold) ? Math.max(0, threshold) : market.freeShippingThreshold,
+    freeShippingThreshold: fee === 0 ? 0 : Number.isFinite(threshold) ? threshold : market.freeShippingThreshold,
     defaultShippingFee: Number.isFinite(fee) ? Math.max(0, fee) : market.defaultShippingFee,
     rateFromMxn: configuredRate,
   };

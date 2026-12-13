@@ -1259,6 +1259,7 @@ export const buildCheckoutShippingCopy = (params: {
 };
 
 export const buildCheckoutHeroHighlights = (params: {
+  freeShippingUnlocked: boolean;
   t: CheckoutTranslationFn;
   formatMoney: CheckoutMoneyFormatter;
   payableAmountText: string;
@@ -1279,7 +1280,7 @@ export const buildCheckoutHeroHighlights = (params: {
       ? params.shippingFeeText
       : params.freeShippingRemaining > 0
         ? params.t('pages.checkout.savingsFreeShippingText', { amount: params.formatMoney(params.freeShippingRemaining) })
-        : params.t('pages.checkout.savingsFreeShippingUnlocked'),
+        : params.freeShippingUnlocked ? params.t('pages.checkout.savingsFreeShippingUnlocked') : params.shippingFeeText,
   },
   {
     key: 'payment',
@@ -1289,6 +1290,7 @@ export const buildCheckoutHeroHighlights = (params: {
 ]);
 
 export const buildCheckoutSummaryCards = (params: {
+  freeShippingUnlocked: boolean;
   t: CheckoutTranslationFn;
   formatMoney: CheckoutMoneyFormatter;
   payableAmountText: string;
@@ -1310,8 +1312,9 @@ export const buildCheckoutSummaryCards = (params: {
       ? params.shippingPolicyText
       : params.freeShippingRemaining > 0
         ? params.t('pages.checkout.readinessFreeShippingGap', { amount: params.formatMoney(params.freeShippingRemaining) })
-        : params.t('pages.cart.freeShippingUnlocked'),
-    text: params.shippingQuoteReady ? `${params.freeShippingPercent}%` : params.shippingFeeText,
+        : params.freeShippingUnlocked ? params.t('pages.cart.freeShippingUnlocked') : params.t('pages.checkout.shippingFee'),
+    text: params.shippingQuoteReady && (params.freeShippingUnlocked || params.freeShippingRemaining > 0)
+      ? `${params.freeShippingPercent}%` : params.shippingFeeText,
   },
   {
     key: 'payment',

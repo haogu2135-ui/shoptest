@@ -817,7 +817,7 @@ const Seckill: React.FC = () => {
     const freeShippingThreshold = Number(rawThreshold ?? 0);
     if (!Number.isFinite(defaultShippingFee)) return null;
     if (defaultShippingFee <= 0) return 0;
-    if (Number.isFinite(freeShippingThreshold) && freeShippingThreshold <= 0) return 0;
+    if (freeShippingThreshold === 0) return 0;
     if (Number.isFinite(freeShippingThreshold) && freeShippingThreshold > 0 && purchaseSubtotal >= freeShippingThreshold) {
       return 0;
     }
@@ -834,7 +834,7 @@ const Seckill: React.FC = () => {
     }
     const defaultShippingFee = Number(rawShippingFee ?? 0);
     const freeShippingThreshold = Number(rawThreshold ?? 0);
-    if ((Number.isFinite(freeShippingThreshold) && freeShippingThreshold <= 0) || defaultShippingFee <= 0) {
+    if (freeShippingThreshold === 0 || defaultShippingFee <= 0) {
       return t('pages.checkout.shippingPolicyFreeApplied');
     }
     if (defaultShippingFee > 0 && freeShippingThreshold > 0) {

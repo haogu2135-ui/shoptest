@@ -557,11 +557,12 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
     Math.max(0, Number(purchaseSubtotal || displayPrice || 0)) * effectiveLoyaltyMultiplier,
   );
   const confidenceLineSubtotal = Math.max(0, Number(purchaseSubtotal || displayPrice || 0));
-  const confidenceFreeShippingThreshold = product.freeShipping
-    ? 0
-    : typeof product.freeShippingThreshold === 'number' && Number.isFinite(product.freeShippingThreshold) && product.freeShippingThreshold >= 0
-      ? product.freeShippingThreshold
-      : (market?.freeShippingThreshold ?? 0);
+  const globalThreshold = market?.freeShippingThreshold ?? 0;
+  const productThreshold = Number(product.freeShippingThreshold);
+  const confidenceFreeShippingThreshold = product.freeShipping || globalThreshold === 0 ? 0
+    : Number.isFinite(productThreshold) && productThreshold > 0
+      ? (globalThreshold < 0 ? productThreshold : Math.min(productThreshold, globalThreshold))
+      : globalThreshold;
   const confidenceFreeShippingRemaining = Math.max(0, confidenceFreeShippingThreshold - confidenceLineSubtotal);
   const confidenceDeliveryWindow = deliveryEstimate
     ? `${deliveryEstimate.minDays}–${deliveryEstimate.maxDays}d (${deliveryEstimate.postalCode})`
@@ -685,7 +686,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                       </span>
                     </a>
                   </li>
-                  <li className={`product-confidence-strip__item${confidenceFreeShippingRemaining <= 0 ? ' product-confidence-strip__item--positive' : ''}`}>
+                  {confidenceFreeShippingThreshold >= 0 && <li className={`product-confidence-strip__item${confidenceFreeShippingRemaining <= 0 ? ' product-confidence-strip__item--positive' : ''}`}>
                     <ShopIcon path={SI.checkCircle} aria-hidden="true" />
                     <span>
                       {confidenceFreeShippingRemaining <= 0
@@ -694,7 +695,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                             amount: formatMoney(confidenceFreeShippingRemaining),
                           })}
                     </span>
-                  </li>
+                  </li>}
                   <li className="product-confidence-strip__item">
                     <ShopIcon path={SI.safety} aria-hidden="true" />
                     <span>{t('pages.productDetail.confidenceReturns')}</span>

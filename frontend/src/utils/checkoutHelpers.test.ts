@@ -1,9 +1,29 @@
 import {
+  buildCheckoutHeroHighlights,
+  buildCheckoutSummaryCards,
+  deriveCheckoutEstimatedShippingSummary,
+  deriveCheckoutShippingQuoteState,
   checkoutPaymentActions,
   checkoutConfirmationKey,
   deriveCheckoutDeliveryPromise,
   resolveCheckoutDeliveryLocale,
 } from './checkoutHelpers';
+
+test('disabled global shipping promotion shows a real fee, not a zero gap or free shipping', () => {
+  const items = [{ id: 1, productId: 2, quantity: 1, price: 1100, productName: 'Travel kit', imageUrl: '' }];
+  const estimate = deriveCheckoutEstimatedShippingSummary(items, -1, 1100);
+  const result = deriveCheckoutShippingQuoteState({ cartTotal: 1100, cartItemCount: 1, freeShippingThreshold: -1,
+    defaultShippingFee: 30, isGuestCheckout: true, couponQuote: null, couponQuoteStatus: 'idle', selectedUserCouponId: null,
+    estimatedFreeShippingUnlocked: estimate.freeShippingUnlocked, estimatedRemainingAmount: estimate.remainingAmount,
+    estimatedProgressPercent: estimate.progressPercent });
+  expect(result.payableAmount).toBe(1130);
+  expect(result.freeShippingUnlocked).toBe(false);
+  const copy = { ...result, t: (key: string) => key, formatMoney: String, shippingPolicyText: 'Standard',
+    shippingFeeText: '$30', payableAmountText: '$1130' };
+  expect(buildCheckoutHeroHighlights(copy)[1].text).toBe('$30');
+  expect(buildCheckoutSummaryCards(copy)[1]).toMatchObject({ title: 'pages.checkout.shippingFee', text: '$30' });
+  expect(deriveCheckoutEstimatedShippingSummary([{ ...items[0], freeShipping: true }], -1, 1100).freeShippingUnlocked).toBe(true);
+});
 
 describe('checkout payment eligibility', () => {
   const payment = { status: 'PENDING', paymentUrl: 'https://pay.example/checkout' };

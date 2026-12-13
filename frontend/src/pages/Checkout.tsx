@@ -1586,7 +1586,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     discountAmount: effectiveDiscountAmount,
     formatMoney,
     freeShippingRemaining,
-    freeShippingUnlocked,
+    freeShippingUnlocked: shippingQuoteReady && freeShippingUnlocked,
+    shippingStatus: !shippingQuoteReady ? shippingFeeText : shippingPolicyText,
     giftCelebrationOpen,
     giftEligible,
     giftName,
@@ -1626,6 +1627,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const checkoutCouponSelectLabel = buildCheckoutCouponSelectLabel(t);
 
   const checkoutHeroHighlights = buildCheckoutHeroHighlights({
+    freeShippingUnlocked,
     t,
     formatMoney,
     payableAmountText: effectivePayableAmountText,
@@ -1635,6 +1637,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     selectedPaymentTitle: selectedPaymentDetail?.title,
   });
   const checkoutSummaryCards = buildCheckoutSummaryCards({
+    freeShippingUnlocked,
     t,
     formatMoney,
     payableAmountText: effectivePayableAmountText,
@@ -1962,6 +1965,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     recommendedPaymentMethod,
     selectCheckoutPaymentMethod,
     handlePaymentMethodKeyDown,
+    freeShippingUnlocked,
     freeShippingRemaining,
     freeShippingPercent,
     formatMoney,
@@ -2086,6 +2090,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   });
 
   const isZeroPayable = shippingQuoteReady && toSafeMoney(effectivePayableAmount) <= 0;
+  const reviewAmount = (amount: number) => currency === 'MXN'
+    ? formatMoney(amount) : `${formatMoney(amount)} (MXN ${amount.toFixed(2)})`;
 
   return (
     <CheckoutBillingContext.Provider value={billingContextValue}>
@@ -2095,8 +2101,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
           title={t('pages.checkout.totalChanged')}
           description={<>
             <dl className="checkout-page__amountChange">
-              <div><dt>{t('pages.checkout.previousTotal')}</dt><dd>{formatMoney(changedTotal.previous)}</dd></div>
-              <div><dt>{t('pages.checkout.currentTotal')}</dt><dd>{formatMoney(changedTotal.current)}</dd></div>
+              <div><dt>{t('pages.checkout.previousTotal')}</dt><dd>{reviewAmount(changedTotal.previous)}</dd></div>
+              <div><dt>{t('pages.checkout.currentTotal')}</dt><dd>{reviewAmount(changedTotal.current)}</dd></div>
             </dl>
             <p>{t('pages.checkout.recheckTotal')}</p>
           </>}

@@ -877,13 +877,13 @@ export const buildProductDetailShippingCopy = (params: {
   productFreeShipping?: boolean | null;
   productShipping?: string | null;
 }) => {
-  const freeShippingThresholdAmount = params.formatMoney(params.freeShippingThreshold);
+  const freeShippingThresholdAmount = params.formatMoney(Math.max(0, params.freeShippingThreshold));
   const productFreeShippingText = params.freeShippingThreshold > 0
     ? renderProductDetailAmountText(
       params.t('pages.productDetail.freeShippingOver', { amount: freeShippingThresholdAmount }),
       freeShippingThresholdAmount,
     )
-    : params.t('pages.productDetail.freeShipping');
+    : params.t(params.freeShippingThreshold < 0 ? 'pages.cart.shippingCalculatedAtCheckout' : 'pages.productDetail.freeShipping');
   const productShippingText = params.productFreeShipping
     ? params.t('pages.productDetail.freeShipping')
     : params.productShipping || productFreeShippingText;

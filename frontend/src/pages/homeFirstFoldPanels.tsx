@@ -208,7 +208,9 @@ export const HomeTrustStrip: React.FC<{
   t: HomeTranslate;
 }> = ({ formatPrice, freeShippingThreshold, t }) => (
   <section className="pet-trust-strip">
-    <div><HomeIcon path={HI.truck} /><strong>{freeShippingThreshold > 0 ? t('home.trust.freeShipping', { amount: formatPrice(freeShippingThreshold) }) : t('pages.cart.freeShippingUnlocked')}</strong><span>{t('home.trust.fastDispatch')}</span></div>
+    <div><HomeIcon path={HI.truck} /><strong>{freeShippingThreshold > 0
+      ? t('home.trust.freeShipping', { amount: formatPrice(freeShippingThreshold) })
+      : t(freeShippingThreshold < 0 ? 'pages.cart.shippingCalculatedAtCheckout' : 'pages.cart.freeShippingUnlocked')}</strong><span>{t('home.trust.fastDispatch')}</span></div>
     <div><HomeIcon path={HI.safety} /><strong>{t('home.trust.petSafe')}</strong><span>{t('home.trust.nonToxic')}</span></div>
     <div><HomeIcon path={HI.check} /><strong>{t('home.trust.easyReturns')}</strong><span>{t('home.trust.betterFit')}</span></div>
     <div><HomeIcon path={HI.star} /><strong>{t('home.trust.loved')}</strong><span>{t('home.trust.happyTails')}</span></div>

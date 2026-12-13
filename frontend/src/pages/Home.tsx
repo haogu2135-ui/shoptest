@@ -443,7 +443,8 @@ const Home: React.FC = () => {
     t,
     promoProductsCount: promoProducts.length,
     bestSellersCount: bestSellers.length,
-    freeShippingAmountText: formatPrice(market.freeShippingThreshold),
+    freeShippingAmountText: market.freeShippingThreshold > 0 ? formatPrice(market.freeShippingThreshold) : '',
+    globalShippingDisabled: market.freeShippingThreshold < 0,
     petGalleryLiveItemsCount,
   }).map((item) => {
     const action = () => {

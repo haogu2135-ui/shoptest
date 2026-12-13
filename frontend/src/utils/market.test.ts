@@ -102,6 +102,8 @@ describe('market currency storage', () => {
 
     expect(withShippingConfig(market, { freeShippingThreshold: Infinity, defaultShippingFee: Number.NaN })).toEqual(market);
     expect(formatMarketMoney(Infinity, 'USD')).toBe('$0.00');
+    expect(withShippingConfig(market, { freeShippingThreshold: -1 }).freeShippingThreshold).toBe(-1);
+    expect(withShippingConfig(market, { freeShippingThreshold: -1, defaultShippingFee: 0 }).freeShippingThreshold).toBe(0);
   });
 
   it('formats money with the selected market currency instead of a hardcoded dollar prefix', () => {

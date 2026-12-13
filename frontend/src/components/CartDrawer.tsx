@@ -556,7 +556,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     if (updatingQuantityIds[Number(itemId)]) pendingQuantityCount += 1;
   }
   const hasPendingQuantityUpdates = pendingQuantityCount > 0;
-  const freeShippingThreshold = serverCartSummary?.freeShippingThreshold || market.freeShippingThreshold;
+  const freeShippingThreshold = serverCartSummary?.freeShippingThreshold ?? market.freeShippingThreshold;
   const shippingSummary = deriveCartShippingSummary(checkoutItems, freeShippingThreshold, subtotal);
   const serverSummaryMatchesSubtotal = Boolean(
     serverCartSummary
