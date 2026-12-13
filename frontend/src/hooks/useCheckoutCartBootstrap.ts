@@ -115,14 +115,7 @@ export const useCheckoutCartBootstrap = ({
     let disposed = false;
     if (!hasToken) {
       const guestSnapshot = readGuestCartSnapshot();
-      const { purchasableItems, purchasableIds, selectedItemCount } = collectCheckoutItems(guestSnapshot, selectedCartItemIds);
-      const initialHasUnavailable = purchasableItems.length !== selectedItemCount
-        || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds));
-      if (initialHasUnavailable) {
-        showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
-        if (purchasableItems.length) syncCheckoutCartItemIds(purchasableItems);
-      }
-      setCartItems(purchasableItems);
+      setCartItems([]);
       setAddresses([]);
       setAddressLoadFailed(false);
       setCartLoadError(null);
@@ -132,29 +125,47 @@ export const useCheckoutCartBootstrap = ({
         mergeCheckoutFormSnapshot(draftFields);
         setFormHydrationRevision((revision) => revision + 1);
       }
-      setLoading(false);
-      if (guestSnapshot.length === 0 || typeof reconcileGuestCartWithProducts !== 'function') {
+      if (guestSnapshot.length === 0) {
+        if (selectedCartItemIds.length) showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
+        setLoading(false);
         return;
       }
+      setLoading(true);
+      // Reconciliation rereads storage. Never expand this checkout to lines added in another tab.
+      const original = new Map(guestSnapshot.map(item => [item.id, item]));
+      const selection = selectedCartItemIds.length ? selectedCartItemIds : Array.from(original.keys());
       const guestAbortController = createApiAbortController();
-      void reconcileGuestCartWithProducts({ signal: guestAbortController.signal })
+      const isCurrent = () => !disposed && mountedRef.current && !guestAbortController.signal.aborted;
+      void reconcileGuestCartWithProducts({ signal: guestAbortController.signal, bypassCache: true })
         .then((reconciled) => {
-          if (disposed || !mountedRef.current || guestAbortController.signal.aborted || !Array.isArray(reconciled)) return;
-          const reconciledSelection = collectCheckoutItems(reconciled, selectedCartItemIds);
-          const reconciledHasUnavailable = reconciledSelection.purchasableItems.length !== reconciledSelection.selectedItemCount
-            || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, reconciledSelection.purchasableIds));
-          if (
-            reconciledHasUnavailable
-            && (!initialHasUnavailable || !areSameIds(purchasableIds, reconciledSelection.purchasableIds))
-          ) {
-            showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
-            if (reconciledSelection.purchasableItems.length) syncCheckoutCartItemIds(reconciledSelection.purchasableItems);
+          if (!isCurrent()) return;
+          if (!Array.isArray(reconciled)) throw new Error('Invalid guest cart refresh');
+          const { purchasableItems, purchasableIds } = collectCheckoutItems(reconciled, selection);
+          if (purchasableItems.some(item => {
+            const before = original.get(item.id);
+            return !before || before.productId !== item.productId || (before.selectedSpecs || '') !== (item.selectedSpecs || '');
+          })) {
+            setCartLoadError(t('pages.cart.selectionInvalid'));
+            return;
           }
-          setCartItems(reconciledSelection.purchasableItems);
+          if (!areSameIds(selection, purchasableIds)) {
+            showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
+            if (purchasableItems.length) syncCheckoutCartItemIds(purchasableItems);
+          } else if (purchasableItems.some(item => {
+            const before = original.get(item.id);
+            return before?.price !== item.price || before.quantity !== item.quantity;
+          })) {
+            showCheckoutMessage('warning', t('pages.checkout.cartUpdated'));
+          }
+          setCartItems(purchasableItems);
         })
         .catch((error: unknown) => {
-          if (disposed || guestAbortController.signal.aborted) return;
+          if (!isCurrent()) return;
           reportNonBlockingError('Checkout.reconcileGuestCart', error);
+          setCartLoadError(t('pages.checkout.cartVerificationFailed'));
+        })
+        .finally(() => {
+          if (isCurrent()) setLoading(false);
         });
       return () => {
         disposed = true;

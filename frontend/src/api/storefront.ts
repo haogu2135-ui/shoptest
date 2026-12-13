@@ -386,6 +386,11 @@ export const productApi = {
         return cachedTypedGet(productByIdsCache, productByIdsRequests, cacheKey, () =>
             api.get<ProductPublic[]>('/products/by-ids', anonymousGetConfig({ params }, cacheLoaderOptions(options)))
                 .then((response) => {
+                    // A valid empty list means unavailable products; an invalid response must not rewrite carts.
+                    if (!Array.isArray(response.data) || response.data.some(item => !uniqueIds.includes(item?.id))
+                        || new Set(response.data.map(item => item.id)).size !== response.data.length) {
+                        throw new Error('Invalid product lookup response');
+                    }
                     const normalized = withProductArrayData(response);
                     if (!options?.bypassCache) {
                         setTimedCacheEntry(productByIdsCache, cacheKey, {

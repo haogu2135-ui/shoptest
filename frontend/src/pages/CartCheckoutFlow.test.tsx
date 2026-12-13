@@ -344,6 +344,7 @@ jest.mock('../regionData', () => ({
 jest.mock('../utils/guestCart', () => ({
   addGuestCartItem: jest.fn(),
   getGuestCartItems: jest.fn(() => mockGuestCartItems),
+  reconcileGuestCartWithProducts: async () => mockGuestCartItems,
   removeGuestCartItem: jest.fn((itemId: number) => {
     mockGuestCartItems = mockGuestCartItems.filter((item) => item.id !== itemId);
     return mockGuestCartItems;

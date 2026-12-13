@@ -1784,6 +1784,8 @@
       "recommendedPayment": "Recommended",
       "localCard": "Mexican local card",
       "unavailableSelected": "Some products are out of stock or unavailable",
+      "cartVerificationFailed": "We couldn't verify prices and stock. Your cart is saved. Please retry before placing your order.",
+      "cartUpdated": "Prices or available quantities changed. Review the quantities and total before placing your order.",
       "coupon": "Coupon",
       "couponUnavailable": "The selected coupon is unavailable",
       "couponErrorExpired": "This coupon has expired. Choose another coupon or continue without it.",

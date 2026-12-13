@@ -2041,6 +2041,8 @@
       "recommendedPayment": "推荐",
       "localCard": "墨西哥本地卡",
       "unavailableSelected": "部分商品库存不足或不可购买",
+      "cartVerificationFailed": "暂时无法核对价格和库存。购物车已保留，请重试后再下单。",
+      "cartUpdated": "商品价格或可购数量已变化，请核对数量和总额后再下单。",
       "coupon": "优惠券",
       "couponUnavailable": "所选优惠券不可用",
       "couponErrorExpired": "这张优惠券已过期，请选择其他优惠券或不使用优惠券继续结算。",

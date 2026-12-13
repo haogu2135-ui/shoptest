@@ -88,6 +88,7 @@ describe('useCheckoutCartBootstrap guest cart reconciliation', () => {
 
     const setCartItems = jest.fn();
     const showCheckoutMessage = jest.fn();
+    const setLoading = jest.fn();
     const noop = jest.fn();
 
     const Harness: React.FC = () => {
@@ -103,7 +104,7 @@ describe('useCheckoutCartBootstrap guest cart reconciliation', () => {
         setAddresses: noop,
         setAddressLoadFailed: noop,
         setCartLoadError: noop,
-        setLoading: noop,
+        setLoading,
         setSelectedAddressId: noop,
         setSelectedUserCouponId: noop,
         setCouponQuote: noop,
@@ -119,15 +120,61 @@ describe('useCheckoutCartBootstrap guest cart reconciliation', () => {
     render(<Harness />);
     await flushMicrotasks();
 
-    expect(setCartItems).toHaveBeenCalledWith(initialItems);
+    expect(setCartItems).toHaveBeenLastCalledWith([]);
+    expect(setLoading).toHaveBeenLastCalledWith(true);
+    expect(mockReconcileGuestCartWithProducts).toHaveBeenCalledWith(expect.objectContaining({ bypassCache: true }));
     expect(mockReconcileGuestCartWithProducts).toHaveBeenCalledTimes(1);
 
     resolveReconcile(reconciledItems);
     await flushMicrotasks();
 
     expect(setCartItems).toHaveBeenLastCalledWith([reconciledItems[0]]);
+    expect(setLoading).toHaveBeenLastCalledWith(false);
     expect(showCheckoutMessage).toHaveBeenCalledWith('warning', 'pages.checkout.unavailableSelected');
     expect(mockSyncCheckoutCartItemIds).toHaveBeenCalledWith([reconciledItems[0]]);
+  });
+
+  it('blocks stale checkout, retries and ignores guest lines added during the refresh', async () => {
+    const line = { id: -1, productId: 10, quantity: 3, price: 50, stock: 5, selectedSpecs: '{"_purchaseMode":"bundle"}' };
+    const refreshed = { ...line, quantity: 2, price: 60, stock: 2 };
+    mockGetGuestCartItems.mockReturnValue([line]);
+    mockReconcileGuestCartWithProducts.mockRejectedValueOnce(new Error('503'))
+      .mockResolvedValueOnce([refreshed, { ...line, id: -2, productId: 20 }])
+      .mockResolvedValueOnce([{ ...line, productId: 99 }])
+      .mockResolvedValueOnce([{ ...line, selectedSpecs: undefined }]);
+    const noop = jest.fn();
+    const setCartItems = jest.fn();
+    const setCartLoadError = jest.fn();
+    const setLoading = jest.fn();
+    const showCheckoutMessage = jest.fn();
+    const Harness = ({ attempt }: { attempt: number }) => {
+      useCheckoutCartBootstrap({
+        checkoutReloadKey: attempt, form: { setFieldsValue: noop } as never, language: 'en',
+        mountedRef: useRef(true), mergeCheckoutFormSnapshot: noop, navigate: noop,
+        setCartItems, setCartLoadError, setLoading, showCheckoutMessage,
+        setAddresses: noop, setAddressLoadFailed: noop, setSelectedAddressId: noop,
+        setSelectedUserCouponId: noop, setCouponQuote: noop, setCouponQuoteErrorMessage: noop,
+        setCouponSelectionErrorMessage: noop, setFormHydrationRevision: noop, t: key => key,
+      });
+      return null;
+    };
+    const view = render(<Harness attempt={0} />);
+    await flushMicrotasks();
+    expect(setCartItems).toHaveBeenLastCalledWith([]);
+    expect(setCartLoadError).toHaveBeenLastCalledWith('pages.checkout.cartVerificationFailed');
+    expect(setLoading).toHaveBeenLastCalledWith(false);
+    expect(mockSyncCheckoutCartItemIds).not.toHaveBeenCalled();
+    view.rerender(<Harness attempt={1} />);
+    await flushMicrotasks();
+    expect(setCartLoadError).toHaveBeenLastCalledWith(null);
+    expect(setCartItems).toHaveBeenLastCalledWith([refreshed]);
+    expect(showCheckoutMessage).toHaveBeenCalledWith('warning', 'pages.checkout.cartUpdated');
+    for (const attempt of [2, 3]) {
+      view.rerender(<Harness attempt={attempt} />);
+      await flushMicrotasks();
+      expect(setCartLoadError).toHaveBeenLastCalledWith('pages.cart.selectionInvalid');
+      expect(setCartItems).toHaveBeenLastCalledWith([]);
+    }
   });
 
   it('aborts guest reconciliation on unmount without updating state', async () => {

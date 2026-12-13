@@ -2032,6 +2032,8 @@
       "recommendedPayment": "Recomendado",
       "localCard": "Tarjeta local de México",
       "unavailableSelected": "Algunos productos no tienen inventario o no están disponibles",
+      "cartVerificationFailed": "No pudimos verificar los precios y las existencias. Tu carrito está guardado. Vuelve a intentarlo antes de hacer el pedido.",
+      "cartUpdated": "Cambiaron los precios o las cantidades disponibles. Revisa las cantidades y el total antes de hacer el pedido.",
       "coupon": "Cupón",
       "couponUnavailable": "El cupón seleccionado no está disponible",
       "couponErrorExpired": "Este cupón ya venció. Elige otro cupón o continúa sin usarlo.",

@@ -305,11 +305,15 @@ jest.mock('../utils/cartSession', () => ({
   syncCheckoutCartItemIds: () => true,
 }));
 
-jest.mock('../utils/guestCart', () => ({
-  addGuestCartItem: jest.fn(),
-  getGuestCartItems: jest.fn(() => []),
-  removeGuestCartItems: jest.fn(),
-}));
+jest.mock('../utils/guestCart', () => {
+  const readCart = jest.fn(() => []);
+  return {
+    addGuestCartItem: jest.fn(),
+    getGuestCartItems: readCart,
+    reconcileGuestCartWithProducts: async () => readCart(),
+    removeGuestCartItems: jest.fn(),
+  };
+});
 
 jest.mock('../utils/safeStorage', () => ({
   getLocalStorageItem: jest.fn(),
@@ -1541,6 +1545,8 @@ describe('Checkout payment availability', () => {
 
     renderCheckout();
 
+    expect(document.querySelector('form')).toBeNull();
+    await screen.findByLabelText('Email');
     const form = document.querySelector('form');
     expect(form).toBeTruthy();
     await runCheckoutFormEvent(() => fireEvent.submit(form!));

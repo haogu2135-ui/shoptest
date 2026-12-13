@@ -881,6 +881,7 @@ describe('api parameter normalization', () => {
 
   it('filters product id lists to safe positive integers', async () => {
     const { productApi } = require('./index');
+    mockGet.mockResolvedValueOnce({ data: [] });
 
     await productApi.getByIds([1, '2', 2.5, -3, Number.MAX_SAFE_INTEGER + 1, 1] as unknown as number[]);
 
@@ -917,6 +918,16 @@ describe('api parameter normalization', () => {
     expect(params.get('includeChildren')).toBe('false');
     expect(params.get('page')).toBe('0');
     expect(params.get('size')).toBe('12');
+  });
+
+  it('does not cache invalid product lookups as unavailable cart items', async () => {
+    const { productApi } = require('./index');
+    for (const data of [null, {}, '<html>', [{ id: 99 }], [null], [{ id: 21 }, { id: 21 }]]) {
+      mockGet.mockResolvedValueOnce({ data });
+      await expect(productApi.getByIds([21])).rejects.toThrow('Invalid product lookup response');
+    }
+    mockGet.mockResolvedValueOnce({ data: [] });
+    await expect(productApi.getByIds([21])).resolves.toMatchObject({ data: [] });
   });
 
   it('reuses cached product id list responses for repeated normalized requests', async () => {
