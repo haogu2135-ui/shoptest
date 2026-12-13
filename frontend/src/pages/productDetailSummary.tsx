@@ -4,6 +4,7 @@ import type { NavigateFunction } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopInput from '../components/ShopInput';
 import ShopSegmented from '../components/ShopSegmented';
+import { getCartQuantityLimit } from '../utils/cartUi';
 import ShopRate from '../components/ShopRate';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
@@ -1232,8 +1233,9 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                 <div className="product-quantity-block">
                   <span className="product-detail-page__text product-detail-page__text--strong product-quantity-label">{t('pages.productDetail.quantity')}</span>
                   {(() => {
-                    const atStockLimit = selectedStock !== undefined && selectedStock > 0 && quantity >= selectedStock;
-                    const maxStockHint = atStockLimit ? t('pages.cart.maxStockReached', { max: selectedStock }) : '';
+                    const max = getCartQuantityLimit(selectedStock);
+                    const atStockLimit = selectedStock !== 0 && quantity >= max;
+                    const maxStockHint = atStockLimit ? t('pages.cart.maxStockReached', { max }) : '';
                     const increaseButtonLabel = maxStockHint ? `${increaseQuantityLabel} (${maxStockHint})` : increaseQuantityLabel;
                     return (
                       <>
@@ -1253,7 +1255,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                             aria-label={increaseButtonLabel}
                             title={increaseButtonLabel}
                             onClick={() => handleQuantityChange(quantity + 1)}
-                            disabled={selectedStock !== undefined && quantity >= selectedStock}
+                            disabled={selectedStock === 0 || atStockLimit}
                           />
                         </div>
                         {atStockLimit ? (

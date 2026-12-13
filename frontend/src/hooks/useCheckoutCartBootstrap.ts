@@ -114,7 +114,7 @@ export const useCheckoutCartBootstrap = ({
         || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds));
       if (initialHasUnavailable) {
         showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
-        syncCheckoutCartItemIds(purchasableItems);
+        if (purchasableItems.length) syncCheckoutCartItemIds(purchasableItems);
       }
       setCartItems(purchasableItems);
       setAddresses([]);
@@ -142,7 +142,7 @@ export const useCheckoutCartBootstrap = ({
             && (!initialHasUnavailable || !areSameIds(purchasableIds, reconciledSelection.purchasableIds))
           ) {
             showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
-            syncCheckoutCartItemIds(reconciledSelection.purchasableItems);
+            if (reconciledSelection.purchasableItems.length) syncCheckoutCartItemIds(reconciledSelection.purchasableItems);
           }
           setCartItems(reconciledSelection.purchasableItems);
         })
@@ -174,21 +174,11 @@ export const useCheckoutCartBootstrap = ({
           }),
         ]);
         if (disposed || !mountedRef.current || abortController.signal.aborted) return;
-        let { purchasableItems, purchasableIds, selectedItemCount } = collectCheckoutItems(cartRes.data, selectedCartItemIds);
-        let usedStaleSelectionFallback = false;
-        if (selectedCartItemIds.length > 0 && selectedItemCount === 0 && cartRes.data.length > 0) {
-          const fallbackSelection = collectCheckoutItems(cartRes.data, []);
-          if (fallbackSelection.purchasableItems.length > 0) {
-            purchasableItems = fallbackSelection.purchasableItems;
-            purchasableIds = fallbackSelection.purchasableIds;
-            selectedItemCount = fallbackSelection.selectedItemCount;
-            usedStaleSelectionFallback = true;
-            syncCheckoutCartItemIds(purchasableItems);
-          }
-        }
-        if (!usedStaleSelectionFallback && (purchasableItems.length !== selectedItemCount || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds)))) {
+        const { purchasableItems, purchasableIds, selectedItemCount } = collectCheckoutItems(cartRes.data, selectedCartItemIds);
+        if (purchasableItems.length !== selectedItemCount || (selectedCartItemIds.length > 0 && !areSameIds(selectedCartItemIds, purchasableIds))) {
           showCheckoutMessage('warning', t('pages.checkout.unavailableSelected'));
-          syncCheckoutCartItemIds(purchasableItems);
+          // Empty selection means the whole cart on reload. Keep stale IDs until the shopper reselects.
+          if (purchasableItems.length) syncCheckoutCartItemIds(purchasableItems);
         }
         setCartItems(purchasableItems);
         setCartLoadError(null);

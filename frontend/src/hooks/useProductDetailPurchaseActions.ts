@@ -8,6 +8,8 @@ import { getApiErrorMessage } from '../utils/apiError';
 import { clearCheckoutCartItemIds, syncCheckoutCartItemIds } from '../utils/cartSession';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { addGuestCartItem } from '../utils/guestCart';
+import { getCartQuantityLimit } from '../utils/cartUi';
+import { parseSelectedSpecs } from '../utils/selectedSpecs';
 import { resolveProductPrimaryImage } from '../pages/productDetailHelpers';
 import { getLocalStorageItem, removeSessionStorageItem } from '../utils/safeStorage';
 
@@ -100,11 +102,20 @@ export const useProductDetailPurchaseActions = ({
   };
 
   const findCheckoutCartItem = (items: CartItem[], specs?: string) => {
-    const normalizedSpecs = specs || '';
-    return [...items]
-      .filter((item) => item.productId === Number(id) && (item.selectedSpecs || '') === normalizedSpecs)
-      .sort((left, right) => Number(right.id || 0) - Number(left.id || 0))[0];
+    const matches = items.filter(item => item.productId === Number(id));
+    const exact = matches.filter(item => (item.selectedSpecs || '') === (specs || ''));
+    if (exact.length || purchaseMode !== 'bundle') return exact.length === 1 ? exact[0] : undefined;
+    // The server replaces bundle descriptions with catalog data. Only these two fields may differ.
+    const identity = (value?: string) => JSON.stringify(Object.entries(parseSelectedSpecs(value))
+      .filter(([key]) => key !== '_bundleItems' && key !== '_bundleTitle')
+      .sort(([a], [b]) => a.localeCompare(b)));
+    const expected = identity(specs);
+    const candidates = matches.filter(item => identity(item.selectedSpecs) === expected);
+    return candidates.length === 1 ? candidates[0] : undefined;
   };
+
+  const validQuantity = () => Number.isSafeInteger(quantity) && quantity > 0 && selectedStock !== 0
+    && quantity <= getCartQuantityLimit(selectedStock);
 
   const handleAddToCart = async () => {
     if (!product || purchaseSubmitting || purchaseRequestKeyRef.current) return;
@@ -112,7 +123,7 @@ export const useProductDetailPurchaseActions = ({
     let requestSeq: number | null = null;
     try {
       if (!validateOptions()) return;
-      if (selectedStock !== undefined && selectedStock < quantity) {
+      if (!validQuantity()) {
         announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
         return;
       }
@@ -128,9 +139,9 @@ export const useProductDetailPurchaseActions = ({
         if (!isCurrentRequest()) return;
         dispatchDomEvent('shop:cart-updated');
       } else {
-        const cartItem = addGuestCartItem(buildCartProductSnapshot(), quantity, specs, displayPrice);
+        const cartItem = addGuestCartItem(buildCartProductSnapshot(), quantity, specs, displayPrice, { requireFullQuantity: true });
         if (!cartItem) {
-          announceAccessibleMessage(t('messages.addFailed'), 'error');
+          announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
           return;
         }
       }
@@ -155,7 +166,7 @@ export const useProductDetailPurchaseActions = ({
     const abortController = createApiAbortController();
     try {
       if (!validateOptions()) return;
-      if (selectedStock !== undefined && selectedStock < quantity) {
+      if (!validQuantity()) {
         announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
         return;
       }
@@ -170,29 +181,28 @@ export const useProductDetailPurchaseActions = ({
         && purchaseRequestSeqRef.current === requestSeq
         && !abortController.signal.aborted;
       setPurchaseSubmitting('buy');
+      let cartItem: CartItem | null | undefined;
       if (token) {
         await cartApi.addItem(0, Number(id), quantity, specs);
         if (!isCurrentRequest()) return;
         dispatchDomEvent('shop:cart-updated');
-        const cartRes = await cartApi.getItems(0, { signal: abortController.signal });
+        const cartRes = await cartApi.getItems(0, { signal: abortController.signal }).catch(() => null);
         if (!isCurrentRequest()) return;
-        const cartItem = findCheckoutCartItem(cartRes.data, specs);
-        if (cartItem) {
-          syncCheckoutCartItemIds([cartItem]);
-        } else {
-          clearCheckoutCartItemIds();
-          announceAccessibleMessage(t('messages.operationFailed'), 'error');
-          return;
-        }
+        cartItem = cartRes ? findCheckoutCartItem(cartRes.data, specs) : undefined;
       } else {
-        const cartItem = addGuestCartItem(buildCartProductSnapshot(), quantity, specs, displayPrice);
+        cartItem = addGuestCartItem(buildCartProductSnapshot(), quantity, specs, displayPrice, { requireFullQuantity: true });
         if (!cartItem) {
-          announceAccessibleMessage(t('messages.operationFailed'), 'error');
+          announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
           return;
         }
-        syncCheckoutCartItemIds([cartItem]);
       }
       if (!isCurrentRequest()) return;
+      if (!cartItem || cartItem.quantity !== quantity || !syncCheckoutCartItemIds([cartItem])) {
+        clearCheckoutCartItemIds();
+        announceAccessibleMessage(t('pages.cart.reviewAddedItems'), 'warning');
+        navigate('/cart');
+        return;
+      }
       removeSessionStorageItem('checkoutPaymentMethod');
       navigate('/checkout');
     } catch (err: unknown) {

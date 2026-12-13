@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import type { NavigateFunction } from 'react-router-dom';
 import type { CartItem } from '../types';
 import { syncCheckoutCartItemIds } from '../utils/cartSession';
+import { CHECKOUT_LINE_LIMIT } from '../utils/cartUi';
 import { removeSessionStorageItem } from '../utils/safeStorage';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
@@ -45,12 +46,19 @@ export const useCartCheckoutSubmit = ({
       announceAccessibleMessage(t('pages.cart.chooseItems'), 'warning');
       return;
     }
+    if (checkoutItems.length > CHECKOUT_LINE_LIMIT) {
+      announceAccessibleMessage(t('pages.cart.checkoutLineLimit', { max: CHECKOUT_LINE_LIMIT }), 'warning');
+      return;
+    }
     checkoutSubmittingRef.current = true;
     setCheckoutSubmitting(true);
     try {
       await flushPendingQuantityUpdates(checkoutItems);
       if (!mountedRef.current) return;
-      syncCheckoutCartItemIds(checkoutItems);
+      if (!syncCheckoutCartItemIds(checkoutItems)) {
+        announceAccessibleMessage(t('pages.cart.selectionSaveFailed'), 'warning');
+        return;
+      }
       removeSessionStorageItem('checkoutPaymentMethod');
       navigate('/checkout');
     } catch (error) {

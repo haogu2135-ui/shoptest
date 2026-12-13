@@ -42,6 +42,7 @@ import { hasAuthenticatedCartSession, syncCheckoutCartItemIds } from '../utils/c
 import {
   canCartItemCheckout as canCheckout,
   cartImageFallback,
+  CHECKOUT_LINE_LIMIT,
   deriveCartShippingSummary,
   getCartItemLowStockCount,
   getCartLineAmount,
@@ -1420,6 +1421,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       announceAccessibleMessage(t('pages.cart.chooseItems'), 'warning');
       return;
     }
+    if (checkoutItems.length > CHECKOUT_LINE_LIMIT) {
+      announceAccessibleMessage(t('pages.cart.checkoutLineLimit', { max: CHECKOUT_LINE_LIMIT }), 'warning');
+      return;
+    }
     if (paymentMethod && !drawerReady) {
       announceAccessibleMessage(t('pages.cart.drawerExpressBlocked', { count: blockedCount }), 'warning');
       return;
@@ -1430,7 +1435,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     try {
       await flushPendingQuantityUpdates(checkoutItems);
       if (!mountedRef.current) return;
-      syncCheckoutCartItemIds(checkoutItems);
+      if (!syncCheckoutCartItemIds(checkoutItems)) {
+        announceAccessibleMessage(t('pages.cart.selectionSaveFailed'), 'warning');
+        return;
+      }
       if (paymentMethod) {
         setSessionStorageItem('checkoutPaymentMethod', paymentMethod);
       } else {

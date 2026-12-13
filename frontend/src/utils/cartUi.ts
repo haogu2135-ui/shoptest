@@ -5,6 +5,7 @@ import { productImageFallback, resolveProductImage } from './productMedia';
 export const cartImageFallback = productImageFallback;
 export const resolveCartImage = resolveProductImage;
 export const DEFAULT_CART_QUANTITY_LIMIT = 99;
+export const CHECKOUT_LINE_LIMIT = 80;
 
 export const normalizePositiveProductId = (value: unknown) => {
   const id = Number(value);

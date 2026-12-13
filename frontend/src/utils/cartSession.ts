@@ -74,11 +74,14 @@ export const syncCheckoutCartItemIds = (items: Pick<CartItem, 'id'>[]) => {
     const token = getLocalStorageItem('token');
     const currentKey = getCheckoutCartItemIdsKey(token);
     const ids = normalizeCheckoutCartItemIds(items, (item) => item?.id);
-    setSessionStorageItem(currentKey, JSON.stringify(ids));
+    const serialized = JSON.stringify(ids);
+    if (!setSessionStorageItem(currentKey, serialized) || getSessionStorageItem(currentKey) !== serialized) return false;
     removeLegacyCheckoutCartItemIds(token, currentKey);
     removeSessionStorageItem(CHECKOUT_CART_ITEM_IDS_KEY);
+    return ids.length === items.length;
   } catch (error) {
     reportNonBlockingError('cartSession.saveCheckoutCartItemIds', error);
+    return false;
   }
 };
 

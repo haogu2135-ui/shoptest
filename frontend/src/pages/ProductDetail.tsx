@@ -18,6 +18,7 @@ import { useMarket } from '../hooks/useMarket';
 import { convertMxnToMarketAmount } from '../utils/market';
 import { localizeProduct } from '../utils/localizedProduct';
 import { getBundleInfo, getBundleStock } from '../utils/bundle';
+import { getCartQuantityLimit } from '../utils/cartUi';
 import { recordProductView } from '../utils/productViewPreferences';
 import {
   hasActiveStockAlert,
@@ -1206,7 +1207,7 @@ const ProductDetail: React.FC = () => {
   } = buildProductDetailQuantityLabels(t, quantity);
 
   const handleQuantityChange = (value: number) => {
-    const maxQuantity = selectedStock !== undefined ? selectedStock : 999;
+    const maxQuantity = selectedStock === 0 ? 0 : getCartQuantityLimit(selectedStock);
     if (value > 0 && value <= maxQuantity) {
       setQuantity(value);
     }
