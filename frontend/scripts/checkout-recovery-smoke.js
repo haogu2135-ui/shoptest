@@ -269,6 +269,7 @@ async function checkRepricing(browser, width, height, language) {
   });
   await page.addInitScript(({ language, item, guestPaymentEmail }) => {
     localStorage.setItem('shop-language', language);
+    localStorage.setItem('currency', language === 'en' ? 'USD' : 'MXN');
     localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
     localStorage.setItem('shop-guest-cart', JSON.stringify([{ id: 1, productId: item.id, productName: item.name,
       price: item.price, stock: item.stock, quantity: 2, freeShipping: false }]));
@@ -284,7 +285,12 @@ async function checkRepricing(browser, width, height, language) {
   assert.equal(attempts[0].expectedTotalAmount, 1030);
   const totals = await dialog.locator('dd').allInnerTexts();
   assert.equal(totals.length, 2);
-  assert.deepEqual(totals.map(text => text.replace(/\D/g, '')), ['103000', '104000']);
+  if (language === 'en') {
+    assert.match(totals[0], /\d.*\(MXN 1030\.00\)$/s);
+    assert.match(totals[1], /\d.*\(MXN 1040\.00\)$/s);
+  } else {
+    assert.deepEqual(totals.map(text => text.replace(/\D/g, '')), ['103000', '104000']);
+  }
   const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
   if (output) await page.screenshot({ path: path.join(output, `repricing-${width}.png`), animations: 'disabled' });
   assert.ok(await dialog.evaluate(el => [el, ...el.querySelectorAll('dt, dd, .shop-button__label')].every(node => {
