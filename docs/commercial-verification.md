@@ -12,6 +12,14 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-catal
 
 该脚本使用真实 HTTPS 和商品 API，要求测试库中 `scripts/bundle_product_samples.sql` 的 9101 号商品在售、有库存，保留中西文翻译和套装选项。分别以 390px 西语、1366px 中文验证商品详情与列表名称、选购按钮、访客加购、刷新库存后的名称、进入结算及页面宽度。使用临时浏览器会话，不提交订单，不证明真实支付、退款或正式站点可用。不得向生产库导入样例数据。
 
+## 测试站搜索
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-search-smoke.js
+```
+
+使用上述样例数据，在桌面浏览器依次检查中文、西语、英文热搜、关键词联想和商品跳转，包含带重音的西语输入。另核对中文分类“美容清洁套装”命中 9104 号商品，且列表总数与筛选计数一致。只读，不下单。
+
 ## 测试站退货文案
 
 ```sh
