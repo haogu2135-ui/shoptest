@@ -8,15 +8,17 @@ import {
   setCurrency,
 } from '../utils/market';
 
+let mockReturnDays: number | undefined;
 jest.mock('./useAppConfig', () => ({
   useAppConfig: () => ({
-    config: { freeShippingThreshold: 899, defaultShippingFee: 30 },
+    config: { freeShippingThreshold: 899, defaultShippingFee: 30, returnWindowDays: mockReturnDays },
     loading: false,
   }),
 }));
 
 describe('useMarket', () => {
   beforeEach(() => {
+    mockReturnDays = undefined;
     window.localStorage.clear();
     resetRuntimeFxRates();
   });
@@ -24,6 +26,17 @@ describe('useMarket', () => {
   afterEach(() => {
     resetRuntimeFxRates();
     window.localStorage.clear();
+  });
+
+  it('only publishes a valid configured return period', () => {
+    const Probe = () => <span>{useMarket().returnWindowDays ?? 'none'}</span>;
+    const { container, rerender } = render(<Probe />);
+    expect(container.textContent).toBe('none');
+    for (const days of [7, 14, 0, -1, 1.5, NaN]) {
+      mockReturnDays = days;
+      rerender(<Probe />);
+      expect(container.textContent).toBe(days === 7 || days === 14 ? String(days) : 'none');
+    }
   });
 
   it('re-renders mounted non-MXN consumers and invalidates formatMoney when live FX rates arrive', () => {

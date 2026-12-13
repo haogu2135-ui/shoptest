@@ -148,7 +148,7 @@ const OrderTracking: React.FC = () => {
     noIndex: true,
     siteName: t('common.siteTitle'),
   });
-  const { currency, formatMoney } = useMarket();
+  const { currency, formatMoney, returnWindowDays } = useMarket();
   const dateLocale = resolveOrderTrackingDateLocale(language);
   const orderTrackingItemName = (item: Pick<OrderItemCustomer, 'productId' | 'productName'>) => (
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId })
@@ -1474,6 +1474,7 @@ const OrderTracking: React.FC = () => {
           invoiceModalOpen,
           setInvoiceModalOpen,
           loadOrderReceipt,
+          returnWindowDays: returnWindowDays ?? 0,
           returnReason,
           setReturnReason,
           returnTrackingNumber,

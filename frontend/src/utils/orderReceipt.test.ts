@@ -225,6 +225,19 @@ describe('orderReceipt', () => {
     expect(defaultData.policyFooter).not.toContain('30-day');
     expect(defaultData.hasTaxInvoice).toBe(false);
 
+    const disabled = buildOrderReceiptData({
+      order: baseOrder,
+      items: baseItems,
+      returnWindowDays: 0,
+      dateLocale: 'en-US',
+      language: 'en',
+      formatOrderStatusLabel: status => status || '-',
+      formatItemName: item => item.productName || `#${item.productId}`,
+      t: tWithDefault,
+    });
+    expect(disabled.returnWindowDays).toBe(0);
+    expect(disabled.policyFooter).toBe('Keep this receipt for your records.');
+
     const html = buildOrderReceiptHtml({
       order: {
         ...baseOrder,

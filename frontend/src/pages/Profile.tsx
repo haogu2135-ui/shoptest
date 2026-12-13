@@ -1733,7 +1733,7 @@ const Profile: React.FC = () => {
     returnPreview,
     returnPreviewLoading,
     returnPreviewUnavailable,
-    returnWindowDays: appConfig.returnWindowDays,
+    returnWindowDays: appConfig.returnWindowDays ?? 0,
     orderDetailVisible,
     orderItems,
     orderPayments,

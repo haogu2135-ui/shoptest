@@ -1354,6 +1354,7 @@ const Navbar: React.FC = () => {
       {!announcementDismissed ? (
       <div
         className={announcementClassName}
+        data-store-policy={tickerAnnouncements.length === 0 || undefined}
         role="status"
         aria-label={t('nav.announcements')}
         aria-live="polite"
@@ -1362,7 +1363,7 @@ const Navbar: React.FC = () => {
         aria-roledescription={t('nav.announcementTicker')}
       >
         <div className="shop-nav__announcementControls">
-          <button
+          {tickerAnnouncements.length > 0 && <button
             type="button"
             className="shop-nav__announcementToggle"
             aria-label={announcementToggleLabel}
@@ -1371,7 +1372,7 @@ const Navbar: React.FC = () => {
             onClick={() => setAnnouncementPaused((current) => !current)}
           >
             {announcementPaused ? <ShopIcon path={SI.play} /> : <ShopIcon path={SI.pause} />}
-          </button>
+          </button>}
           <button
             type="button"
             className="shop-nav__announcementDismiss"
@@ -1391,7 +1392,6 @@ const Navbar: React.FC = () => {
             <>
               <span>{freeShippingThresholdText}</span>
               <Link to="/coupons" className="shop-nav__tickerAd">{t('nav.coupons')}</Link>
-              <Link to="/track-order">{t('nav.trackOrder')}</Link>
               {returnWindowDays && <span>{t('nav.easyReturns', { days: returnWindowDays })}</span>}
             </>
           )}

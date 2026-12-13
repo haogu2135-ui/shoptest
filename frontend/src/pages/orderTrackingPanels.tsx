@@ -131,6 +131,7 @@ t: OrderTrackingTranslate;
   invoiceModalOpen?: boolean;
   setInvoiceModalOpen?: React.Dispatch<React.SetStateAction<boolean>>;
   loadOrderReceipt?: (signal: AbortSignal) => Promise<OrderReceiptResponse | null | undefined>;
+  returnWindowDays?: number;
   returnReason: string;
   setReturnReason: React.Dispatch<React.SetStateAction<string>>;
   returnTrackingNumber: string;
@@ -1298,6 +1299,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
   invoiceModalOpen,
   setInvoiceModalOpen,
   loadOrderReceipt,
+  returnWindowDays,
   returnReason,
   setReturnReason,
   returnTrackingNumber,
@@ -1988,6 +1990,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
             canEditTaxInvoice={Boolean(canOperateTrackedOrder && order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && handleSaveTaxInvoice)}
             onSaveTaxInvoice={handleSaveTaxInvoice}
             loadReceipt={loadOrderReceipt}
+            returnWindowDays={returnWindowDays}
             contactEmail={order.contactEmail || trackedEmail || undefined}
             dateLocale={dateLocale}
             language={language}

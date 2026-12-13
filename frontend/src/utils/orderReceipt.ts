@@ -50,10 +50,8 @@ export type OrderReceiptOrder = OrderCustomer & {
   username?: string;
 };
 
-export type OrderReceiptPaymentSummary = Pick<
-  PaymentCustomer,
-  'status' | 'transactionId' | 'channel' | 'paidAt' | 'createdAt'
-> & {
+export type OrderReceiptPaymentSummary = Pick<PaymentCustomer, 'status' | 'transactionId' | 'paidAt'>
+  & Partial<Pick<PaymentCustomer, 'channel' | 'createdAt'>> & {
   providerReference?: string;
 };
 
