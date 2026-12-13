@@ -143,6 +143,8 @@ npm run test:commercial-mobile-device-smoke
 
 同一脚本还会验证结账改价保护、地址草稿保留、商品列表快速加购的单件与套装切换、按所选规格库存禁用提交，以及访客购物车保存的 SKU 和套价。
 
+支付方式重选：模拟之前选择的 OXXO 下线、仅剩 Stripe，核对三语提示、付款候选项均未选中、点击主按钮聚焦候选项且不创建订单。按空格确认新渠道，刷新后检查选中状态和模拟下单请求中的支付方式。
+
 受支持的浏览器 runner 默认会把浏览器启动失败作为硬失败。仅在已确认 runner 缺少 Playwright 浏览器或平台不支持时，可用 `SHOPTEST_REQUIRE_BROWSER=0` 保留 soft gate 记录。发布 CI 应设置 `SHOPTEST_REQUIRE_BROWSER=1`。
 
 Ubuntu ARM64 主机可能没有 Playwright 官方浏览器二进制。此时在 AMD64 CI runner 或支持 Playwright 的浏览器 runner 执行上述命令，保留输出作为发布证据。仓库内 Jest、TypeScript、生产构建、Nginx 路由和镜像校验仍可在 ARM64 主机执行。

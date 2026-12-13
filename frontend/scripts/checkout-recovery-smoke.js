@@ -322,6 +322,7 @@ async function checkRepricing(browser, width, height, language) {
       return;
     }
     localStorage.setItem('currency', language === 'en' ? 'USD' : 'MXN');
+    if (!sessionStorage.getItem('checkoutPaymentMethod')) sessionStorage.setItem('checkoutPaymentMethod', 'OXXO');
     localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
     localStorage.setItem('shop-guest-cart', JSON.stringify([{ id: 1, productId: item.id, productName: item.name,
       price: item.price, stock: item.stock, quantity: 2, freeShipping: false }]));
@@ -330,11 +331,28 @@ async function checkRepricing(browser, width, height, language) {
   }, { language, item, guestPaymentEmail });
   const copy = require(`../src/locales/${language}.json`).pages.checkout;
   await page.goto(`${origin}/checkout`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.checkout-page__mobilePayBar > button:visible:enabled, .checkout-page__submitButton:visible:enabled').first().click();
+  const action = page.locator('.checkout-page__mobilePayBar > button:visible:enabled, .checkout-page__submitButton:visible:enabled').first();
+  const warning = page.locator('#checkout-reselect-payment');
+  const stripe = page.locator('[data-payment-method="STRIPE"]');
+  await warning.getByText(copy.paymentReselect, { exact: true }).waitFor();
+  assert.equal(await stripe.getAttribute('aria-checked'), 'false');
+  assert.ok(await warning.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1));
+  await action.click();
+  await page.locator('[data-payment-method="STRIPE"]:focus').waitFor();
+  assert.equal(attempts.length, 0);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('checkoutPaymentMethod')), 'OXXO');
+  await page.keyboard.press('Space');
+  await warning.waitFor({ state: 'hidden' });
+  assert.equal(await stripe.getAttribute('aria-checked'), 'true');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-payment-method="STRIPE"][aria-checked="true"]').waitFor();
+  assert.equal(await warning.count(), 0);
+  await action.click();
   const dialog = page.getByRole('dialog').filter({ hasText: copy.totalChanged });
   await dialog.waitFor();
   assert.equal(attempts.length, 1);
   assert.equal(attempts[0].expectedTotalAmount, 1030);
+  assert.equal(attempts[0].paymentMethod, 'STRIPE');
   const totals = await dialog.locator('dd').allInnerTexts();
   assert.equal(totals.length, 2);
   if (language === 'en') {

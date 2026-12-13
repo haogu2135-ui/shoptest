@@ -8,7 +8,21 @@ import {
   checkoutConfirmationKey,
   deriveCheckoutDeliveryPromise,
   resolveCheckoutDeliveryLocale,
+  resolveCheckoutPaymentMethod,
 } from './checkoutHelpers';
+
+test('checkout only defaults a payment method when there is no prior choice', () => {
+  const channels = [
+    { code: 'SPEI', displayName: 'SPEI', market: 'MX', recommended: true },
+    { code: 'OXXO', displayName: 'OXXO', market: 'MX' },
+    { code: 'ALIPAY', displayName: 'Alipay', market: 'CN' },
+  ];
+  expect(resolveCheckoutPaymentMethod(null, channels, 'MXN')).toBe('SPEI');
+  expect(resolveCheckoutPaymentMethod('OXXO', channels, 'MXN')).toBe('OXXO');
+  expect(resolveCheckoutPaymentMethod('STRIPE', channels, 'MXN')).toBe('');
+  expect(resolveCheckoutPaymentMethod('ALIPAY', channels, 'MXN')).toBe('');
+  expect(resolveCheckoutPaymentMethod('SPEI', [], 'MXN')).toBe('');
+});
 
 test.each([-1, 899])('shipping policy matches the quoted fee at threshold %i', freeShippingThreshold => {
   const copy = buildCheckoutShippingCopy({
