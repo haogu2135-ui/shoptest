@@ -1006,6 +1006,12 @@ export const orderApi = {
             items: normalizeGuestCheckoutItems(payload.items),
         }, checkoutIdempotencyConfig(options));
     },
+    cancelPending: (id: number, guestEmail?: string, orderNo?: string) =>
+        api.post<OrderCancelResponse>(`${guestOrderPath(id, guestEmail, orderNo)}/cancel-pending`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, {}))
+            .finally(() => {
+                clearOrderTrackCache();
+                clearCouponCache();
+            }),
     cancel: (id: number, guestEmail?: string, orderNo?: string, options?: ApiRequestOptions) =>
         api.post<OrderCancelResponse>(`${guestOrderPath(id, guestEmail, orderNo)}/cancel`, guestParams(guestEmail, orderNo), guestRequestConfig(guestEmail, orderNo, withRequestOptions({}, options)))
             .finally(() => {

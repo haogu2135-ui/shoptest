@@ -404,21 +404,34 @@ public class OrderController {
                                          @RequestBody(required = false) Map<String, String> body,
                                          Authentication authentication,
                                          HttpServletRequest request) {
-        return cancelOrderInternal(id, body, authentication, request, false);
+        return cancelOrderInternal(id, body, authentication, request, false, false);
     }
 
     @PostMapping("/guest/{id}/cancel")
     public ResponseEntity<?> cancelGuestOrder(@PathVariable Long id,
                                               @RequestBody(required = false) Map<String, String> body,
                                               HttpServletRequest request) {
-        return cancelOrderInternal(id, body, null, request, true);
+        return cancelOrderInternal(id, body, null, request, true, false);
+    }
+
+    @PostMapping("/{id}/cancel-pending")
+    public ResponseEntity<?> cancelPendingOrder(@PathVariable Long id, Authentication authentication,
+                                                 HttpServletRequest request) {
+        return cancelOrderInternal(id, null, authentication, request, false, true);
+    }
+
+    @PostMapping("/guest/{id}/cancel-pending")
+    public ResponseEntity<?> cancelPendingGuestOrder(@PathVariable Long id, @RequestBody Map<String, String> body,
+                                                      HttpServletRequest request) {
+        return cancelOrderInternal(id, body, null, request, true, true);
     }
 
     private ResponseEntity<?> cancelOrderInternal(Long id,
                                                   Map<String, String> body,
                                                   Authentication authentication,
                                                   HttpServletRequest request,
-                                                  boolean allowGuestCredentials) {
+                                                  boolean allowGuestCredentials,
+                                                  boolean pendingOnly) {
         assertGuestMutationAllowed(body, allowGuestCredentials, request);
         String reason = body == null ? null : body.get("reason");
         if (reason != null && reason.trim().length() > 500) {
@@ -438,6 +451,10 @@ public class OrderController {
                     allowGuestCredentials,
                     request);
             OrderModule.OrderCancelResult result;
+            // Checkout rollback never authorizes a refund, even if payment just settled.
+            if (pendingOnly && !"PENDING_PAYMENT".equals(order.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Order is no longer pending payment");
+            }
             if ("PENDING_SHIPMENT".equals(order.getStatus())) {
                 result = orderService.cancelOrderByCustomer(id, reason);
                 if (result == null) {

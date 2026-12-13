@@ -108,6 +108,24 @@ class OrderControllerGuestAccessTokenTest {
     }
 
     @Test
+    void checkoutRollbackNeverRefundsARecentlyPaidOrder() {
+        Order order = stubValidGuestOrderWithToken(19L, "SO202608160019", "signed-token");
+        order.setStatus("PENDING_SHIPMENT");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/orders/guest/19/cancel-pending");
+        Map<String, String> body = Map.of("guestAccessToken", "signed-token");
+        ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                () -> controller.cancelPendingGuestOrder(19L, body, request));
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatus());
+        verify(orderService, never()).cancelOrderByCustomer(any(), any());
+        verify(orderService, never()).cancelOrder(19L);
+
+        order.setStatus("PENDING_PAYMENT");
+        when(orderService.cancelOrder(19L)).thenReturn(true);
+        assertEquals(HttpStatus.OK, controller.cancelPendingGuestOrder(19L, body, request).getStatusCode());
+        verify(orderService).cancelOrder(19L);
+    }
+
+    @Test
     void guestMutationsAcceptBodyGuestAccessTokenConsistently() {
         String orderNo = "SO202608160010";
         String token = "signed-body-token";
