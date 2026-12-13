@@ -7,6 +7,7 @@ import { useProfileOrderActions } from './useProfileOrderActions';
 
 const mockGetOrderItems = jest.fn();
 const mockReorder = jest.fn();
+const mockPreview = jest.fn();
 const mockCancel = jest.fn();
 const mockConfirm = jest.fn();
 const mockReturnOrder = jest.fn();
@@ -22,6 +23,7 @@ jest.mock('../api', () => ({
     confirm: (...args: unknown[]) => mockConfirm(...args),
     getItems: (...args: unknown[]) => mockGetOrderItems(...args),
     reorder: (...args: unknown[]) => mockReorder(...args),
+    previewReorder: (...args: unknown[]) => mockPreview(...args),
     returnOrder: (...args: unknown[]) => mockReturnOrder(...args),
     submitReturnShipment: (...args: unknown[]) => mockSubmitReturnShipment(...args),
   },
@@ -86,6 +88,7 @@ const createParams = (mountedRef: MutableRefObject<boolean>, overrides: Partial<
   setOrderItems: setState<OrderItemCustomer[]>(),
   setReceiptConfirmOrder: setState<OrderCustomer | null>(),
   setReordering: setState<boolean>(),
+  setReorderPreview: jest.fn(),
   setRequestingReturn: setState<boolean>(),
   setReturnReason: setState<string>(),
   setReturnRequestOrder: setState<OrderCustomer | null>(),
@@ -122,6 +125,11 @@ describe('useProfileOrderActions', () => {
     jest.clearAllMocks();
     localStorage.clear();
     localStorage.setItem('token', 'member-token');
+    mockPreview.mockResolvedValue({ data: {
+      orderId: order.id, totalItems: 1, purchasableCount: 1, currentSubtotal: 25, canReorder: true,
+      purchasableItems: [{ productId: 1, requestedQty: 1, addableQty: 1, unitPrice: 25, lineTotal: 25 }],
+      adjustedItems: [], unavailableItems: [], priceChanges: [],
+    } });
     mockReorder.mockResolvedValue({
       data: {
         addedCount: 3,
@@ -230,6 +238,18 @@ describe('useProfileOrderActions', () => {
     expect(mockAnnounce).not.toHaveBeenCalled();
     expect(mockFetchOrders).not.toHaveBeenCalled();
     unmountShipment();
+  });
+
+  it('keeps the cart unchanged after a failed preview and allows retry', async () => {
+    mockPreview.mockRejectedValueOnce(new Error('offline'));
+    const ref = React.createRef<ProfileOrderActions>();
+    const { unmount } = render(<ActionProbe ref={ref} params={createParams({ current: true })} />);
+    await act(async () => { await ref.current?.handleBuyAgainOrder(order); });
+    expect(mockReorder).not.toHaveBeenCalled();
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.profile.reorderPreviewFailed', 'error');
+    await act(async () => { await ref.current?.handleBuyAgainOrder(order); });
+    expect(mockReorder).toHaveBeenCalledTimes(1);
+    unmount();
   });
 
   it('finishes started server-side reorder mutation after unmount without stale UI effects', async () => {

@@ -2883,6 +2883,8 @@
       "reorderGoToCart": "Ir al carrito",
       "reorderNothingAdded": "Por ahora no se pudo agregar ningún artículo de este pedido al carrito.",
       "reorderPreviewReady": "{count} de {total} artículo(s) listos · Subtotal estimado {subtotal}",
+      "reorderPreviewAdjustedLine": "{name}: puedes agregar {addedQty} de {requestedQty}",
+      "reorderPreviewFailed": "No pudimos verificar los precios y las existencias. Tu carrito no cambió. Inténtalo de nuevo.",
       "reorderConfirmAdd": "Confirmar y agregar al carrito",
       "returnQtyAria": "Cantidad a devolver para {name}",
       "reviewsTab": "Mis reseñas",

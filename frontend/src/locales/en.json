@@ -3312,6 +3312,8 @@
       "reorderGoToCart": "Go to Cart",
       "reorderNothingAdded": "No items from this order could be added to your cart right now.",
       "reorderPreviewReady": "{count} of {total} item(s) ready to add · Estimated subtotal {subtotal}",
+      "reorderPreviewAdjustedLine": "{name}: you can add {addedQty} of the original {requestedQty}",
+      "reorderPreviewFailed": "We couldn't verify prices and stock. Your cart hasn't changed. Please try again.",
       "reorderConfirmAdd": "Confirm & add to cart",
       "returnQtyAria": "Return quantity for {name}",
       "reviewsTab": "My Reviews",

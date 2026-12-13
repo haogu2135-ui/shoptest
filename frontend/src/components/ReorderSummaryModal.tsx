@@ -124,7 +124,7 @@ export const ReorderSummaryModal: React.FC<ReorderSummaryModalProps> = ({
               <ul className="profile-reorder-summary__list">
                 {displayData.adjustedItems.map((item, idx) => (
                   <li key={`${item.productId}-${idx}`}>
-                    {t('pages.profile.reorderAdjustedLine', {
+                    {t(preview ? 'pages.profile.reorderPreviewAdjustedLine' : 'pages.profile.reorderAdjustedLine', {
                       name: item.productName || t('pages.profile.productFallback', { id: item.productId }),
                       addedQty: item.addedQty,
                       requestedQty: item.requestedQty,

@@ -20,6 +20,7 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { loadGuestCartProducts } from '../utils/guestCart';
+import { validReorderPreview } from '../utils/reorderPreview';
 import { buildGuestRestoreCartLine, restoreGuestCartLine, checkoutPaymentActions, clearCancelledCheckout } from '../utils/checkoutHelpers';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -255,6 +256,8 @@ const OrderTracking: React.FC = () => {
     const isCurrentTrackRequest = () => mountedRef.current && trackRequestSeqRef.current === requestSeq;
     setLoading(true);
     setLookupError('');
+    setReorderPreview(null);
+    setReorderSummary(null);
     setReturnRequestOpen(false);
     setReturnShipmentOpen(false);
     setCancelReturnConfirmOpen(false);
@@ -703,6 +706,7 @@ const OrderTracking: React.FC = () => {
   };
 
   const handleConfirmReorderPreview = async () => {
+    if (!reorderPreview?.canReorder || reorderPreview.orderId !== order?.id) return;
     if (!mountedRef.current || reorderingRef.current || !order?.id || typeof orderApi?.reorder !== 'function') return;
     reorderingRef.current = true;
     setReordering(true);
@@ -746,19 +750,22 @@ const OrderTracking: React.FC = () => {
     };
     try {
       if (!canUseGuestActions && isSignedIn && order?.id && typeof orderApi?.reorder === 'function') {
-        if (typeof orderApi?.previewReorder === 'function') {
-          try {
-            const previewRes = await orderApi.previewReorder(order.id);
-            if (!mountedRef.current) return;
-            const preview = previewRes?.data;
-            if (preview && (!preview.canReorder || hasReorderSummaryDiffs(preview))) {
-              setReorderSummary(null);
-              setReorderPreview(preview);
-              return;
-            }
-          } catch (previewError: unknown) {
-            void previewError;
+        const requestSeq = trackRequestSeqRef.current;
+        try {
+          const preview = (await orderApi.previewReorder(order.id))?.data;
+          if (!mountedRef.current || requestSeq !== trackRequestSeqRef.current) return;
+          if (!validReorderPreview(preview, order.id)) throw new Error('Invalid reorder preview');
+          if (!preview.canReorder || hasReorderSummaryDiffs(preview)) {
+            setReorderSummary(null);
+            setReorderPreview(preview);
+            return;
           }
+        } catch (error: unknown) {
+          if (mountedRef.current && requestSeq === trackRequestSeqRef.current) {
+            reportNonBlockingError('OrderTracking.previewReorder', error);
+            announceAccessibleMessage(t('pages.profile.reorderPreviewFailed'), 'error');
+          }
+          return;
         }
         await executeSignedInTrackedReorder(order.id);
         return;

@@ -285,6 +285,12 @@ const makeTrackedOrder = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const cleanPreview = (orderId: number, quantity: number) => ({ data: {
+  orderId, totalItems: 1, purchasableCount: 1, currentSubtotal: quantity * 40, canReorder: true,
+  purchasableItems: [{ productId: 501, requestedQty: quantity, addableQty: quantity, unitPrice: 40, lineTotal: quantity * 40 }],
+  adjustedItems: [], unavailableItems: [], priceChanges: [],
+} });
+
 const makeTrackResponse = (order: Record<string, unknown>) => ({
   data: {
     detailsRestricted: false,
@@ -1145,6 +1151,7 @@ describe('OrderTracking after-sales return and refund polish', () => {
   });
 
   it('uses server orderApi.reorder for signed-in order owners and syncs cart state', async () => {
+    (orderApi.previewReorder as jest.Mock).mockResolvedValueOnce(cleanPreview(88, 2));
     const { hasStoredValue } = require('../utils/safeStorage');
     const { dispatchDomEvent } = require('../utils/domEvents');
     (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
@@ -1194,6 +1201,7 @@ describe('OrderTracking after-sales return and refund polish', () => {
   });
 
   it('surfaces adjustedItems, unavailableItems, and priceChanges in shared ReorderSummaryModal', async () => {
+    (orderApi.previewReorder as jest.Mock).mockResolvedValueOnce(cleanPreview(89, 3));
     const { hasStoredValue } = require('../utils/safeStorage');
     const { dispatchDomEvent } = require('../utils/domEvents');
     (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
@@ -1251,6 +1259,7 @@ describe('OrderTracking after-sales return and refund polish', () => {
   });
 
   it('previews stock and price diffs via orderApi.previewReorder before mutating the cart', async () => {
+    (orderApi.previewReorder as jest.Mock).mockResolvedValueOnce(cleanPreview(999, 3));
     const { hasStoredValue } = require('../utils/safeStorage');
     (hasStoredValue as jest.Mock).mockImplementation((key: string) => key === 'token');
     (orderApi.track as jest.Mock).mockResolvedValueOnce({
@@ -1305,12 +1314,15 @@ describe('OrderTracking after-sales return and refund polish', () => {
 
       await waitFor(() => expect(orderApi.previewReorder).toHaveBeenCalledWith(90));
       expect(orderApi.reorder).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-profile-reorder-confirm]')).toBeNull();
+      fireEvent.click(reorderBtn);
 
       const confirmBtn = await waitFor(() => {
         const el = document.querySelector('[data-profile-reorder-confirm="true"]') as HTMLButtonElement | null;
         if (!el) throw new Error('preview confirm not rendered');
         return el;
       });
+      expect(orderApi.reorder).not.toHaveBeenCalled();
       fireEvent.click(confirmBtn);
       await waitFor(() => expect(orderApi.reorder).toHaveBeenCalledWith(90));
       unmount();

@@ -16,6 +16,7 @@ import {
 } from '../utils/returnFlow';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import { clearCancelledCheckout } from '../utils/checkoutHelpers';
+import { validReorderPreview } from '../utils/reorderPreview';
 
 const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
 
@@ -41,7 +42,7 @@ type UseProfileOrderActionsParams = {
   setOrderDetailVisible: Dispatch<SetStateAction<boolean>>;
   setOrderItems: Dispatch<SetStateAction<OrderItemCustomer[]>>;
   setReceiptConfirmOrder: Dispatch<SetStateAction<OrderCustomer | null>>;
-  setReorderPreview?: Dispatch<SetStateAction<OrderReorderPreviewResponse | null>>;
+  setReorderPreview: Dispatch<SetStateAction<OrderReorderPreviewResponse | null>>;
   setReorderSummary?: Dispatch<SetStateAction<OrderReorderResponse | null>>;
   setReordering: Dispatch<SetStateAction<boolean>>;
   setReorderingOrderId?: Dispatch<SetStateAction<number | null>>;
@@ -134,7 +135,7 @@ export const useProfileOrderActions = ({
     try {
       const response = await orderApi.reorder(orderId);
       if (!mountedRef.current) return;
-      setReorderPreview?.(null);
+      setReorderPreview(null);
       const summary = normalizeReorderResponse(response?.data);
       if (summary.addedCount > 0) {
         dispatchDomEvent('shop:cart-updated');
@@ -176,32 +177,30 @@ export const useProfileOrderActions = ({
 
   const reorderOrderById = async (orderId: number, trackOrderId: boolean) => {
     if (!mountedRef.current || reorderingRef.current || !getLocalStorageItem('token') || !orderId) return;
-    if (typeof orderApi?.previewReorder === 'function' && setReorderPreview) {
-      reorderingRef.current = true;
-      setReordering(true);
-      if (trackOrderId) setReorderingOrderId?.(orderId);
-      let shouldExecuteReorder = true;
-      try {
-        const previewRes = await orderApi.previewReorder(orderId);
-        if (!mountedRef.current) return;
-        const preview = previewRes?.data;
-        if (preview && (!preview.canReorder || hasReorderSummaryDiffs(preview))) {
-          setReorderSummary?.(null);
-          setReorderPreview(preview);
-          shouldExecuteReorder = false;
-          return;
-        }
-      } catch (previewError: unknown) {
-        void previewError;
-        // Fallback to direct reorder when preview is unavailable.
-      } finally {
-        reorderingRef.current = false;
-        if (mountedRef.current) {
-          setReordering(false);
-          if (trackOrderId) setReorderingOrderId?.(null);
-        }
+    reorderingRef.current = true;
+    setReordering(true);
+    if (trackOrderId) setReorderingOrderId?.(orderId);
+    try {
+      const preview = (await orderApi.previewReorder(orderId))?.data;
+      if (!mountedRef.current) return;
+      if (!validReorderPreview(preview, orderId)) throw new Error('Invalid reorder preview');
+      if (!preview.canReorder || hasReorderSummaryDiffs(preview)) {
+        setReorderSummary?.(null);
+        setReorderPreview(preview);
+        return;
       }
-      if (!shouldExecuteReorder) return;
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        reportNonBlockingError('Profile.previewReorder', error);
+        announceAccessibleMessage(t('pages.profile.reorderPreviewFailed'), 'error');
+      }
+      return;
+    } finally {
+      reorderingRef.current = false;
+      if (mountedRef.current) {
+        setReordering(false);
+        if (trackOrderId) setReorderingOrderId?.(null);
+      }
     }
     await executeReorderOrderById(orderId, trackOrderId);
   };
