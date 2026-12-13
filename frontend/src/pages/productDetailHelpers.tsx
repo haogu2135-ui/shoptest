@@ -8,6 +8,7 @@ import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { estimatePetSize, getLowStockCount } from '../utils/conversionConfig';
 import type { ProductOptionGroup } from '../utils/productOptions';
 import { getLocalizedOptionLabel, isSizeOptionName } from '../utils/localizedProductOptions';
+import { bundleItemsLabel } from '../utils/bundle';
 
 export const fallbackProductImage = productImageFallback;
 export const resolveDetailImage = (imageUrl?: string | null) => resolveApiAssetUrl(imageUrl, fallbackProductImage);
@@ -348,13 +349,11 @@ export const buildSelectedSpecsPayload = (
 ) => JSON.stringify({
   ...selectedOptions,
   ...(selectedVariant?.sku ? { _variantSku: selectedVariant.sku } : {}),
-      ...(purchaseMode === 'bundle' && bundleInfo ? {
-        _purchaseMode: 'bundle',
-        _bundleTitle: bundleInfo.title,
-        _bundleItems: (bundleInfo.items || []).reduce((text, item, index) => (
-          `${text}${index > 0 ? ', ' : ''}${item.name} x${item.quantity || 1}`
-        ), ''),
-      } : {}),
+  ...(purchaseMode === 'bundle' && bundleInfo ? {
+    _purchaseMode: 'bundle',
+    _bundleTitle: bundleInfo.title,
+    _bundleItems: bundleItemsLabel(bundleInfo.items || []),
+  } : {}),
 });
 
 

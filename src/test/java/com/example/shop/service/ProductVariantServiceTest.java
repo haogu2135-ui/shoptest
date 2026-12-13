@@ -15,6 +15,33 @@ class ProductVariantServiceTest {
     private final ProductVariantService service = new ProductVariantService();
 
     @Test
+    void malformedBundleCannotBecomeARegularPurchaseButLegacyReadsStillWork() {
+        Product product = new Product();
+        product.setStock(10);
+        String partial = "{\"_purchaseMode\":\"bundle\"";
+        assertThrows(IllegalArgumentException.class, () -> service.normalizeSpecs(partial));
+        assertThrows(IllegalArgumentException.class, () -> service.validateSelection(product, partial));
+        assertEquals(10, service.resolveStock(product, partial));
+    }
+
+    @Test
+    void acceptsOnlyMatchingStorefrontBundleDescriptionsAndPersistsCatalogMetadata() {
+        Product product = new Product();
+        product.setName("Starter set");
+        String selection = "{\"_purchaseMode\":\"bundle\",\"_bundleTitle\":\"Starter set\",\"_bundleItems\":\"A x2, B x1\"}";
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.price", "50",
+                "bundle.items", "[{\"name\":\"A\",\"quantity\":2},{\"name\":\"B\"}]"));
+        service.validateSelection(product, selection);
+        String canonical = service.canonicalizeSelection(product, selection);
+        assertTrue(canonical.contains("quantity"));
+        service.validateSelection(product, canonical);
+        assertThrows(IllegalArgumentException.class, () -> service.validateSelection(product, selection.replace("A x2", "A x8")));
+        assertThrows(IllegalArgumentException.class, () -> service.validateSelection(product, selection.replace("Starter set", "Free set")));
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.price", "50", "bundle.items", "A+B"));
+        service.validateSelection(product, selection.replace("A x2", "A x1"));
+    }
+
+    @Test
     void publicBundleUnitsMatchCheckoutAndRespectConfiguredOverrides() {
         Product product = new Product();
         product.setStock(11);

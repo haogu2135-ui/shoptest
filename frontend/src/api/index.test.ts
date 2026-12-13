@@ -1035,6 +1035,17 @@ describe('api parameter normalization', () => {
     });
   });
 
+  it('never truncates bundle JSON or rewrites spaces in option values', async () => {
+    const { cartApi } = require('./index');
+    const specs = JSON.stringify({ Size: 'Extra  Large', _purchaseMode: 'bundle' });
+    await cartApi.addItem(0, 5, 1, specs);
+    expect(mockPost.mock.calls[0][2].params.selectedSpecs).toBe(specs);
+    expect(() => cartApi.addItem(0, 5, 1, specs.slice(0, -1))).toThrow('Invalid product options');
+    const oversized = JSON.stringify({ _purchaseMode: 'bundle', _bundleItems: 'x'.repeat(1000) });
+    expect(() => cartApi.merge([{ productId: 5, quantity: 1, selectedSpecs: oversized }])).toThrow('Selected options are too large');
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
   it('coalesces identical in-flight cart mutations from rapid repeated clicks', async () => {
     const { cartApi } = require('./index');
     let resolveAdd: (value: unknown) => void = () => undefined;

@@ -178,7 +178,7 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
   if (productId === null || !productName) {
     return null;
   }
-  const normalizedSpecs = selectedSpecs ? String(selectedSpecs).trim().slice(0, 600) : undefined;
+  const normalizedSpecs = selectedSpecs ? String(selectedSpecs).trim() : undefined;
   const stockLimit = normalizeStockLimit(productInput.stock);
   if (stockLimit === 0) return null;
   const productStock = normalizeOptionalStock(productInput.stock);

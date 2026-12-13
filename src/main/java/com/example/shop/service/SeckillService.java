@@ -409,6 +409,8 @@ public class SeckillService implements SeckillModule {
         }
         String selectedSpecs = productVariantService.normalizeSpecs(request.getSelectedSpecs());
         productVariantService.validateSelection(product, selectedSpecs);
+        String canonicalSpecs = productVariantService.canonicalizeSelection(product, selectedSpecs);
+        if (canonicalSpecs != null) selectedSpecs = canonicalSpecs;
         Integer availableProductStock = productVariantService.resolveStock(product, selectedSpecs);
         if (availableProductStock == null || availableProductStock < quantity) {
             throw new IllegalArgumentException("Product stock is insufficient");
@@ -446,6 +448,7 @@ public class SeckillService implements SeckillModule {
         orderItem.setOrderId(order.getId());
         orderItem.setProductId(product.getId());
         orderItem.setQuantity(quantity);
+        orderItem.setStockUnitsPerQuantity(Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs)));
         orderItem.setPrice(unitPrice);
         orderItem.setProductNameSnapshot(product.getName());
         orderItem.setImageUrlSnapshot(resolveProductImageUrl(product, selectedSpecs));
@@ -793,8 +796,8 @@ public class SeckillService implements SeckillModule {
         int unitsPerQuantity = Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
         int scalarUnits = Math.multiplyExact(quantity, unitsPerQuantity);
         boolean hasScalarStock = product.getStock() != null;
-        Integer variantStockBefore = !hasScalarStock && productVariantService != null
-                ? productVariantService.resolveStock(product, selectedSpecs)
+        Integer variantStockBefore = !hasScalarStock
+                ? ProductVariantService.resolveTotalSellableStock(product)
                 : null;
         int scalarStockBefore = hasScalarStock ? product.getStock() : 0;
         if (hasScalarStock) {
@@ -825,11 +828,11 @@ public class SeckillService implements SeckillModule {
                 recordSeckillStockLedgerSafely(movement, null);
             }
         } else if (hasVariantStock) {
-            int stockBefore = variantStockBefore != null ? variantStockBefore : quantity;
-            int stockAfter = Math.max(0, stockBefore - quantity);
+            int stockBefore = variantStockBefore != null ? variantStockBefore : scalarUnits;
+            int stockAfter = Math.max(0, stockBefore - scalarUnits);
             PendingSeckillStockMovement movement = new PendingSeckillStockMovement(
                     product.getId(),
-                    -quantity,
+                    -scalarUnits,
                     stockBefore,
                     stockAfter,
                     "Seckill variant stock reservation");

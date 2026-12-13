@@ -21,6 +21,9 @@ public class OrderItem implements Serializable {
     @NotNull
     @Min(1)
     private Integer quantity;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Min(1)
+    private Integer stockUnitsPerQuantity;
     @Min(0)
     private Integer returnedQuantity;
     @Min(0)

@@ -712,6 +712,15 @@ public class Product {
         }
     }
 
+    public String bundleItemsLabel() {
+        List<Map<String, Object>> items = parseBundleItems(getSpecificationsMap().get("bundle.items"));
+        java.util.StringJoiner label = new java.util.StringJoiner(", ");
+        for (Map<String, Object> item : items) {
+            label.add(item.get("name") + " x" + item.get("quantity"));
+        }
+        return label.toString();
+    }
+
     private List<Map<String, Object>> parseBundleItems(String value) {
         if (value == null || value.trim().isEmpty()) {
             return Collections.emptyList();

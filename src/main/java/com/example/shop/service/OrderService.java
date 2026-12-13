@@ -409,7 +409,7 @@ public class OrderService implements OrderModule {
             orderRepository.update(order);
         }
 
-        insertCheckoutOrderItems(order.getId(), selectedItems);
+        insertCheckoutOrderItems(order.getId(), selection);
 
         cartItemMapper.deleteByIds(request.getCartItemIds());
         invalidateOrderReadCaches();
@@ -506,7 +506,7 @@ public class OrderService implements OrderModule {
             orderRepository.update(order);
         }
 
-        insertCheckoutOrderItems(order.getId(), selectedItems);
+        insertCheckoutOrderItems(order.getId(), selection);
         invalidateOrderReadCaches();
         notifyOrderCreated(order);
         return order;
@@ -531,7 +531,8 @@ public class OrderService implements OrderModule {
         ));
     }
 
-    private void insertCheckoutOrderItems(Long orderId, List<CartItem> selectedItems) {
+    private void insertCheckoutOrderItems(Long orderId, CheckoutItemsSelection selection) {
+        List<CartItem> selectedItems = selection.items();
         if (orderId == null || selectedItems == null || selectedItems.isEmpty()) {
             return;
         }
@@ -542,6 +543,8 @@ public class OrderService implements OrderModule {
                     orderItem.setOrderId(orderId);
                     orderItem.setProductId(item.getProductId());
                     orderItem.setQuantity(item.getQuantity());
+                    orderItem.setStockUnitsPerQuantity(Math.max(1, productVariantService.resolveStockUnitsPerQuantity(
+                            selection.productById().get(item.getProductId()), item.getSelectedSpecs())));
                     orderItem.setPrice(normalizeMoney(item.getPrice()));
                     orderItem.setProductNameSnapshot(item.getProductName());
                     orderItem.setImageUrlSnapshot(item.getImageUrl());
@@ -4180,6 +4183,7 @@ public class OrderService implements OrderModule {
             copy.setOrderId(item.getOrderId());
             copy.setProductId(item.getProductId());
             copy.setQuantity(delta);
+            copy.setStockUnitsPerQuantity(item.getStockUnitsPerQuantity());
             copy.setSelectedSpecs(item.getSelectedSpecs());
             deltaItems.add(copy);
             updatedOriginals.add(item);
@@ -4807,15 +4811,12 @@ public class OrderService implements OrderModule {
             int stockBefore = available == null ? 0 : available;
             int totalScalarUnits = 0;
             for (OrderItem item : entry.getValue()) {
-                boolean restoredVariantStock = productVariantService.increaseVariantStock(
-                        product,
-                        item.getSelectedSpecs(),
-                        item.getQuantity()
-                );
-                int unitsPerQuantity = productVariantService == null
-                        ? 1
+                int unitsPerQuantity = item.getStockUnitsPerQuantity() != null
+                        ? item.getStockUnitsPerQuantity()
                         : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, item.getSelectedSpecs()));
                 int scalarUnits = Math.multiplyExact(item.getQuantity(), unitsPerQuantity);
+                boolean restoredVariantStock = productVariantService.increaseVariantStockUnits(
+                        product, item.getSelectedSpecs(), scalarUnits);
                 totalScalarUnits = Math.addExact(totalScalarUnits, scalarUnits);
                 if (product.getStock() != null) {
                     product.setStock(Math.addExact(product.getStock(), scalarUnits));

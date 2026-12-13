@@ -119,6 +119,22 @@ const stripControlChars = (value: string) =>
 export const normalizeTextParam = (value: unknown, maxLength = 120) =>
     stripControlChars(String(value || '')).trim().replace(/\s+/g, ' ').slice(0, normalizeTextLength(maxLength));
 
+export const normalizeSelectedSpecsParam = (value: unknown) => {
+    const raw = String(value || '').trim();
+    if (!raw.startsWith('{') && !raw.startsWith('[')) return normalizeTextParam(raw, MAX_SELECTED_SPECS_LENGTH);
+    // Slicing structured options can silently turn a bundle into a single-item purchase.
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        throw new Error('Invalid product options');
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid product options');
+    const specs = JSON.stringify(parsed);
+    if (specs.length > MAX_SELECTED_SPECS_LENGTH) throw new Error('Selected options are too large');
+    return specs;
+};
+
 const normalizeMultilineTextParam = (value: unknown, maxLength = 120) => {
     const normalizedMaxLength = normalizeTextLength(maxLength);
     const normalized = String(value || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -224,7 +240,7 @@ export const normalizeGuestCheckoutItems = (items: Array<{ productId: number; qu
         normalized.push({
             productId,
             quantity: normalizeQuantityParam(item?.quantity),
-            selectedSpecs: item?.selectedSpecs ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH) : undefined,
+            selectedSpecs: item?.selectedSpecs ? normalizeSelectedSpecsParam(item.selectedSpecs) : undefined,
         });
         if (normalized.length >= MAX_GUEST_CHECKOUT_ITEMS) break;
     }

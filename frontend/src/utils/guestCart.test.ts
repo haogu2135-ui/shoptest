@@ -241,6 +241,12 @@ describe('guestCart', () => {
     expect(getGuestCartItems()).toHaveLength(1);
   });
 
+  it('preserves complete long bundle specs when persisting a guest line', () => {
+    const specs = JSON.stringify({ _purchaseMode: 'bundle', _bundleItems: 'Product x1, '.repeat(60) });
+    addGuestCartItem({ id: 7, name: 'Kit', price: 50, stock: 2 }, 1, specs);
+    expect(getGuestCartItems()[0].selectedSpecs).toBe(specs);
+  });
+
   it('rejects malformed products before creating guest cart items', () => {
     const result = addGuestCartItem({ id: 1.5, name: 'Bad product', price: 12 }, 1);
 

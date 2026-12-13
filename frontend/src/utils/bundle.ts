@@ -79,6 +79,21 @@ export const getBundleInfo = (product?: ProductPublic | null) => {
   };
 };
 
+export const bundleItemsLabel = (items: Array<{ name?: string; quantity?: number }>) => items
+  .filter(item => typeof item?.name === 'string' && item.name.trim())
+  .map(item => `${item.name!.trim()} x${normalizeBundleQuantity(item.quantity)}`)
+  .join(', ');
+
+export const formatStoredBundleItems = (value: string) => {
+  if (!value.startsWith('[') && !value.startsWith('{')) return value;
+  try {
+    const items = JSON.parse(value);
+    return Array.isArray(items) ? bundleItemsLabel(items) : '';
+  } catch {
+    return '';
+  }
+};
+
 export const buildBundleSpecs = (product: ProductPublic, options: Record<string, string> = {}, variantSku?: string) => {
   const bundle = getBundleInfo(product);
   if (!bundle) return undefined;
@@ -87,8 +102,6 @@ export const buildBundleSpecs = (product: ProductPublic, options: Record<string,
     ...(variantSku ? { _variantSku: variantSku } : {}),
     _purchaseMode: 'bundle',
     _bundleTitle: bundle.title,
-    _bundleItems: bundle.items.reduce((text, item, index) => (
-      `${text}${index > 0 ? ', ' : ''}${item.name} x${item.quantity || 1}`
-    ), ''),
+    _bundleItems: bundleItemsLabel(bundle.items),
   });
 };

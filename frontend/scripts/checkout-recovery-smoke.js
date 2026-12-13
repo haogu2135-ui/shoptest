@@ -150,12 +150,17 @@ async function checkLoginReplay(page, attempts) {
 async function checkBundleSwitch(page) {
   await page.evaluate(() => {
     const [line] = JSON.parse(localStorage.getItem('shop-guest-cart'));
-    line.selectedSpecs = JSON.stringify({ Size: 'S', _variantSku: 'S1', _purchaseMode: 'bundle' });
+    line.selectedSpecs = JSON.stringify({ Size: 'S', _variantSku: 'S1', _purchaseMode: 'bundle',
+      _bundleItems: JSON.stringify([{ name: 'Travel carrier', quantity: 2, productId: 12 }]) });
     line.price = 210;
     line.stock = 3;
     localStorage.setItem('shop-guest-cart', JSON.stringify([line]));
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByText(/Travel carrier x2/).first().waitFor({ state: 'attached', timeout: 10000 });
+  const text = await page.locator('body').innerText();
+  assert.match(text, /Travel carrier x2/);
+  assert.ok(!text.includes('"productId"'));
   await page.locator('.cart-page__changeOptionBtn:visible').first().click({ timeout: 10000 });
   const modal = page.locator('.cart-page__optionModal');
   const options = modal.locator('.cart-page__optionPill');

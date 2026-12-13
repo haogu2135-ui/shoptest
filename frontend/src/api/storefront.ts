@@ -99,7 +99,7 @@ import {
   MAX_CUSTOMER_NOTE_LENGTH,
   MAX_PRODUCT_QUESTION_LENGTH,
   MAX_REVIEW_COMMENT_LENGTH,
-  MAX_SELECTED_SPECS_LENGTH,
+  normalizeSelectedSpecsParam,
   NOTIFICATION_CACHE_MS,
   ORDER_ITEMS_CACHE_MS,
   ORDER_TRACK_CACHE_MS,
@@ -566,7 +566,7 @@ export const seckillApi = {
         {
             itemId: toPathId(payload.itemId),
             quantity: normalizeQuantityParam(payload.quantity),
-            selectedSpecs: normalizeTextParam(payload.selectedSpecs, MAX_SELECTED_SPECS_LENGTH) || undefined,
+            selectedSpecs: normalizeSelectedSpecsParam(payload.selectedSpecs) || undefined,
             shippingAddress: normalizeTextParam(payload.shippingAddress, 500),
             recipientName: normalizeTextParam(payload.recipientName, 120),
             recipientPhone: normalizeTextParam(payload.recipientPhone, 40),
@@ -590,10 +590,10 @@ const normalizeCartMergeItems = (items: CartMergeItemPayload[] = []): CartMergeI
         const productId = normalizePositiveInt(item?.productId);
         if (productId === null) continue;
         const selectedSpecs = item?.selectedSpecs
-            ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH)
+            ? normalizeSelectedSpecsParam(item.selectedSpecs)
             : '';
         const variantKey = item?.variantKey
-            ? normalizeTextParam(item.variantKey, MAX_SELECTED_SPECS_LENGTH)
+            ? normalizeSelectedSpecsParam(item.variantKey)
             : '';
         const sku = item?.sku ? normalizeTextParam(item.sku, 120) : '';
         if (item.sourceLineId !== undefined && !Number.isSafeInteger(item.sourceLineId)) {
@@ -617,7 +617,7 @@ const MAX_SAVED_CART_SYNC_ITEMS = 50;
 const normalizeSavedCartItemPayload = (item: SavedCartItemPayload) => {
     const productId = toPathId(item?.productId);
     const selectedSpecs = item?.selectedSpecs
-        ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH)
+        ? normalizeSelectedSpecsParam(item.selectedSpecs)
         : '';
     return {
         productId,
@@ -633,7 +633,7 @@ const normalizeSavedCartSyncItems = (items: SavedCartItemPayload[] = []) => {
         const productId = normalizePositiveInt(item?.productId);
         if (productId === null) continue;
         const selectedSpecs = item?.selectedSpecs
-            ? normalizeTextParam(item.selectedSpecs, MAX_SELECTED_SPECS_LENGTH)
+            ? normalizeSelectedSpecsParam(item.selectedSpecs)
             : '';
         normalized.push({
             productId,
@@ -654,7 +654,7 @@ export const cartApi = {
             params: {
                 productId: toPathId(productId),
                 quantity: normalizeQuantityParam(quantity),
-                selectedSpecs: selectedSpecs ? normalizeTextParam(selectedSpecs, MAX_SELECTED_SPECS_LENGTH) : undefined,
+                selectedSpecs: selectedSpecs ? normalizeSelectedSpecsParam(selectedSpecs) : undefined,
             },
         }, options)),
     merge: (items: CartMergeItemPayload[], options?: ApiRequestOptions) => {
@@ -679,7 +679,7 @@ export const cartApi = {
     updateQuantity: (cartItemId: number, quantity: number, options?: ApiRequestOptions) =>
         api.put('/cart/update', null, withRequestOptions({ params: { cartItemId: toPathId(cartItemId), quantity: normalizeQuantityParam(quantity) } }, options)),
     updateSpecs: (cartItemId: number, selectedSpecs: string | null, quantity?: number, options?: ApiRequestOptions) => {
-        const normalizedSpecs = selectedSpecs ? normalizeTextParam(selectedSpecs, MAX_SELECTED_SPECS_LENGTH) : '';
+        const normalizedSpecs = selectedSpecs ? normalizeSelectedSpecsParam(selectedSpecs) : '';
         const body: { selectedSpecs: string | null; quantity?: number } = {
             selectedSpecs: normalizedSpecs || null,
         };
@@ -1374,7 +1374,7 @@ export const couponApi = {
                     if (!productId) return null;
                     const quantity = normalizeBoundedPositiveInt(item?.quantity, 1, 999);
                     const unitPrice = normalizeNonNegativeNumberParam(item?.unitPrice);
-                    const selectedSpecs = normalizeTextParam(item?.selectedSpecs, MAX_SELECTED_SPECS_LENGTH);
+                    const selectedSpecs = normalizeSelectedSpecsParam(item?.selectedSpecs);
                     return {
                         productId,
                         quantity,

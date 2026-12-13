@@ -63,7 +63,7 @@ const normalizeSavedItem = (item: Partial<SavedForLaterItem>): SavedForLaterItem
     quantity: normalizeSavedItemQuantity(item.quantity),
     savedAt: normalizeSavedAt(item.savedAt),
     sourceCartItemId: normalizeSafeInteger(item.sourceCartItemId) ?? undefined,
-    selectedSpecs: item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : undefined,
+    selectedSpecs: item.selectedSpecs ? String(item.selectedSpecs).trim() : undefined,
   };
 };
 
@@ -101,8 +101,8 @@ export const mapSavedCartItemDto = (
     freeShipping: dto?.freeShipping ?? fallback?.freeShipping,
     freeShippingThreshold: dto?.freeShippingThreshold ?? fallback?.freeShippingThreshold,
     selectedSpecs: dto?.selectedSpecs
-      ? String(dto.selectedSpecs).trim().slice(0, 600)
-      : (fallback?.selectedSpecs ? String(fallback.selectedSpecs).trim().slice(0, 600) : undefined),
+      ? String(dto.selectedSpecs).trim()
+      : (fallback?.selectedSpecs ? String(fallback.selectedSpecs).trim() : undefined),
     savedAt: normalizeSavedAt(dto?.updatedAt ?? dto?.createdAt),
     sourceCartItemId: fallback?.id,
   };
@@ -249,7 +249,7 @@ export const removeSavedForLaterItem = (itemId: number) => {
 
 export const removeSavedForLaterProduct = (productId: number, selectedSpecs?: string | null) => {
   const normalizedProductId = normalizePositiveInteger(productId);
-  const normalizedSpecs = selectedSpecs ? String(selectedSpecs).trim().slice(0, 600) : '';
+  const normalizedSpecs = selectedSpecs ? String(selectedSpecs).trim() : '';
   if (normalizedProductId === null) return readSavedItems();
   const storedItems = readSavedItems();
   const items: SavedForLaterItem[] = [];

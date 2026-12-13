@@ -548,6 +548,7 @@ class Round8CommerceCoreHardeningTest {
 
         Order order = seckillService.purchase(50L, 11L, req, "seckill-key-1");
         assertEquals(8888L, order.getId());
+        verify(orderItemRepo).insert(org.mockito.ArgumentMatchers.argThat(line -> Integer.valueOf(1).equals(line.getStockUnitsPerQuantity())));
         verify(ledgerService).recordMovement(
                 eq(701L), eq("SECKILL"), eq(-2), eq(10), eq(8),
                 eq("ORDER"), eq("8888"), eq("SECKILL"), anyString());

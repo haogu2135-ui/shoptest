@@ -1277,7 +1277,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     const previousGuestSavedItems = authenticated ? [] : getSavedForLaterItems();
     const existingSavedItems = authenticated ? getActiveSavedForLaterItems() : [];
     const existingSavedIds = new Set(existingSavedItems.map((entry) => entry.id));
-    const normalizedItemSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : '';
+    const normalizedItemSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim() : '';
     const hadPreExistingSavedMatch = existingSavedItems.some(
       (entry) => entry.productId === item.productId && (entry.selectedSpecs || '') === normalizedItemSpecs,
     );

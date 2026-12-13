@@ -147,7 +147,7 @@ public class ProductVariantService {
 
     public void validateSelection(Product product, String selectedSpecs) {
         validateVariantCatalog(product);
-        Map<String, String> selected = parseSelectedSpecs(selectedSpecs);
+        Map<String, String> selected = parseSelectedSpecs(selectedSpecs, true);
         List<String> requiredOptions = requiredOptionNames(product);
         rejectUnknownSelectedKeys(selected, requiredOptions);
         String purchaseMode = selected.get("_purchaseMode");
@@ -181,12 +181,13 @@ public class ProductVariantService {
             if (resolveBundlePrice(product, selected) == null) {
                 throw new IllegalArgumentException("Selected bundle is unavailable");
             }
-            validateBundleMetadata(specs, selected);
+            validateBundleMetadata(product, specs, selected);
         }
     }
 
-    private void validateBundleMetadata(Map<String, String> specs, Map<String, String> selected) {
+    private void validateBundleMetadata(Product product, Map<String, String> specs, Map<String, String> selected) {
         String serverTitle = specs == null ? null : trimToNull(specs.get("bundle.title"));
+        if (serverTitle == null) serverTitle = trimToNull(product.getName());
         String clientTitle = trimToNull(selected.get("_bundleTitle"));
         if (clientTitle != null && (serverTitle == null || !serverTitle.equals(clientTitle))) {
             throw new IllegalArgumentException("Selected bundle title does not match product bundle");
@@ -203,7 +204,7 @@ public class ProductVariantService {
                 if (!bundleItemsMatch(serverItems, clientItems)) {
                     throw new IllegalArgumentException("Selected bundle items do not match product bundle");
                 }
-            } else if (!serverItemsRaw.equals(clientItemsRaw)) {
+            } else if (!serverItemsRaw.equals(clientItemsRaw) && !product.bundleItemsLabel().equals(clientItemsRaw)) {
                 throw new IllegalArgumentException("Selected bundle items do not match product bundle");
             }
         }
@@ -275,8 +276,8 @@ public class ProductVariantService {
         return true;
     }
 
-    public boolean increaseVariantStock(Product product, String selectedSpecs, Integer quantity) {
-        if (quantity == null || quantity <= 0) {
+    public boolean increaseVariantStockUnits(Product product, String selectedSpecs, int unitsToRestore) {
+        if (unitsToRestore <= 0) {
             throw new IllegalArgumentException("Invalid quantity");
         }
         List<Map<String, Object>> variants = product.getVariantsList();
@@ -284,7 +285,6 @@ public class ProductVariantService {
         if (!selected.isPresent()) {
             return false;
         }
-        int unitsToRestore = Math.multiplyExact(quantity, resolveStockUnitsPerQuantity(product, selectedSpecs));
         Map<String, Object> variant = selected.get();
         Integer stock = integerValue(variant.get("stock"));
         variant.put("stock", Math.addExact(stock == null ? 0 : stock, unitsToRestore));
@@ -296,7 +296,7 @@ public class ProductVariantService {
         if (selectedSpecs == null || selectedSpecs.trim().isEmpty()) {
             return null;
         }
-        Map<String, String> selected = parseSelectedSpecs(selectedSpecs);
+        Map<String, String> selected = parseSelectedSpecs(selectedSpecs, true);
         if (selected.isEmpty()) {
             return null;
         }
@@ -477,6 +477,10 @@ public class ProductVariantService {
     }
 
     private Map<String, String> parseSelectedSpecs(String selectedSpecs) {
+        return parseSelectedSpecs(selectedSpecs, false);
+    }
+
+    private Map<String, String> parseSelectedSpecs(String selectedSpecs, boolean strict) {
         if (selectedSpecs == null || selectedSpecs.trim().isEmpty()) {
             return Map.of();
         }
@@ -490,6 +494,10 @@ public class ProductVariantService {
             }
             return result;
         } catch (Exception e) {
+            String raw = selectedSpecs.trim();
+            if (strict && (raw.startsWith("{") || raw.startsWith("["))) {
+                throw new IllegalArgumentException("Invalid product options", e);
+            }
             return Map.of();
         }
     }

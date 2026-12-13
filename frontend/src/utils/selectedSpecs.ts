@@ -2,6 +2,7 @@ import type { Language } from '../i18n';
 import { getLocalizedOptionLabel } from './localizedProductOptions';
 import { reportNonBlockingError } from './nonBlockingError';
 import { formatProductSpecLabel } from './productSpecLabels';
+import { formatStoredBundleItems } from './bundle';
 
 const LEGACY_SELECTED_SPEC_PAIR_PATTERN = /(?:^|[;/|,]\s*|\s+)([^:=;/|,][^:=;/|,]*?)\s*[:=]\s*([^:=;/|,]+?)(?=\s*(?:[;/|,]|\s+[^:=;/|,]+?\s*[:=]|$))/g;
 
@@ -90,7 +91,8 @@ export const formatSelectedSpecs = (value?: string | null, t?: Translate, langua
     if (specs._purchaseMode === 'bundle') {
       const bundleLabel = t ? t('bundle.bundleDeal') : 'Bundle deal';
       if (bundleLabel) parts.push(bundleLabel);
-      if (specs._bundleItems) parts.push(specs._bundleItems);
+      const contents = specs._bundleItems && formatStoredBundleItems(specs._bundleItems);
+      if (contents) parts.push(contents);
     }
     if (specs._purchaseMode === 'subscribe') {
       parts.push(t ? t('subscription.subscribeSave') : 'Refill deal 20% off');

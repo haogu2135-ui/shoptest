@@ -60,6 +60,9 @@ public class CommerceSchemaConfig {
     }
 
     private void ensureOrderColumns() {
+        addColumnIfMissing("order_items", "stock_units_per_quantity", "INT NULL");
+        addColumnIfMissing("order_items", "returned_quantity", "INT NOT NULL DEFAULT 0");
+        addColumnIfMissing("order_items", "restocked_quantity", "INT NOT NULL DEFAULT 0");
         addColumnIfMissing("orders", "order_no", "VARCHAR(50) NULL");
         addColumnIfMissing("orders", "original_amount", "DECIMAL(10,2) NULL DEFAULT 0.00");
         addColumnIfMissing("orders", "discount_amount", "DECIMAL(10,2) NULL DEFAULT 0.00");

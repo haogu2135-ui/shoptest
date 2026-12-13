@@ -1,6 +1,14 @@
 import { formatSelectedSpecs, parseSelectedSpecs } from './selectedSpecs';
 
 describe('selectedSpecs', () => {
+  it('formats server bundle snapshots without exposing JSON or product IDs', () => {
+    const label = (contents: string) => formatSelectedSpecs(JSON.stringify({ _purchaseMode: 'bundle', _bundleItems: contents }));
+    expect(label('[{"name":"A","quantity":2,"productId":42},{"name":"B"}]')).toBe('Bundle deal / A x2, B x1');
+    expect(label('[{"name":')).toBe('Bundle deal');
+    expect(label('[{"name":{}},null]')).toBe('Bundle deal');
+    expect(label('A+B')).toBe('Bundle deal / A+B');
+  });
+
   it('trims primitive values and drops empty or object specs', () => {
     expect(parseSelectedSpecs(JSON.stringify({
       Size: ' Small ',

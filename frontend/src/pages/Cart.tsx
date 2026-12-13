@@ -405,7 +405,7 @@ const Cart: React.FC = () => {
     setRemovingItemIds((ids) => Array.from(new Set([...ids, item.id])));
     const existingSavedItems = readActiveSavedItemsSnapshot();
     const existingSavedIds = new Set(existingSavedItems.map((entry) => entry.id));
-    const normalizedItemSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : '';
+    const normalizedItemSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim() : '';
     const hadPreExistingSavedMatch = existingSavedItems.some(
       (entry) => entry.productId === item.productId && (entry.selectedSpecs || '') === normalizedItemSpecs,
     );
@@ -801,7 +801,7 @@ const Cart: React.FC = () => {
       for (const item of targetItems) {
         const existingSavedItems = readActiveSavedItemsSnapshot();
         const existingSavedIds = new Set(existingSavedItems.map((entry) => entry.id));
-        const normalizedSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim().slice(0, 600) : '';
+        const normalizedSpecs = item.selectedSpecs ? String(item.selectedSpecs).trim() : '';
         const hadPreExistingMatch = existingSavedItems.some(
           (entry) => entry.productId === item.productId && (entry.selectedSpecs || '') === normalizedSpecs,
         );

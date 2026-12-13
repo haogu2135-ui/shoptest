@@ -222,6 +222,8 @@ public class CartService implements CartModule {
         Long productId = product.getId();
         String normalizedSpecs = normalizeSelectedSpecs(selectedSpecs);
         productVariantService.validateSelection(product, normalizedSpecs);
+        String canonicalSpecs = productVariantService.canonicalizeSelection(product, normalizedSpecs);
+        if (canonicalSpecs != null) normalizedSpecs = canonicalSpecs;
         BigDecimal resolvedPrice = productVariantService.resolvePrice(product, normalizedSpecs);
         if (resolvedPrice == null) {
             throw new IllegalStateException("Invalid product price");
