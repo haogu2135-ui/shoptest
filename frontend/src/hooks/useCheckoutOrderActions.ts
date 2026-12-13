@@ -19,6 +19,7 @@ import {
   checkoutPaymentActions,
   checkoutConfirmationKey,
   getOrCreateCheckoutIdempotencyKey,
+  getCheckoutErrorResponse,
   isFinalCheckoutOrderError,
   isPurchasable,
   normalizeCheckoutEmail,
@@ -47,6 +48,8 @@ import { normalizePositiveProductId } from '../utils/cartUi';
 type PaymentMethodDetail = { value: string };
 
 type UseCheckoutOrderActionsParams = {
+  expectedTotalAmount: number;
+  onTotalChanged: (previous: number, current: number) => void;
   addresses: UserAddress[];
   cartItems: CartItem[];
   checkoutCartItemName: (item: Pick<CartItem, 'productId' | 'productName'>) => string;
@@ -116,6 +119,8 @@ const clearExpiredCheckoutSession = () => {
  * - restore cart + rollback pending payment
  */
 export const useCheckoutOrderActions = ({
+  expectedTotalAmount,
+  onTotalChanged,
   addresses,
   cartItems,
   checkoutCartItemName,
@@ -345,6 +350,11 @@ export const useCheckoutOrderActions = ({
         }
       }
 
+      if (!Number.isFinite(expectedTotalAmount) || expectedTotalAmount < 0) {
+        showCheckoutMessage('error', t('pages.checkout.shippingFeeUnavailable'));
+        return;
+      }
+      const confirmedTotal = Number(expectedTotalAmount.toFixed(2));
       const checkoutIdempotencyKey = getOrCreateCheckoutIdempotencyKey();
       setSubmitting(true);
       try {
@@ -354,6 +364,7 @@ export const useCheckoutOrderActions = ({
         const normalizedGuestCouponCode = normalizeCheckoutText(guestPromoCode, 64).toUpperCase();
         const normalizedAuthCouponCode = hasToken ? normalizeCheckoutText(authPromoCode, 64).toUpperCase() : '';
         const guestCheckoutPayload = {
+          expectedTotalAmount: confirmedTotal,
           guestEmail: normalizedGuestEmail as string,
           guestName: normalizeCheckoutText(values.recipientName, 80),
           guestPhone: normalizeCheckoutPhone(values.phone),
@@ -366,6 +377,7 @@ export const useCheckoutOrderActions = ({
         };
         const orderRes = hasToken
           ? await orderApi.checkout({
+              expectedTotalAmount: confirmedTotal,
               cartItemIds: cartItems.map((item) => item.id),
               shippingAddress,
               recipientName: recipientPayload.recipientName,
@@ -441,6 +453,13 @@ export const useCheckoutOrderActions = ({
           return;
         }
         if (orderRes.data.status !== 'PENDING_PAYMENT') return;
+        // Older servers and idempotent replays can return an already-created order.
+        // Keep the recovery screen, but never open a payment at an unconfirmed price.
+        if (orderRes.data.totalAmount !== confirmedTotal) {
+          setPayment(null);
+          setPaymentCreateError(t('pages.checkout.reviewOrderTotal'));
+          return;
+        }
         let paymentRes;
         try {
           paymentRes = await paymentApi.create(
@@ -485,6 +504,13 @@ export const useCheckoutOrderActions = ({
         if (isFinalCheckoutOrderError(error)) {
           clearCheckoutIdempotencyKey();
           clearCheckoutPendingOrder();
+        }
+        const response = getCheckoutErrorResponse(error);
+        const current = response?.data?.currentTotalAmount;
+        if (response?.status === 409 && response.data?.code === 'CHECKOUT_TOTAL_CHANGED'
+          && typeof current === 'number' && Number.isFinite(current) && current >= 0) {
+          onTotalChanged(confirmedTotal, current);
+          return;
         }
         showCheckoutMessage('error', getApiErrorMessage(error, t('pages.checkout.orderCreateFailed'), language));
       } finally {

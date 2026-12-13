@@ -237,6 +237,7 @@ export const isPurchasable = (item: CartItem) =>
 type CheckoutErrorResponseLike = {
   response?: {
     status?: unknown;
+    data?: { code?: unknown; currentTotalAmount?: unknown };
   };
 };
 

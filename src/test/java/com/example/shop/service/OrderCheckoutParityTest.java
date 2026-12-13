@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -102,6 +103,79 @@ class OrderCheckoutParityTest {
             order.setId(42L);
             return 1;
         }).when(orderRepository).insert(any(Order.class));
+    }
+
+    @Test
+    void memberRejectsChangedShippingBeforeInsertingOrderOrRemovingCart() {
+        Product product = simpleProduct(3L, new BigDecimal("100.00"), null);
+        CartItem line = cartItem(1L, 7L, 3L, 1, null);
+        when(cartItemMapper.findByIds(List.of(1L))).thenReturn(List.of(line));
+        when(cartItemMapper.findByIdsForUpdate(List.of(1L))).thenReturn(List.of(line));
+        when(productRepository.findAllByIdForUpdate(List.of(3L))).thenReturn(List.of(product));
+        when(productRepository.decreaseStock(3L, 1)).thenReturn(1);
+        CheckoutRequest request = checkoutRequest(7L, List.of(1L));
+        request.setExpectedTotalAmount(new BigDecimal("100.00"));
+        CheckoutTotalChangedException conflict = assertThrows(CheckoutTotalChangedException.class,
+                () -> orderService.checkout(request));
+        assertEquals(new BigDecimal("130.00"), conflict.getCurrentTotalAmount());
+        verify(orderRepository, never()).insert(any());
+        verify(cartItemMapper, never()).deleteByIds(any());
+    }
+
+    @Test
+    void guestDiscountChangeRollsBackStockOrderAndCouponBeforeRetry() {
+        org.h2.jdbcx.JdbcDataSource db = new org.h2.jdbcx.JdbcDataSource();
+        db.setURL("jdbc:h2:mem:quote_rollback;MODE=MySQL;DB_CLOSE_DELAY=-1");
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(db);
+        jdbc.execute("CREATE TABLE checkout_effects (effect VARCHAR(30))");
+        var proxy = new org.springframework.aop.framework.ProxyFactory(orderService);
+        proxy.setProxyTargetClass(true);
+        var tx = new org.springframework.transaction.interceptor.TransactionInterceptor();
+        tx.setTransactionManager(new org.springframework.jdbc.datasource.DataSourceTransactionManager(db));
+        tx.setTransactionAttributeSource(new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource());
+        proxy.addAdvice(tx);
+        OrderService transactional = (OrderService) proxy.getProxy();
+        User guest = new User();
+        guest.setId(99L);
+        guest.setEmail("guest@example.com");
+        guest.setStatus("GUEST");
+        when(userRepository.findByEmail(guest.getEmail())).thenReturn(Optional.of(guest));
+        when(productRepository.findAllByIdForUpdate(List.of(3L))).thenAnswer(inv ->
+                List.of(simpleProduct(3L, new BigDecimal("100.00"), null)));
+        when(productRepository.decreaseStock(3L, 1)).thenAnswer(inv -> jdbc.update("INSERT INTO checkout_effects VALUES ('stock')"));
+        doAnswer(inv -> {
+            ((Order) inv.getArgument(0)).setId(42L);
+            return jdbc.update("INSERT INTO checkout_effects VALUES ('order')");
+        }).when(orderRepository).insert(any(Order.class));
+        CouponService coupons = mock(CouponService.class);
+        ReflectionTestUtils.setField(orderService, "couponService", coupons);
+        when(coupons.resolveOrRedeemCodeForCheckout("SAVE", 99L, true))
+                .thenReturn(activeFullReductionCoupon(6L, 5L, BigDecimal.TEN));
+        when(coupons.useCoupon(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            jdbc.update("INSERT INTO checkout_effects VALUES ('coupon')");
+            return new CouponService.AppliedCoupon(6L, 5L, "SAVE", BigDecimal.TEN);
+        });
+        GuestCheckoutItemRequest item = new GuestCheckoutItemRequest();
+        item.setProductId(3L);
+        item.setQuantity(1);
+        GuestCheckoutRequest request = new GuestCheckoutRequest();
+        request.setGuestEmail(guest.getEmail());
+        request.setGuestName("Guest Shopper");
+        request.setGuestPhone("5550102020");
+        request.setShippingAddress("100 Commerce St");
+        request.setPaymentMethod("STRIPE");
+        request.setItems(List.of(item));
+        request.setCouponCode("SAVE");
+        request.setExpectedTotalAmount(BigDecimal.ZERO);
+        CheckoutTotalChangedException conflict = assertThrows(CheckoutTotalChangedException.class,
+                () -> transactional.guestCheckout(request));
+        assertEquals(new BigDecimal("120.00"), conflict.getCurrentTotalAmount());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM checkout_effects", Integer.class));
+        verify(orderItemRepository, never()).insertBatch(any());
+        request.setExpectedTotalAmount(new BigDecimal("120"));
+        assertEquals(new BigDecimal("120.00"), transactional.guestCheckout(request).getTotalAmount());
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(DISTINCT effect) FROM checkout_effects", Integer.class));
+        jdbc.execute("DROP TABLE checkout_effects");
     }
 
     @Test
@@ -485,6 +559,7 @@ class OrderCheckoutParityTest {
 
         CheckoutRequest checkoutReq = checkoutRequest(7L, List.of(1L));
         checkoutReq.setCouponCode("SAVE20");
+        checkoutReq.setExpectedTotalAmount(new BigDecimal("110"));
         Order created = orderService.checkout(checkoutReq);
 
         assertEquals(901L, created.getUserCouponId());

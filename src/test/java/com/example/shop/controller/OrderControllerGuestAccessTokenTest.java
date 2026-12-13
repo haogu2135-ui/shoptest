@@ -52,6 +52,24 @@ class OrderControllerGuestAccessTokenTest {
     }
 
     @Test
+    void guestCheckoutReportsRepricingAsANonCacheableConflict() throws Exception {
+        when(orderService.guestCheckout(any(), any())).thenThrow(
+                new com.example.shop.service.CheckoutTotalChangedException(new java.math.BigDecimal("120.25")));
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .post("/orders/checkout/guest").contentType("application/json").content(
+                        new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(Map.of(
+                                "guestEmail", "guest@example.com", "guestName", "Alex", "guestPhone", "5551234567",
+                                "shippingAddress", "1 Main Street", "paymentMethod", "STRIPE", "expectedTotalAmount", 100,
+                                "items", java.util.List.of(Map.of("productId", 3, "quantity", 1)))))).andReturn().getResponse();
+        assertEquals(409, response.getStatus());
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertEquals("CHECKOUT_TOTAL_CHANGED", body.get("code").asText());
+        assertEquals("120.25", body.get("currentTotalAmount").asText());
+    }
+
+    @Test
     void successfulEmailTrackingIssuesGuestAccessToken() {
         OrderTrackResponse tracked = new OrderTrackResponse(
                 mock(OrderCustomerResponse.class), Collections.emptyList(), false, null);

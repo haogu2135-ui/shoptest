@@ -944,6 +944,7 @@ export const orderApi = {
         return request;
     },
     checkout: (payload: {
+        expectedTotalAmount?: number;
         cartItemIds: number[];
         shippingAddress: string;
         paymentMethod: string;
@@ -964,6 +965,7 @@ export const orderApi = {
         const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
         const normalizedCouponCode = normalizeTextParam(payload.couponCode, MAX_COUPON_CODE_LENGTH).toUpperCase();
         return api.post<OrderCustomer>('/orders/checkout/me', {
+            expectedTotalAmount: payload.expectedTotalAmount,
             cartItemIds: normalizePositiveIntList(payload.cartItemIds, 100),
             shippingAddress: normalizeTextParam(payload.shippingAddress, 500),
             recipientName: normalizeTextParam(payload.recipientName, 120),
@@ -978,6 +980,7 @@ export const orderApi = {
         }, checkoutIdempotencyConfig(options)).finally(clearCouponCache);
     },
     guestCheckout: (payload: {
+        expectedTotalAmount?: number;
         guestEmail: string;
         guestName: string;
         guestPhone: string;
@@ -1000,6 +1003,7 @@ export const orderApi = {
         const normalizedCustomerNote = normalizeTextParam(payload.customerNote, MAX_CUSTOMER_NOTE_LENGTH);
         const normalizedCouponCode = normalizeTextParam(payload.couponCode, MAX_COUPON_CODE_LENGTH).toUpperCase();
         return api.post<OrderCustomer>('/orders/checkout/guest', {
+            expectedTotalAmount: payload.expectedTotalAmount,
             guestEmail,
             guestName: normalizeTextParam(payload.guestName, 120),
             guestPhone: normalizeTextParam(payload.guestPhone, 60),

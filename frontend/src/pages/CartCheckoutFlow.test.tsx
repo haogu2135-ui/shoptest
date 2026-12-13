@@ -230,6 +230,8 @@ jest.mock('../i18n', () => {
     'pages.checkout.nextActionTitle': 'Next action',
     'pages.checkout.noValidCoupons': 'No valid coupons',
     'pages.checkout.orderCreated': 'Order created',
+    'pages.checkout.totalChanged': 'Your total has changed',
+    'pages.checkout.reviewCart': 'Review cart',
     'pages.checkout.orderCreateFailed': 'Order create failed',
     'pages.checkout.orderSummary': 'Order summary',
     'pages.checkout.payable': 'Payable',
@@ -1711,6 +1713,7 @@ ${recoveryAdds}`;
     });
 
     expect(orderApi.guestCheckout).toHaveBeenCalledWith({
+      expectedTotalAmount: 55,
       guestEmail: 'guest@example.com',
       guestName: 'Guest Buyer',
       guestPhone: '5551234567',
@@ -1806,6 +1809,31 @@ ${recoveryAdds}`;
       orderNo: 'GUEST-1001',
       status: 'PENDING_PAYMENT',
     }));
+  });
+
+  it('shows both totals on guest repricing without consuming the draft, cart or starting payment', async () => {
+    mockGuestCartItems = [guestCartItem];
+    mockCheckoutCartItemIds = [guestCartItem.id];
+    const draft = JSON.stringify({ guestEmail: 'guest@example.com', recipientName: 'Guest Buyer',
+      phone: '555-123-4567', postalCode: '100000', region: guestCheckoutRegionPath, shippingAddress: '88 Guest Road' });
+    mockSessionStorage.checkoutGuestDraft = draft;
+    window.sessionStorage.setItem('checkoutGuestDraft', draft);
+    setPaymentChannels('MERCADO_PAGO', 'Mercado Pago');
+    (orderApi.guestCheckout as jest.Mock).mockRejectedValueOnce({ response: { status: 409,
+      data: { code: 'CHECKOUT_TOTAL_CHANGED', currentTotalAmount: 63.25 } } });
+    renderWithRouter(<Checkout />, '/checkout');
+    await screen.findAllByText('Guest Bowl');
+    fireEvent.change(screen.getByLabelText('Postal code'), { target: { value: '100000' } });
+    await waitForCondition(() => expect(getPrimarySubmitButton()).not.toBeDisabled());
+    fireEvent.click(getPrimarySubmitButton());
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Your total has changed');
+    expect(dialog).toHaveTextContent('$55.00');
+    expect(dialog).toHaveTextContent('$63.25');
+    expect(removeGuestCartItems).not.toHaveBeenCalled();
+    expect(paymentApi.create).not.toHaveBeenCalled();
+    expect(mockSessionStorage.checkoutIdempotencyKey).toBeUndefined();
+    expect(JSON.parse(mockSessionStorage.checkoutGuestDraft).shippingAddress).toBe('88 Guest Road');
   });
 
   it('keeps the checkout idempotency key when guest order creation has a transient server error', async () => {
@@ -2026,6 +2054,7 @@ ${recoveryAdds}`;
     });
 
     expect(orderApi.checkout).toHaveBeenCalledWith({
+      expectedTotalAmount: 45,
       cartItemIds: [memberCartItem.id],
       shippingAddress: 'Member Buyer / 5552223333 / \u4e2d\u56fd \u5317\u4eac\u5e02 \u671d\u9633\u533a 100000 1 Member Way',
       recipientName: 'Member Buyer',

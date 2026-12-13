@@ -1926,12 +1926,14 @@ const { adminApi } = require('./admin');
     const { orderApi } = require('./index');
 
     await orderApi.checkout({
+      expectedTotalAmount: 0,
       cartItemIds: [1],
       shippingAddress: 'addr',
       paymentMethod: 'card',
     }, { idempotencyKey: '  idem_MyKey-ABC123:Retry.01 /drop ' });
 
     await orderApi.guestCheckout({
+      expectedTotalAmount: 150.25,
       guestEmail: 'guest@example.com',
       guestName: 'Guest',
       guestPhone: '5550100',
@@ -1940,6 +1942,8 @@ const { adminApi } = require('./admin');
       items: [{ productId: 2, quantity: 1 }],
     }, { idempotencyKey: 'ABC-DEF-123' });
 
+    expect(mockPost.mock.calls[0][1].expectedTotalAmount).toBe(0);
+    expect(mockPost.mock.calls[1][1].expectedTotalAmount).toBe(150.25);
     expect(mockPost.mock.calls[0][2]).toEqual({
       headers: { 'Idempotency-Key': 'idem_MyKey-ABC123:Retry.01drop' },
     });

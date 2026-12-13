@@ -35,6 +35,7 @@ jest.mock('../utils/checkoutHelpers', () => ({
 }));
 
 const makeParams = () => ({
+  expectedTotalAmount: 10, onTotalChanged: jest.fn(),
   addresses: [], cartItems: [{ id: 1, productId: 2, quantity: 1, productName: 'Food', price: 10, imageUrl: '', stock: 5 }],
   checkoutCartItemName: () => 'Food', getCheckoutRegionValue: () => [], getCheckoutTextValue: () => '',
   closeCheckoutRegionCascader: jest.fn(), createdOrder: null, language: 'en', mountedRef: { current: true },
@@ -123,9 +124,34 @@ test('retains an order completed after checkout unmounts without initiating paym
   expect(params.setCreatedOrder).not.toHaveBeenCalled();
 });
 
+test('blocks an automatic payment when a replay returns an order at a different price', async () => {
+  const order = { id: 99, orderNo: 'SO-99', totalAmount: 11, status: 'PENDING_PAYMENT' };
+  (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: order });
+  const params = makeParams();
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await act(async () => result.current.handleSubmit({ paymentMethod: 'STRIPE' }));
+  expect(params.setCreatedOrder).toHaveBeenCalledWith(order);
+  expect(params.setPaymentCreateError).toHaveBeenCalledWith('pages.checkout.reviewOrderTotal');
+  expect(persistCheckoutPendingOrder).toHaveBeenCalledWith(order, 'STRIPE', undefined, expect.any(Array), true);
+  expect(paymentApi.create).not.toHaveBeenCalled();
+  expect(params.onTotalChanged).not.toHaveBeenCalled();
+});
+
+test('a member repricing conflict preserves the cart and supports a new zero total', async () => {
+  (orderApi.checkout as jest.Mock).mockRejectedValueOnce({ response: { status: 409,
+    data: { code: 'CHECKOUT_TOTAL_CHANGED', currentTotalAmount: 0 } } });
+  const params = makeParams();
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await act(async () => result.current.handleSubmit({ paymentMethod: 'STRIPE' }));
+  expect(params.onTotalChanged).toHaveBeenCalledWith(10, 0);
+  expect(params.setCreatedOrder).not.toHaveBeenCalled();
+  expect(params.setCartItems).not.toHaveBeenCalled();
+  expect(paymentApi.create).not.toHaveBeenCalled();
+});
+
 test('does not redirect or discard recovery when payment returns after unmount', async () => {
   const request = deferred();
-  (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: { id: 99, orderNo: 'SO-99', status: 'PENDING_PAYMENT' } });
+  (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: { id: 99, orderNo: 'SO-99', totalAmount: 10, status: 'PENDING_PAYMENT' } });
   (paymentApi.create as jest.Mock).mockReturnValueOnce(request.promise);
   const params = makeParams();
   const { result, unmount } = renderHook(() => useCheckoutOrderActions(params));

@@ -4503,6 +4503,29 @@ body.checkout-page-active:not(.checkout-region-cascader-open) .ant-cascader-drop
 }
 
 
+.checkout-page__amountChange {
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.checkout-page__amountChange div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 0;
+}
+
+.checkout-page__amountChange div + div {
+  border-top: 1px solid #d9e2df;
+  font-weight: 700;
+}
+
+.checkout-page__amountChange dd {
+  margin: 0 0 0 auto;
+}
+
 /* Gate120: native ShopSelect coupon densify */
 .checkout-page__couponSelect.shop-select,
 .checkout-page__couponSelect.shop-select .shop-select__value {

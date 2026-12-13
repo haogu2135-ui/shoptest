@@ -226,6 +226,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [simulatingPayment, setSimulatingPayment] = useState(false);
   const [cancelingPayment, setCancelingPayment] = useState(false);
   const [rollbackConfirmOpen, setRollbackConfirmOpen] = useState(false);
+  const [changedTotal, setChangedTotal] = useState<{ previous: number; current: number } | null>(null);
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
   const [settledChannelKey, setSettledChannelKey] = useState<string | null>(null);
   const [paymentChannelsError, setPaymentChannelsError] = useState<string | null>(null);
@@ -1681,6 +1682,8 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     rollbackPendingPayment,
     simulatePayment,
   } = useCheckoutOrderActions({
+    expectedTotalAmount: effectivePayableAmount,
+    onTotalChanged: (previous, current) => setChangedTotal({ previous, current }),
     addresses,
     cartItems,
     checkoutCartItemName,
@@ -2086,6 +2089,25 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
 
   return (
     <CheckoutBillingContext.Provider value={billingContextValue}>
+      {changedTotal && (
+        <ShopConfirm
+          open
+          title={t('pages.checkout.totalChanged')}
+          description={<>
+            <dl className="checkout-page__amountChange">
+              <div><dt>{t('pages.checkout.previousTotal')}</dt><dd>{formatMoney(changedTotal.previous)}</dd></div>
+              <div><dt>{t('pages.checkout.currentTotal')}</dt><dd>{formatMoney(changedTotal.current)}</dd></div>
+            </dl>
+            <p>{t('pages.checkout.recheckTotal')}</p>
+          </>}
+          okText={t('pages.checkout.reviewCart')}
+          cancelText={t('common.close')}
+          closeLabel={t('common.close')}
+          className="profile-mobile-safe-modal checkout-page__rollbackConfirmModal"
+          onOk={() => navigate('/cart')}
+          onCancel={() => setChangedTotal(null)}
+        />
+      )}
       <CheckoutMainShell {...shellProps} isZeroPayable={isZeroPayable} />
     </CheckoutBillingContext.Provider>
   );
