@@ -73,7 +73,7 @@ export const useCheckoutPaymentLifecycle = ({
   useEffect(() => {
     if (!paymentId) return;
     clearCheckoutIdempotencyKey();
-    if (recoveryStatus === 'PAID' || recoveryStatus === 'REFUNDED') {
+    if (['PAID', 'REFUNDING', 'REFUNDED', 'CANCELLED'].includes(recoveryStatus)) {
       clearCheckoutPendingOrder();
     }
   }, [paymentId, recoveryStatus]);

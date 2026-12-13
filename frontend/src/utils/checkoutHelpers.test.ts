@@ -1,7 +1,24 @@
 import {
+  checkoutPaymentActions,
   deriveCheckoutDeliveryPromise,
   resolveCheckoutDeliveryLocale,
 } from './checkoutHelpers';
+
+describe('checkout payment eligibility', () => {
+  const payment = { status: 'PENDING', paymentUrl: 'https://pay.example/checkout' };
+  it.each(['PAID', 'REFUNDING', 'REFUNDED', 'RECONCILE_REQUIRED', 'CANCELLED', 'UNKNOWN'])('blocks stale actions for %s', status => {
+    expect(checkoutPaymentActions('PENDING_PAYMENT', { ...payment, status })).toEqual({ canOpen: false, canRetry: false });
+  });
+  it.each(['CANCELLED', 'PAID', 'PENDING_SHIPMENT', 'COMPLETED'])('checks the order even when payment still says pending: %s', status => {
+    expect(checkoutPaymentActions(status, payment)).toEqual({ canOpen: false, canRetry: false });
+  });
+  it('separates a fresh payment attempt from opening an invalid link', () => {
+    expect(checkoutPaymentActions('PENDING_PAYMENT', payment)).toEqual({ canOpen: true, canRetry: true });
+    for (const change of [{ status: 'EXPIRED' }, { status: 'FAILED' }, { expiresAt: '2000-01-01' }, { expiresAt: 'broken' }]) {
+      expect(checkoutPaymentActions('PENDING_PAYMENT', { ...payment, ...change })).toEqual({ canOpen: false, canRetry: true });
+    }
+  });
+});
 
 describe('checkoutHelpers delivery locale formatting', () => {
   it('maps active UI language to the matching delivery date locale', () => {

@@ -16,6 +16,7 @@ import {
   buildGuestRestoreCartLine,
   clearCheckoutIdempotencyKey,
   clearCheckoutPendingOrder,
+  checkoutPaymentActions,
   getOrCreateCheckoutIdempotencyKey,
   isFinalCheckoutOrderError,
   isPurchasable,
@@ -463,7 +464,7 @@ export const useCheckoutOrderActions = ({
         setPayment(paymentRes.data);
         clearCheckoutIdempotencyKey();
         showCheckoutMessage('success', t('pages.checkout.orderCreated'));
-        if (paymentRes.data.paymentUrl) {
+        if (paymentRes.data.paymentUrl && checkoutPaymentActions(orderRes.data.status, paymentRes.data).canOpen) {
           if (!navigateToCommercialPaymentUrl(paymentRes.data.paymentUrl)) {
             showCheckoutMessage('error', t('pages.payment.failed'));
           }
@@ -499,6 +500,7 @@ export const useCheckoutOrderActions = ({
   };
 
   const retryCreatePayment = async () => {
+    if (!checkoutPaymentActions(createdOrder?.status, payment).canRetry) return;
     if (submittingRef.current || rollbackInFlight.current || paymentSimulatingRef.current) return;
     if (!mountedRef.current || !createdOrder || paymentRetryingRef.current) return;
     paymentRetryingRef.current = true;
@@ -513,7 +515,8 @@ export const useCheckoutOrderActions = ({
       clearCheckoutIdempotencyKey();
       setPaymentCreateError(null);
       showCheckoutMessage('success', t('pages.checkout.paymentReady'));
-      if (paymentRes.data.paymentUrl && !navigateToCommercialPaymentUrl(paymentRes.data.paymentUrl)) {
+      if (paymentRes.data.paymentUrl && checkoutPaymentActions(createdOrder.status, paymentRes.data).canOpen
+        && !navigateToCommercialPaymentUrl(paymentRes.data.paymentUrl)) {
         showCheckoutMessage('error', t('pages.payment.failed'));
       }
     } catch (error: unknown) {
@@ -530,6 +533,11 @@ export const useCheckoutOrderActions = ({
   };
 
   const openPaymentUrl = () => {
+    if (rollbackInFlight.current || paymentRetryingRef.current) return;
+    if (!checkoutPaymentActions(createdOrder?.status, payment).canOpen) {
+      showCheckoutMessage('warning', t('pages.checkout.paymentRecoveryNextRetry'));
+      return;
+    }
     if (payment?.paymentUrl && !navigateToCommercialPaymentUrl(payment.paymentUrl)) {
       showCheckoutMessage('error', t('pages.payment.failed'));
     }
@@ -639,7 +647,7 @@ export const useCheckoutOrderActions = ({
 
   const handleRollbackConfirm = async () => {
     if (!mountedRef.current || rollbackInFlight.current || submittingRef.current || paymentRetryingRef.current || paymentSimulatingRef.current) return;
-    if (payment?.status === 'PAID' || payment?.status === 'RECONCILE_REQUIRED') return;
+    if (!checkoutPaymentActions(createdOrder?.status, payment).canRetry) return;
     if (!createdOrder || createdOrder.status !== 'PENDING_PAYMENT') return;
     if (submittedCartAuthenticatedRef.current === true && !hasAuthenticatedCartSession()) {
       showCheckoutMessage('error', t('pages.checkout.authExpired'));

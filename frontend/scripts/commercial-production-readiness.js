@@ -182,9 +182,9 @@ function request(urlString, options = {}) {
 }
 
 function looksLikeShopStorefront(body) {
-  return /ShopMX|shop-frontend|main\.[a-f0-9]+\.js|Pet Store|pet essentials/i.test(
-    String(body || ''),
-  );
+  return /<title[^>]*>[^<]*ShopMX/i.test(body)
+    && /<div\b[^>]*\bid=["']root["']/i.test(body)
+    && /<script\b[^>]*\bsrc=["'][^"']*\/static\/js\/main\.[a-f0-9]+\.js/i.test(body);
 }
 
 async function probeCanonicalProductionHost() {
@@ -296,7 +296,7 @@ async function probeProduction() {
   }
 
   const home = await request(`${productionBase}/`, { timeout: 25000 });
-  const reachable = home.status > 0 && !home.error;
+  const reachable = home.status === 200 && !home.error && looksLikeShopStorefront(home.body);
   const bodyHint = String(home.body || '').slice(0, 80).replace(/\s+/g, ' ');
   const cfStatusHints = {
     521: 'status=521 Cloudflare cannot connect to origin (wrong origin IP/port most common; origin may still be healthy on public IP)',
@@ -364,8 +364,8 @@ async function diagnoseCloudflareOriginGap(publicHome) {
     headers: { Host: originHost },
     rejectUnauthorized: false,
   });
-  const httpOk = httpProbe.status === 200;
-  const httpsOk = httpsProbe.status === 200;
+  const httpOk = httpProbe.status === 200 && looksLikeShopStorefront(httpProbe.body);
+  const httpsOk = httpsProbe.status === 200 && looksLikeShopStorefront(httpsProbe.body);
   const publicStatus = publicHome && publicHome.status ? publicHome.status : 0;
   const publicErr = publicHome && publicHome.error ? publicHome.error : '';
   const publicIsCfFailure = publicStatus === 521
@@ -640,17 +640,17 @@ async function probeOriginEdgeDual() {
   const originBase = getOriginEdgeBase();
   const originHost = getOriginEdgeHost();
   const home = await requestOriginEdge('/', { timeout: 8000 });
-  const ok = home.status === 200;
+  const ok = home.status === 200 && looksLikeShopStorefront(home.body);
   soft(
     'origin edge dual-stack probe',
     ok,
     ok
       ? `status=200 base=${originBase} host=${originHost}`
-      : `status=${home.status || 0} err=${home.error || ''} base=${originBase}`,
+      : `status=${home.status || 0} err=${home.error || 'storefront missing'} base=${originBase}`,
   );
   if (!ok) {
-    soft('origin edge CWV measurement', false, 'skipped — origin edge unreachable');
-    return;
+    soft('origin edge CWV measurement', false, 'skipped — storefront unavailable');
+    return false;
   }
   // Reuse Playwright CWV against origin edge by temporarily mapping host.
   let playwright;
@@ -658,7 +658,7 @@ async function probeOriginEdgeDual() {
     playwright = requireDependency('playwright');
   } catch (error) {
     soft('origin edge CWV measurement', false, 'playwright unavailable');
-    return;
+    return true;
   }
   let browser;
   try {
@@ -728,10 +728,8 @@ async function probeOriginEdgeDual() {
       try { await browser.close(); } catch (err) { /* ignore */ }
     }
   }
+  return true;
 }
-
-
-
 
 async function probeOriginEdgeHtmlSecurityHeaders() {
   // Commercial security: SPA shell must keep CSP + clickjacking/MIME sniffing guards even when
@@ -1177,13 +1175,14 @@ async function main() {
   await probeCanonicalProductionHost();
   await probeProduction();
   await probePublicCdnShipBar();
-  await probeOriginEdgeDual();
-  await probeOriginEdgeStaticCache();
-  await probeOriginEdgeHtmlNoCache();
-  await probeOriginEdgeHtmlSecurityHeaders();
-  await probeOriginEdgePublicAssetHeaders();
-  await probeOriginEdgeSecurityTxt();
-  await probeOriginEdgeAbsoluteShellSeo();
+  if (await probeOriginEdgeDual()) {
+    await probeOriginEdgeStaticCache();
+    await probeOriginEdgeHtmlNoCache();
+    await probeOriginEdgeHtmlSecurityHeaders();
+    await probeOriginEdgePublicAssetHeaders();
+    await probeOriginEdgeSecurityTxt();
+    await probeOriginEdgeAbsoluteShellSeo();
+  }
   await probeLocalWebhookContracts();
   probeProviderEvidence();
   const mobileArtifact = await probeLocalMobileReleaseArtifact();
@@ -1249,7 +1248,7 @@ async function main() {
   }
 }
 
-module.exports = { hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence };
+module.exports = { looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence };
 
 if (require.main === module) main().catch((error) => {
   logError('PRODUCTION_READINESS_CRASH', error);

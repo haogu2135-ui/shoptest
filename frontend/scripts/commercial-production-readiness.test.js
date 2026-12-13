@@ -1,5 +1,9 @@
 const assert = require('node:assert/strict');
-const { hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence } = require('./commercial-production-readiness');
+const { looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence } = require('./commercial-production-readiness');
+
+assert.equal(looksLikeShopStorefront('{"message":"API Server"}'), false);
+assert.equal(looksLikeShopStorefront('<title>ShopMX</title>'), false);
+assert.ok(looksLikeShopStorefront('<title>ShopMX</title><div id="root"></div><script defer src="/static/js/main.123abcd.js"></script>'));
 
 const ok = data => ({ status: 200, body: JSON.stringify(data) });
 const product = { id: 1, name: 'Food', stock: 5, price: 10 };

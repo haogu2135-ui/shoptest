@@ -97,6 +97,18 @@ export const isValidCheckoutPostalCode = isValidRegionalPostalCode;
 
 export const normalizeStatusCode = (status?: string) => String(status || '').trim().toUpperCase();
 
+export const checkoutPaymentActions = (
+  orderStatus?: string,
+  payment?: Pick<PaymentCustomer, 'status' | 'expiresAt' | 'paymentUrl'> | null,
+) => {
+  const order = normalizeStatusCode(orderStatus);
+  const status = normalizeStatusCode(payment?.status);
+  const canRetry = order === 'PENDING_PAYMENT' && (!payment || ['PENDING', 'EXPIRED', 'FAILED'].includes(status));
+  const validWindow = !payment?.expiresAt || Date.parse(payment.expiresAt) > Date.now();
+  const canOpen = canRetry && status === 'PENDING' && validWindow && Boolean(payment?.paymentUrl);
+  return { canRetry, canOpen };
+};
+
 export const toSafeMoney = (value: unknown) => {
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric > 0 ? numeric : 0;

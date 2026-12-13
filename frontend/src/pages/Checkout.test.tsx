@@ -824,8 +824,8 @@ describe('Checkout payment availability', () => {
     expect(readCheckoutShellSource()).toContain("paymentStatusCode === 'RECONCILE_REQUIRED'");
     expect(readCheckoutSurfaceSource()).toContain("t('pages.checkout.paymentRecoveryReconcileRequired')");
     expect(readCheckoutSurfaceSource()).toContain("t('pages.checkout.paymentRecoveryNextReconcileRequired')");
-    expect(readCheckoutShellSource()).toContain('!isReconcileRequired && payment.paymentUrl');
-    expect(readCheckoutShellSource()).toContain('!isReconcileRequired && paymentSimulationEnabled');
+    expect(readCheckoutShellSource()).toContain('const { canOpen, canRetry } = checkoutPaymentActions(createdOrder.status, payment)');
+    expect(readCheckoutShellSource()).toContain("canRetry && paymentStatusCode === 'PENDING' && !expired && paymentSimulationEnabled");
   });
 
   it('keeps checkout payment actions guarded by synchronous in-flight latches', () => {

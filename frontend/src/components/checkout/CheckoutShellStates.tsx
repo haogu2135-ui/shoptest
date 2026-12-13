@@ -13,6 +13,7 @@ import {
   buildCheckoutActionAriaLabel,
   buildCheckoutOrderActionContext,
   buildCheckoutPaymentRecoveryCopy,
+  checkoutPaymentActions,
   formatCheckoutDateTime,
   getCheckoutPaymentStatusColor,
   formatCheckoutPaymentStatusLabel,
@@ -240,7 +241,13 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
   onOpenSupport,
   onOpenPaymentInstructions,
 }) => {
-  const paid = payment.status === 'PAID';
+  const { canOpen, canRetry } = checkoutPaymentActions(createdOrder.status, payment);
+  const orderStatus = normalizeStatusCode(createdOrder.status);
+  const paymentStatusCode = normalizeStatusCode(payment.status);
+  const closedStatus = paymentStatusCode === 'REFUNDED' || ['REFUNDED', 'RETURNED'].includes(orderStatus) ? 'REFUNDED'
+    : paymentStatusCode === 'REFUNDING' || orderStatus === 'RETURN_REFUNDING' ? 'REFUNDING'
+      : orderStatus === 'CANCELLED' || paymentStatusCode === 'CANCELLED' ? 'CANCELLED' : null;
+  const paid = !closedStatus && (paymentStatusCode === 'PAID' || ['PAID', 'PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED'].includes(orderStatus));
   const orderPaymentContext = buildCheckoutOrderActionContext({
     orderNo: createdOrder.orderNo,
     orderId: createdOrder.id,
@@ -257,17 +264,18 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
   const simulatePaymentActionLabel = buildCheckoutActionAriaLabel(t('pages.checkout.simulatePay'), orderPaymentContext);
   const paymentExpiresAtText = formatCheckoutDateTime(payment.expiresAt, dateLocale);
   const paymentRecovery = getPaymentRecoveryState(payment);
-  const paymentStatusCode = normalizeStatusCode(payment.status);
-  const isReconcileRequired = paymentStatusCode === 'RECONCILE_REQUIRED';
+  const isReconcileRequired = paymentStatusCode === 'RECONCILE_REQUIRED' || (!canRetry && !paid && !closedStatus);
+  const expired = paymentStatusCode === 'EXPIRED' || paymentRecovery.isExpired;
+  const failed = paymentStatusCode === 'FAILED';
   const recoveryCopy = buildCheckoutPaymentRecoveryCopy({
     paid,
     isReconcileRequired,
-    paymentRecovery,
-    hasPaymentUrl: Boolean(payment.paymentUrl),
+    paymentRecovery: { ...paymentRecovery, isExpired: expired, minutesLeft: expired ? 0 : paymentRecovery.minutesLeft },
+    hasPaymentUrl: canOpen,
     t,
   });
   const paymentRecoveryTone = recoveryCopy.tone;
-  const paymentRecoveryStatusText = recoveryCopy.statusText;
+  const paymentRecoveryStatusText = failed ? t('pages.paymentInstructions.failedTitle') : recoveryCopy.statusText;
   const paymentRecoveryWindowText = recoveryCopy.windowText;
   const paymentRecoveryNextText = recoveryCopy.nextText;
 
@@ -281,11 +289,11 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
       >
         <div className="checkout-page__resultIcon" aria-hidden="true" />
         <h1 className="checkout-page__resultTitle">
-          {paid
+          {closedStatus ? t(`status.${closedStatus}`) : paid
             ? t('pages.checkout.paidTitle')
             : isReconcileRequired
               ? t('pages.checkout.paymentRecoveryReconcileRequired')
-              : t('pages.checkout.pendingTitle')}
+              : failed || expired ? paymentRecoveryStatusText : t('pages.checkout.pendingTitle')}
         </h1>
         <p className="checkout-page__resultSubtitle">
           {isReconcileRequired
@@ -296,7 +304,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
             })}
         </p>
         <div className="checkout-page__resultExtra">
-          {!paid && !isReconcileRequired && payment.paymentUrl ? (
+          {canOpen ? (
             <ShopButton type="primary" key="pay" loading={paying} aria-label={openPaymentActionLabel} title={openPaymentActionLabel} onClick={onOpenPayment}>
               {t('pages.checkout.openPayment')}
             </ShopButton>
@@ -312,7 +320,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
           </ShopButton>
         </div>
       </section>
-      <section className="checkout-page__paymentRecovery" aria-label={t('pages.checkout.paymentRecoveryTitle')}>
+      {!closedStatus && <section className="checkout-page__paymentRecovery" aria-label={t('pages.checkout.paymentRecoveryTitle')}>
         <div className="shop-panel__head">
           <div className="shop-panel__title">{t('pages.checkout.paymentRecoveryTitle')}</div>
         </div>
@@ -338,11 +346,6 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
         </div>
         {!paid ? (
           <div className="checkout-page__paymentRecoveryActions">
-            {!isReconcileRequired && payment.paymentUrl ? (
-              <ShopButton type="primary" aria-label={openPaymentActionLabel} title={openPaymentActionLabel} onClick={onOpenPayment}>
-                {t('pages.checkout.openPayment')}
-              </ShopButton>
-            ) : null}
             <ShopButton
               aria-label={`${t('pages.paymentInstructions.title')}: ${orderPaymentContext}`}
               title={t('pages.paymentInstructions.title')}
@@ -350,17 +353,17 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
             >
               {t('pages.paymentInstructions.title')}
             </ShopButton>
-            {!isReconcileRequired && paymentSimulationEnabled ? (
+            {canRetry && paymentStatusCode === 'PENDING' && !expired && paymentSimulationEnabled ? (
               <ShopButton loading={simulatingPayment} aria-label={simulatePaymentActionLabel} title={simulatePaymentActionLabel} onClick={onSimulatePayment}>
                 {t('pages.checkout.simulatePay')}
               </ShopButton>
             ) : null}
-            {!isReconcileRequired ? (
+            {canRetry ? (
               <ShopButton loading={paying} aria-label={retryPaymentActionLabel} title={retryPaymentActionLabel} onClick={onRetryPayment}>
                 {t('pages.checkout.retryPayment')}
               </ShopButton>
             ) : null}
-            {!isReconcileRequired && createdOrder.status === 'PENDING_PAYMENT' ? (
+            {canRetry ? (
               <ShopButton danger icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} disabled={paying || simulatingPayment} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
                 {t('pages.checkout.rollbackPaymentAction')}
               </ShopButton>
@@ -370,7 +373,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
             </ShopButton>
           </div>
         ) : null}
-      </section>
+      </section>}
       <section aria-label={t('pages.checkout.paymentCard')}>
         <div className="shop-panel__head">
           <div className="shop-panel__title">{t('pages.checkout.paymentCard')}</div>
@@ -390,8 +393,8 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
             </span>
           ) : null}
           <span className="checkout-page__text">{t('pages.checkout.paymentStatus')}: <ShopTag color={getCheckoutPaymentStatusColor(payment.status)}>{formatCheckoutPaymentStatusLabel(payment.status, t)}</ShopTag></span>
-          <span className="checkout-page__text checkout-page__paymentUrl">{t('pages.checkout.paymentLink')}: {formatPaymentUrlLabel(payment.paymentUrl)}</span>
-          {paymentExpiresAtText ? <span className="checkout-page__text">{t('pages.checkout.paymentExpiresAt')}: {paymentExpiresAtText}</span> : null}
+          {canOpen && <span className="checkout-page__text checkout-page__paymentUrl">{t('pages.checkout.paymentLink')}: {formatPaymentUrlLabel(payment.paymentUrl)}</span>}
+          {canRetry && paymentExpiresAtText ? <span className="checkout-page__text">{t('pages.checkout.paymentExpiresAt')}: {paymentExpiresAtText}</span> : null}
           {payment.transactionId ? <span className="checkout-page__text">{t('pages.checkout.transactionId')}: {payment.transactionId}</span> : null}
         </div>
       </section>

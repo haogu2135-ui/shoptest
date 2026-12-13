@@ -43,6 +43,7 @@ import { CheckoutMainShell } from '../components/checkout/CheckoutMainShell';
 import { CheckoutBillingContext } from '../components/checkout/CheckoutFormSections';
 import {
   buildCheckoutAddressGroupLabel,
+  checkoutPaymentActions,
   buildCheckoutMainShellProps,
   buildCheckoutLoadingShellProps,
   buildCheckoutPaymentPendingShellProps,
@@ -1782,8 +1783,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     );
   }
 
-  const rollbackDialog = createdOrder?.status === 'PENDING_PAYMENT' && rollbackConfirmOpen
-    && paymentStatus !== 'PAID' && paymentStatus !== 'RECONCILE_REQUIRED' ? (
+  const rollbackDialog = createdOrder && rollbackConfirmOpen && checkoutPaymentActions(createdOrder.status, payment).canRetry ? (
     <ShopConfirm
       open
       title={t('pages.checkout.rollbackPaymentTitle')}
