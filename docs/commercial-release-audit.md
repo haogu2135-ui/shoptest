@@ -4,13 +4,14 @@
 
 ## 本轮核验
 
-基线 `4f18b401`，仅做本地验证，未发布到生产。前端 Jest 已分批全量执行；TypeScript 为变更文件检查，后端为专项测试。
+基线 `4f18b401`，仅做本地验证，未发布到生产。后端全量分批执行；前端在首轮全量后对组合包改动做了专项回归。
 
 | 检查 | 结果 | 范围 |
 | --- | --- | --- |
 | 前端 Jest | 330 组、2663 项通过 | 工具、API、入口及语言包 88 组 1039 项，组件和 hooks 109 组 541 项，页面三批分别为 53 组 412 项、53 组 482 项和 27 组 189 项。 |
-| TypeScript | 42 个文件，0 项错误 | 对累计改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
-| 后端 Maven | 11 组、65 项通过，0 跳过 | 购物车、商品规格、稍后购买、金额、数量、事件及会员与访客待支付取消；不连接生产库。 |
+| 前端 Jest 追加回归 | 31 组、327 项通过 | 商品列表、详情、组合包、购物车、抽屉，含新增 3 项；与首轮用例有重叠，不累加。 |
+| TypeScript | 45 个文件，0 项错误 | 对累计改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
+| 后端 Maven | 335 组、1817 项通过，0 跳过 | 凭证检查独立执行，主批次 1816 项中 1 项因测试未注入支付仓库报错，补齐后重跑 PaymentFlowServiceTest 全部 77 项通过。按本轮最新 XML 去重。测试使用 H2、模拟数据与本地夹具，未连接生产库。 |
 | 基础设施 | 3 个镜像校验、11 项 Nginx 测试通过 | 仅检查本机已有镜像和容器配置，不证明正式域名已切换。 |
 | 隔离生产构建 | 通过，入口 `main.8bd80aab.js` | 包体积强制检查通过，初始 JS 143.1 KB gzip、CSS 18.9 KB gzip。 |
 | Chromium 本地交互 | 西语 320×568、英语 390×844、中文 1280×800 通过 | 直接加载最终压缩产物验证结账按钮文字、44 px 最小高度、无横向溢出、确认前不提交、仅一次撤销、恢复两件商品并清除快照。随后验证库存不足禁用保存、写入失败保留原规格、重试后数量与价格正确、抽屉读取新规格并切回原规格。模拟 API，未做人工视觉评审。 |
@@ -22,7 +23,9 @@
 for scope in 'src/(utils/|api/|locales/|[^/]+\.test\.)' 'src/(components|hooks)/' 'src/pages/[a-iA-I]' 'src/pages/[j-pJ-P]' 'src/pages/[q-zQ-Z]'; do
   scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand "$scope" --silent --no-color || break
 done
-scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx450m -XX:ActiveProcessorCount=1' ./mvnw -o -q -Dsurefire.enableProcessChecker=none -Dmaven.test.redirectTestOutputToFile=true -Dtest=CartMockInterceptorContractTest,CartQuantityInputContractTest,CartGuestRemovalEventContractTest,CartControllerClearResponseTest,CartControllerTest,CartMoneyPrecisionContractTest,CartServiceTest,SavedCartItemServiceTest,ProductVariantServiceTest,OrderControllerGuestAccessTokenTest,OrderControllerGuestAfterSaleAccessTest test
+scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand 'src/(.*[Cc]art|.*[Bb]undle|.*[Pp]roductDetail|.*[Pp]roductList)' --silent --no-color
+scripts/run-bounded-task.sh env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=1 GIT_CONFIG_KEY_1=core.packedGitLimit GIT_CONFIG_VALUE_1=32m MAVEN_OPTS='-Xmx310m -XX:ActiveProcessorCount=1' ./mvnw -o -q -DforkCount=0 -Dmaven.test.redirectTestOutputToFile=true -Dtest=SensitiveCredentialLeakContractTest test
+scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx390m -XX:ActiveProcessorCount=1 -Dspring.test.context.cache.maxSize=2' ./mvnw -o -q -DforkCount=0 -Dmaven.test.redirectTestOutputToFile=true '-Dtest=!SensitiveCredentialLeakContractTest' test
 ```
 
 ## 必须先解决的外部条件
@@ -35,6 +38,8 @@ scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx450m -XX:ActiveProcessorCount=1'
 
 ## 回归范围
 
+- 手动取消和过期取消必须在锁定订单后核对支付流水。即使订单仍显示待付款，已有付款、待核对、退款中或已退款流水时也不得直接取消和释放库存。待发货的免退款取消只接受明确的零金额，锁定后再次核对。
+- 先部署返回 `bundle.stockUnits` 的商品接口。组合包的可购数量按整包向下取整，库存流水按实际件数记录。验证两包各三件、两种规格共九件时，预扣后剩三件，退回后恢复九件，不误发到货提醒。
 - 会员与访客结账撤销需先部署 `POST /api/orders/{id}/cancel-pending` 和 `POST /api/orders/guest/{id}/cancel-pending`。不要回退到允许发起退款的通用取消接口。后端检查订单归属，非待付款订单应拒绝；最终更新仍由服务层锁定订单并校验状态。
 - 支付渠道首次加载或重试时，不应出现支付故障提示或允许提交。手动重试应重新请求。创建支付后，已失效的链接不得继续打开，已付款、退款中、已退款及待核对状态不得重试支付。
 - 撤销确认前不发请求。成功后清除订单恢复快照；恢复商品部分失败应提示核对购物车，不要再次取消或重复加购。

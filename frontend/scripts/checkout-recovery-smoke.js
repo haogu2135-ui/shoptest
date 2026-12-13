@@ -120,9 +120,18 @@ async function checkBundleSwitch(page) {
   const submit = modal.locator('.shop-modal__footer .ant-btn-primary');
   await options.nth(2).click({ timeout: 5000 });
   await modal.locator('.cart-option-summary__warning').waitFor({ timeout: 3000 });
+  const assertSummaryFits = async selector => {
+    assert.ok(await modal.locator(selector).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth + 1
+        && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+    }), `${selector} clipped`);
+  };
+  await assertSummaryFits('.cart-option-summary__warning');
   assert.ok(await submit.isDisabled());
   await options.nth(3).click();
   assert.match(await modal.locator('.cart-option-summary__amount').innerText(), /420/);
+  await assertSummaryFits('.cart-option-summary__amount');
   assert.ok(await submit.isEnabled());
   await submit.click();
   await modal.waitFor({ state: 'hidden', timeout: 4000 });
