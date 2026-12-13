@@ -2,14 +2,13 @@ import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } 
 import type { FormInstance } from 'antd/es/form';
 import { createApiAbortController, paymentApi } from '../api';
 import type { PaymentChannel } from '../types';
-import { createPaymentMethodDetails } from '../utils/paymentMethods';
 import {
   resolveCheckoutPaymentMethod,
   type CheckoutFormValues,
   type CheckoutTranslationFn,
 } from '../utils/checkoutHelpers';
 import { getApiErrorMessage } from '../utils/apiError';
-import { getSessionStorageItem, removeSessionStorageItem, setSessionStorageItem } from '../utils/safeStorage';
+import { getSessionStorageItem, setSessionStorageItem } from '../utils/safeStorage';
 import type { Language } from '../i18n';
 
 type CheckoutFormInstance = FormInstance<CheckoutFormValues>;
@@ -74,23 +73,17 @@ export const useCheckoutPaymentChannels = ({
       .then((res) => {
         if (!isCurrentPaymentChannelsRequest()) return;
         const channels = res.data;
-        const paymentMethodDetails = createPaymentMethodDetails(channels, { currency });
-        const allowedPaymentMethods = new Set<string>();
-        for (const method of paymentMethodDetails) allowedPaymentMethods.add(method.value);
         setPaymentChannels(channels);
         setPaymentChannelsError(null);
         const current = form.getFieldValue('paymentMethod');
         const rememberedMethod = getSessionStorageItem('checkoutPaymentMethod');
-        const bootstrapCandidate = rememberedMethod || (current && current !== 'STRIPE' ? current : null);
-        const nextMethod = resolveCheckoutPaymentMethod(bootstrapCandidate, channels, currency);
-        const allowed = allowedPaymentMethods.has(current);
-        if (nextMethod && (nextMethod !== current || !allowed)) {
+        const candidate = typeof current === 'string' && current ? current : rememberedMethod;
+        const nextMethod = resolveCheckoutPaymentMethod(candidate, channels, currency) || undefined;
+        if (nextMethod !== current) {
           form.setFieldsValue({ paymentMethod: nextMethod });
-          setSessionStorageItem('checkoutPaymentMethod', nextMethod);
-        } else if (!nextMethod && current) {
-          form.setFieldsValue({ paymentMethod: undefined });
-          removeSessionStorageItem('checkoutPaymentMethod');
         }
+        // Keep the prior choice across reloads until the shopper replaces it.
+        if (nextMethod) setSessionStorageItem('checkoutPaymentMethod', nextMethod);
         finishPaymentChannelsLoading();
       })
       .catch((error: unknown) => {

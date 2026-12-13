@@ -216,6 +216,8 @@ export const resolveCheckoutPaymentMethod = (
     for (const channel of marketChannels) {
       if (channel.code === candidate) return candidate;
     }
+    // A recommendation is a first-visit default, never consent to switch providers.
+    return '';
   }
   return getRecommendedPaymentMethod(channels, currency) || marketChannels[0]?.code || '';
 };

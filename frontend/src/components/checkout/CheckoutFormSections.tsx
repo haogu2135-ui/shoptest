@@ -184,7 +184,12 @@ export const CheckoutExpressPaymentGrid: React.FC<CheckoutExpressPaymentGridProp
     <div className="shop-panel__head">
       <div className="shop-panel__title">{t('pages.checkout.expressCheckout')}</div>
     </div>
-    <div className="checkout-page__paymentGrid" role="radiogroup" aria-label={t('pages.payment.title')} aria-required="true" aria-busy={paymentChannelsLoading}>
+    {paymentMethodsAvailable && !watchedPaymentMethod && (
+      <ShopAlert id="checkout-reselect-payment" role="alert" type="warning" showIcon
+        message={t('pages.checkout.paymentReselect')} />
+    )}
+    <div className="checkout-page__paymentGrid" role="radiogroup" aria-label={t('pages.payment.title')} aria-required="true" aria-busy={paymentChannelsLoading}
+      aria-describedby={paymentMethodsAvailable && !watchedPaymentMethod ? 'checkout-reselect-payment' : undefined}>
       {paymentChannelsLoading ? (
         <div className="checkout-page__channelLoading" role="status">
           <ShopIcon path={SI.safety} aria-hidden="true" />

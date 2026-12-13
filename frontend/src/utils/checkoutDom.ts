@@ -37,21 +37,18 @@ export const scrollCheckoutFieldIntoMobileView = (
   scrollCheckoutElementIntoMobileView(fallbackElementId, behavior);
 };
 
+export const focusCheckoutPaymentOptions = () => {
+  const option = document.querySelector<HTMLElement>(
+    '.checkout-page__expressCard [role="radio"][tabindex="0"], .checkout-page__expressCard button:not([role="radio"]):enabled',
+  );
+  option?.focus({ preventScroll: true });
+  option?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+};
+
 export const focusFirstCheckoutValidationError = (errorFields?: CheckoutValidationField[]) => {
   const firstFieldName = String(errorFields?.[0]?.name?.[0] || '');
   if (firstFieldName === 'paymentMethod') {
-    scrollCheckoutElementIntoView('checkout-payment-card');
-    const paymentOption = document.querySelector(
-      '#checkout-payment-card .checkout-page__paymentMethod, #checkout-payment-card button, #checkout-payment-card [role="radio"]',
-    ) as HTMLElement | null;
-    if (paymentOption && typeof paymentOption.focus === 'function') {
-      try {
-        paymentOption.focus({ preventScroll: true });
-      } catch (error) {
-        void error;
-        paymentOption.focus();
-      }
-    }
+    focusCheckoutPaymentOptions();
     return;
   }
   if (firstFieldName === 'guestEmail') {

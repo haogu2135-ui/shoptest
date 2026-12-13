@@ -2029,6 +2029,7 @@
       "postalCodePlaceholder": "ej. 10001",
       "paymentMethod": "Método de pago",
       "paymentRequired": "Selecciona un método de pago",
+      "paymentReselect": "Tu método de pago anterior ya no está disponible. Elige otro para continuar.",
       "recommendedPayment": "Recomendado",
       "localCard": "Tarjeta local de México",
       "unavailableSelected": "Algunos productos no tienen inventario o no están disponibles",

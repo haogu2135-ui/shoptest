@@ -37,7 +37,15 @@ async function checkCatalog(browser, language, width) {
   await refresh.finished();
   await page.locator('.cart-page__summaryFooter button:visible:enabled').first().waitFor();
   await page.locator(`a[href="/products/${id}"]:visible`).filter({ hasText: name }).first().waitFor();
-  await page.locator('.cart-page__summaryFooter button:visible').first().click();
+  const [channelsResponse] = await Promise.all([
+    page.waitForResponse(r => r.url().startsWith(`${origin}/api/payments/channels`) && r.ok()),
+    page.locator('.cart-page__summaryFooter button:visible').first().click(),
+  ]);
+  const channels = await channelsResponse.json();
+  assert.ok(channels.length > 0, 'Checkout needs at least one payment channel');
+  for (const channel of channels) {
+    assert.equal(channel.currency, 'MXN', `Unexpected settlement currency: ${channel.code}`);
+  }
   await page.waitForURL(`${origin}/checkout`);
   await page.locator('.checkout-page__mobilePayBar button:visible, .checkout-page__submitButton:visible').first().waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0].productName), name);

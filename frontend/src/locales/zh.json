@@ -2038,6 +2038,7 @@
       "postalCodePlaceholder": "例如：10001",
       "paymentMethod": "支付方式",
       "paymentRequired": "请选择支付方式",
+      "paymentReselect": "之前选择的支付方式暂不可用，请重新选择。",
       "recommendedPayment": "推荐",
       "localCard": "墨西哥本地卡",
       "unavailableSelected": "部分商品库存不足或不可购买",

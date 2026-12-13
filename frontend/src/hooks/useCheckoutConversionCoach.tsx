@@ -12,7 +12,7 @@ import {
   type CheckoutMoneyFormatter,
   type CheckoutTranslationFn,
 } from '../utils/checkoutHelpers';
-import { scrollCheckoutElementIntoView } from '../utils/checkoutDom';
+import { focusCheckoutPaymentOptions, scrollCheckoutElementIntoView } from '../utils/checkoutDom';
 import { useNativeBackHandler } from '../utils/nativeBack';
 import type { PaymentMethodDetail } from '../utils/paymentMethods';
 
@@ -39,7 +39,6 @@ type UseCheckoutConversionCoachParams = {
   paymentMethodsAvailable: boolean;
   paymentChannelsLoading: boolean;
   paymentMethodDetails: PaymentMethodDetail[];
-  recommendedPaymentMethod?: string | null;
   selectedAddressReady: boolean;
   selectedCoupon?: UserCoupon | null;
   selectedIsBestCoupon: boolean;
@@ -79,7 +78,6 @@ export const useCheckoutConversionCoach = ({
   paymentMethodsAvailable,
   paymentChannelsLoading,
   paymentMethodDetails,
-  recommendedPaymentMethod,
   selectedAddressReady,
   selectedCoupon,
   selectedIsBestCoupon,
@@ -177,7 +175,7 @@ export const useCheckoutConversionCoach = ({
     },
     {
       key: 'payment',
-      ready: paymentMethodsAvailable && Boolean(watchedPaymentMethod || recommendedPaymentMethod),
+      ready: paymentMethodsAvailable && Boolean(selectedPaymentDetail),
       label: t('pages.checkout.readinessPayment'),
       text: paymentChannelsLoading ? t('pages.checkout.paymentLoading') : !paymentMethodsAvailable
         ? t('pages.checkout.paymentUnavailable')
@@ -204,11 +202,9 @@ export const useCheckoutConversionCoach = ({
     giftUnlocked,
     paymentMethodsAvailable,
     paymentChannelsLoading,
-    recommendedPaymentMethod,
     selectedAddressReady,
     selectedPaymentDetail,
     t,
-    watchedPaymentMethod,
   ]);
 
   const checkoutReadinessScore = scoreCheckoutReadiness(checkoutReadinessItems);
@@ -267,7 +263,7 @@ export const useCheckoutConversionCoach = ({
     }
     if (action.key === 'payment') {
       closeCheckoutRegionCascader();
-      scrollCheckoutElementIntoView('checkout-payment-card');
+      focusCheckoutPaymentOptions();
       return;
     }
     if (action.key === 'savings') {

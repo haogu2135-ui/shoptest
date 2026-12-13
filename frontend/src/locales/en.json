@@ -1781,6 +1781,7 @@
       "postalCodePlaceholder": "e.g. 10001",
       "paymentMethod": "Payment method",
       "paymentRequired": "Select a payment method",
+      "paymentReselect": "Your previous payment method is unavailable. Choose another to continue.",
       "recommendedPayment": "Recommended",
       "localCard": "Mexican local card",
       "unavailableSelected": "Some products are out of stock or unavailable",

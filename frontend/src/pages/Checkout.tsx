@@ -372,7 +372,6 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     });
   }, []);
   const watchedPaymentMethodRaw = Form.useWatch('paymentMethod', form);
-  const watchedPaymentMethod = typeof watchedPaymentMethodRaw === 'string' ? watchedPaymentMethodRaw : undefined;
   const watchedGuestEmail = Form.useWatch('guestEmail', form);
   const watchedRecipientName = Form.useWatch('recipientName', form);
   const watchedPhone = Form.useWatch('phone', form);
@@ -391,6 +390,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     [currency, paymentChannels, paymentChannelsLoading],
   );
   const paymentMethodsAvailable = !paymentChannelsLoading && paymentMethodDetails.length > 0;
+  const watchedPaymentMethod = paymentMethodDetails.find(method => method.value === watchedPaymentMethodRaw)?.value;
   const isGuestCheckout = !hasAuthenticatedCartSession();
   const hasCheckoutItems = cartItems.length > 0;
   const openSupport = useCallback(() => {
@@ -1597,7 +1597,6 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     openSupport,
     paymentMethodsAvailable,
     paymentMethodDetails,
-    recommendedPaymentMethod,
     selectedAddressReady,
     selectedCoupon,
     selectedIsBestCoupon,
