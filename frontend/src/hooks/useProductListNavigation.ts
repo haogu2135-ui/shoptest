@@ -157,7 +157,7 @@ export const useProductListNavigation = ({
     if (nextLifeStage) params.set('lifeStage', nextLifeStage);
     if (nextPriceFilterTouched) {
       if (nextPriceRange[0] > 0) params.set('minPrice', String(nextPriceRange[0]));
-      if (nextMaxPrice !== null && nextMaxPrice !== undefined && nextMaxPrice > 0) {
+      if (nextMaxPrice !== null && nextMaxPrice !== undefined && nextMaxPrice >= 0) {
         params.set('maxPrice', String(nextMaxPrice));
       }
     }
@@ -254,6 +254,7 @@ export const useProductListNavigation = ({
           ? currentRange
           : normalizedRange;
       }
+      if (priceMax !== undefined) return currentRange;
       const previousMax = priceRangeMaxRef.current;
       const effectiveCeiling = Math.max(maxCatalogPrice, currentRange[1]);
       const followsCatalogMax = previousMax > 0 && currentRange[1] >= previousMax && maxCatalogPrice > previousMax;

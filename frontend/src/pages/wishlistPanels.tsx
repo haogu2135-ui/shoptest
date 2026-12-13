@@ -394,6 +394,9 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
     : wishlistStats.totalSavings;
   const scoped = Boolean(query.trim()) || statusFilter !== 'all';
   const batchLabel = scoped ? t('pages.wishlist.moveVisible', { count: directAddItems.length }) : addAllToCartActionLabel;
+  const mobileLabel = wishlistNextAction.tone === 'ready'
+    ? t('pages.wishlist.moveVisible', { count: directAddItems.length })
+    : wishlistNextAction.label;
   const onSaleDisplayCount = facets.onSaleItems.length;
   const filterPills: Array<{
     key: WishlistStatusFilter;
@@ -686,20 +689,24 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
     )}
     <div className={`wishlist-page__mobileAction wishlist-page__mobileAction--${wishlistNextAction.tone}`} aria-label={t('pages.wishlist.nextActionEyebrow')}>
       <span>
-        <span className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.nextActionEyebrow')}</span>
-        <span className="wishlist-page__text wishlist-page__text--strong">{wishlistNextAction.title}</span>
-        {directAddItems.length > 0 && <span className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}</span>}
+        {directAddItems.length > 0 ? (
+          <strong className="wishlist-page__text wishlist-page__mobileTotal">
+            {t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}
+          </strong>
+        ) : (
+          <span className="wishlist-page__text wishlist-page__text--strong">{wishlistNextAction.title}</span>
+        )}
       </span>
       <ShopButton
         type={wishlistNextAction.tone === 'ready' ? 'primary' : 'default'}
         icon={wishlistNextAction.tone === 'options' ? <ShopIcon path={SI.settings} /> : <ShopIcon path={SI.cart} />}
         loading={wishlistNextAction.tone === 'ready' && addingAllToCart}
         disabled={wishlistNextAction.disabled}
-        aria-label={wishlistNextActionLabel}
+        aria-label={`${mobileLabel}: ${wishlistNextAction.title}`}
         title={wishlistNextActionLabel}
         onClick={wishlistNextAction.action}
       >
-        {wishlistNextAction.tone === 'ready' ? t('pages.wishlist.moveVisible', { count: directAddItems.length }) : wishlistNextAction.label}
+        {mobileLabel}
       </ShopButton>
     </div>
     <ShopModal

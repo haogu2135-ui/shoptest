@@ -296,10 +296,21 @@
 
   .wishlist-page__mobileAction .ant-btn {
     min-height: 48px;
+    min-width: 0;
+    height: auto;
+    padding: 6px 8px;
     border-radius: 8px;
     font-weight: 800;
     white-space: normal;
     line-height: 1.15;
+  }
+
+  .wishlist-page__mobileAction .shop-button .shop-button__label,
+  .wishlist-page__mobileAction .wishlist-page__text.wishlist-page__mobileTotal {
+    min-width: 0;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
   }
 
   .wishlist-page__card .wishlist-page__body {

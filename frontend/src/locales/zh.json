@@ -1634,6 +1634,7 @@
       "priceMaxLabel": "最高价",
       "priceApplyRange": "应用",
       "priceRangeInvalid": "最低价不能高于最高价。",
+      "clearPrice": "清除价格筛选",
       "moreVariants": "+{count}",
       "selectVariantAria": "选择规格 {variant}",
       "recoverySuggestionsTitle": "试试热门搜索",

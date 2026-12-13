@@ -4876,6 +4876,7 @@
       "priceMaxLabel": "Max",
       "priceApplyRange": "Apply",
       "priceRangeInvalid": "Min price cannot exceed max price.",
+      "clearPrice": "Clear price range",
       "moreVariants": "+{count}",
       "selectVariantAria": "Select variant {variant}",
       "recoverySuggestionsTitle": "Try popular searches",

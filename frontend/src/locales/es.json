@@ -1351,6 +1351,7 @@
       "priceMaxLabel": "Máx.",
       "priceApplyRange": "Aplicar",
       "priceRangeInvalid": "El precio mínimo no puede superar al máximo.",
+      "clearPrice": "Quitar el filtro de precio",
       "moreVariants": "+{count}",
       "selectVariantAria": "Seleccionar variante {variant}",
       "recoverySuggestionsTitle": "Prueba búsquedas populares",

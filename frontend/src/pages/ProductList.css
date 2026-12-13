@@ -5943,6 +5943,13 @@ body .product-list__quickAddPopup.shop-select__popup {
   gap: 8px;
 }
 
+.product-list__priceHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
 .product-list__pricePresets {
   display: flex;
   flex-wrap: wrap;

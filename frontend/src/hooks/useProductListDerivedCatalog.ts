@@ -110,7 +110,9 @@ export const useProductListDerivedCatalog = ({
   );
 
   const hasOpenUpperBound = priceFilterTouched && priceMax === null && displayedPriceRange[0] > 0;
-  const priceFilterActive = hasOpenUpperBound || isPriceFilterActive(priceFilterTouched, displayedPriceRange, maxCatalogPrice);
+  // The current results may all cost less than the explicit URL ceiling.
+  const priceFilterActive = (priceFilterTouched && priceMax != null)
+    || isPriceFilterActive(priceFilterTouched, displayedPriceRange, maxCatalogPrice);
   const activeFilterCount = resolveActiveFilterCount(priceFilterActive, petSizes, materials, colors, brand, inStockOnly, minRating, petType, lifeStage);
   const activeRefinementCount = activeFilterCount + (categoryId ? 1 : 0);
 

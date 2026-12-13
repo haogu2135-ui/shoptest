@@ -875,6 +875,26 @@ describe('ProductList active result context', () => {
     categoryView.unmount();
   });
 
+  it('keeps an explicit ceiling visible on a filtered page and clears only the price', async () => {
+    mockMarketCurrency = 'MXN';
+    mockMarketRateFromMxn = 1;
+    (productApi.getPage as jest.Mock).mockResolvedValue({ data: {
+      items: [{ ...catalogProduct, name: 'Budget Toy', price: 150, effectivePrice: 150 }],
+      page: 0, size: 12, total: 1, totalPages: 1,
+    } });
+    try {
+      renderProductList('/products?inStockOnly=true&maxPrice=200');
+      await screen.findAllByText('Budget Toy');
+      expect((screen.getByLabelText('Max') as HTMLInputElement).value).toBe('200');
+      fireEvent.click(screen.getByRole('button', { name: 'Clear price range' }));
+      await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/products?inStockOnly=true'));
+      expect((screen.getByLabelText('Max') as HTMLInputElement).value).toBe('');
+    } finally {
+      mockMarketCurrency = 'USD';
+      mockMarketRateFromMxn = undefined;
+    }
+  });
+
   it('supports quick budget price preset chips and toggles active preset cleanly', async () => {
     mockMarketCurrency = 'MXN';
     mockMarketRateFromMxn = 1;

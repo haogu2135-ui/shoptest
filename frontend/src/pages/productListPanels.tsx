@@ -340,7 +340,13 @@ export const ProductListFilterPanel: React.FC<{
   return (
   <div className="product-list__filterStack">
     <div className="product-list__priceFilter" data-price-currency={currency}>
-      <span className="product-list__text product-list__text--strong">{t('pages.productList.price')}</span>
+      <div className="product-list__priceHeading">
+        <span className="product-list__text product-list__text--strong">{t('pages.productList.price')}</span>
+        {isPriceRangeFiltered && clearPriceRange && (
+          <ShopButton type="text" icon={<ShopIcon path={SI.close} />} onClick={clearPriceRange}
+            aria-label={t('pages.productList.clearPrice')} title={t('pages.productList.clearPrice')} />
+        )}
+      </div>
       <ShopRangeSlider
         className="product-list__priceSlider"
         min={0}
@@ -356,9 +362,13 @@ export const ProductListFilterPanel: React.FC<{
           setPriceRange(value);
           setCurrentPage(1);
         }}
-        onChangeComplete={(value) => commitPriceRange(
-          value[0] > 0 && value[1] >= maxCatalogPrice ? [value[0], null] : value,
-        )}
+        onChangeComplete={(value) => {
+          if (value[0] === 0 && value[1] >= maxCatalogPrice && clearPriceRange) {
+            clearPriceRange();
+            return;
+          }
+          commitPriceRange(value[1] >= maxCatalogPrice ? [value[0], null] : value);
+        }}
       />
       <span className="product-list__text product-list__text--secondary commerce-atomic">
         {hasOpenUpperBound
