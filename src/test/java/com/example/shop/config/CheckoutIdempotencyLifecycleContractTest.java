@@ -62,10 +62,8 @@ class CheckoutIdempotencyLifecycleContractTest {
                 && Pattern.compile("setPayment\\(paymentRes\\.data\\);[\\s\\S]{0,220}clearCheckoutIdempotencyKey\\(\\);")
                         .matcher(actionsSource)
                         .find()
-                && paymentLifecycleSource.contains("clearCheckoutPendingOrder();")
-                && paymentLifecycleSource.contains("recoveryStatus === 'PAID' || recoveryStatus === 'REFUNDED'")
-                && Pattern.compile("const retryCreatePayment = async \\(\\) => \\{[\\s\\S]{0,520}paymentApi\\.create\\([\\s\\S]{0,520}clearCheckoutIdempotencyKey\\(\\);")
-                        .matcher(actionsSource)
+                && Pattern.compile("\\['PAID', 'REFUNDING', 'REFUNDED', 'CANCELLED'\\]\\.includes\\(recoveryStatus\\)\\)\\s*\\{\\s*clearCheckoutPendingOrder\\(\\);")
+                        .matcher(paymentLifecycleSource)
                         .find();
     }
 

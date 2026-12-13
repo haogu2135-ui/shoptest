@@ -2642,8 +2642,7 @@ public class OrderService implements OrderModule {
             return OrderCancelResult.cancelled();
         }
         if ("PENDING_SHIPMENT".equals(status)) {
-            boolean zeroPayable = order.getTotalAmount() == null
-                    || order.getTotalAmount().compareTo(BigDecimal.ZERO) == 0;
+            boolean zeroPayable = order.getTotalAmount() != null && order.getTotalAmount().signum() == 0;
             Payment paidPayment = paymentRepository.findLatestPaidByOrderId(id);
             if (paidPayment == null) {
                 paidPayment = paymentRepository.findLatestReconcileRequiredByOrderId(id);
@@ -2674,12 +2673,8 @@ public class OrderService implements OrderModule {
         if (!"PENDING_SHIPMENT".equals(order.getStatus())) {
             throw new IllegalStateException("Only pending-shipment orders can be cancelled in this flow");
         }
-        if (order.getTotalAmount() != null && order.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Automatic refund is unavailable for this payment method. Please contact support.");
-        }
-        if (paymentRepository.findLatestPaidByOrderId(id) != null) {
+        if (order.getTotalAmount() == null || order.getTotalAmount().signum() != 0
+                || paymentRepository.findCancellationBlockerForUpdate(id) != null) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Automatic refund is unavailable for this payment method. Please contact support.");
@@ -2810,6 +2805,10 @@ public class OrderService implements OrderModule {
         }
         if (!"PENDING_PAYMENT".equals(order.getStatus())) {
             throw new IllegalStateException("Only pending-payment orders can be cancelled directly. Use refund flow for paid orders.");
+        }
+        // Read current payment state after acquiring the order lock, even in an older expiry transaction.
+        if (paymentRepository.findCancellationBlockerForUpdate(id) != null) {
+            return false;
         }
         String previousStatus = order.getStatus();
         assertNextStatus(previousStatus, "CANCELLED");

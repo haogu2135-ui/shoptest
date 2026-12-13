@@ -78,6 +78,13 @@
         LIMIT 1
     </select>
 
+    <select id="findCancellationBlockerForUpdate" resultType="string">
+        SELECT status FROM payments
+        WHERE order_id = #{orderId}
+          AND status IN ('PAID', 'RECONCILE_REQUIRED', 'REFUNDING', 'REFUNDED')
+        LIMIT 1 FOR UPDATE
+    </select>
+
     <select id="findActivePendingByOrderIdForUpdate" resultMap="paymentMap">
         SELECT * FROM payments
         WHERE order_id = #{orderId}
