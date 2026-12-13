@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 const origin = 'https://shoptest.petsanything.com';
+const locales = { zh: 'zh-CN', es: 'es-MX', en: 'en-US' };
 
 async function checkSearch(browser, language, query, name, category) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 844 } });
@@ -14,7 +15,7 @@ async function checkSearch(browser, language, query, name, category) {
   }, language);
   async function get(path, params) {
     const res = await page.request.get(`${origin}/api/${path}`, {
-      params, headers: { 'Accept-Language': language },
+      params, headers: { 'Accept-Language': locales[language] },
     });
     assert.equal(res.status(), 200, path);
     return res.json();
