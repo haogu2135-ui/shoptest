@@ -6,7 +6,7 @@ import { reportNonBlockingError } from './nonBlockingError';
 import { normalizePositiveProductId } from './cartUi';
 import { getProductOptionGroups, getProductVariants } from './productOptions';
 import { parseSelectedSpecs } from './selectedSpecs';
-import { getBundleStock } from './bundle';
+import { getBundleInfo, getBundleStock } from './bundle';
 import { getLocalizedProductValue } from './localizedProduct';
 
 const GUEST_CART_KEY = 'shop-guest-cart';
@@ -200,6 +200,8 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
     if (nextQuantity <= existing.quantity || (options?.requireFullQuantity && nextQuantity - existing.quantity !== quantity)) return null;
     const updatedExisting: CartItem = {
       ...existing,
+      productName,
+      imageUrl: resolveProductSnapshotImage(productInput) || existing.imageUrl,
       quantity: nextQuantity,
       price: productPrice,
       stock: productStock,
@@ -297,7 +299,7 @@ const findMatchingProductVariant = (
   return null;
 };
 
-const reconcileSingleGuestCartItem = (
+export const reconcileSingleGuestCartItem = (
   item: NormalizedGuestCartItem,
   product: ProductPublic | undefined,
 ): NormalizedGuestCartItem => {
@@ -345,7 +347,7 @@ const reconcileSingleGuestCartItem = (
   let resolvedStatus = 'ACTIVE';
 
   if (purchaseMode === 'bundle') {
-    const bundlePrice = product.bundle?.enabled ? normalizePrice(product.bundle.price) : 0;
+    const bundlePrice = product.bundle?.enabled === false ? 0 : normalizePrice(getBundleInfo(product)?.price);
     if (bundlePrice > 0) {
       resolvedPrice = bundlePrice;
     } else {
@@ -365,9 +367,15 @@ const reconcileSingleGuestCartItem = (
     }
   }
 
+  if (!variants.length && (parsedSpecs._variantSku || Object.keys(selectedOptions).some(
+    name => !optionGroups.some(group => group.name === name),
+  ))) {
+    resolvedStatus = 'INACTIVE';
+    resolvedStock = 0;
+  }
   if (resolvedStatus === 'ACTIVE' && variants.length > 0) {
     const matchedVariant = findMatchingProductVariant(variants, selectedOptions);
-    if (!matchedVariant) {
+    if (!matchedVariant || (parsedSpecs._variantSku && matchedVariant.sku !== parsedSpecs._variantSku)) {
       resolvedStatus = 'INACTIVE';
       resolvedStock = 0;
     } else {
@@ -431,17 +439,21 @@ export const reconcileGuestCartWithProducts = async (
     const productId = normalizePositiveProductId(item.productId);
     if (productId !== null) requestedIds.add(productId);
   }
-  const uniqueProductIds = Array.from(requestedIds);
-  if (uniqueProductIds.length === 0) {
+  if (requestedIds.size === 0) {
     return initialItems;
   }
+  const productById = await loadGuestCartProducts(Array.from(requestedIds), options);
+  return applyGuestCartProducts(requestedIds, productById, options);
+};
 
+export const loadGuestCartProducts = async (productIds: number[], options?: ReconcileGuestCartOptions) => {
+  const uniqueProductIds = Array.from(new Set(productIds.filter(id => Number.isSafeInteger(id) && id > 0)));
   // Local cart operations also run during auth cleanup, before the API is initialized.
   const { productApi } = await import('../api');
   const productById = new Map<number, ProductPublic>();
   for (let start = 0; start < uniqueProductIds.length; start += PRODUCT_RECONCILE_BATCH_SIZE) {
     if (options?.signal?.aborted) {
-      return readGuestCart();
+      break;
     }
     const batch = uniqueProductIds.slice(start, start + PRODUCT_RECONCILE_BATCH_SIZE);
     const response = await productApi.getByIds(batch, {
@@ -449,14 +461,15 @@ export const reconcileGuestCartWithProducts = async (
       bypassCache: options?.bypassCache,
     });
     if (options?.signal?.aborted) {
-      return readGuestCart();
+      break;
     }
     const fetchedProducts = response?.data;
     if (!Array.isArray(fetchedProducts)) throw new Error('Invalid guest cart product response');
     for (const product of fetchedProducts) {
       const productId = normalizePositiveProductId(product?.id);
       const price = product?.effectivePrice ?? product?.price;
-      if (productId === null || !Number.isSafeInteger(product.stock) || product.stock < 0
+      if (productId === null || !batch.includes(productId) || productById.has(productId)
+        || !Number.isSafeInteger(product.stock) || product.stock < 0
         || !Number.isFinite(price) || price < 0) {
         throw new Error('Invalid guest cart stock or price');
       }
@@ -464,6 +477,12 @@ export const reconcileGuestCartWithProducts = async (
     }
   }
 
+  return productById;
+};
+
+const applyGuestCartProducts = (
+  requestedIds: Set<number>, productById: Map<number, ProductPublic>, options?: ReconcileGuestCartOptions,
+) => {
   const latestItems = readGuestCart();
   if (latestItems.length === 0 || options?.signal?.aborted) {
     return latestItems;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import { cartApi, clearStoredAuthSession, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
+import { cartApi, clearStoredAuthSession, createApiAbortController, orderApi, paymentApi } from '../api';
 import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { addressApi } from '../api';
 import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, PaymentCustomer, ProductPublic as Product, UserAddress } from '../types';
@@ -15,6 +15,7 @@ import {
   buildCheckoutShippingAddressLine,
   buildGuestCheckoutOrderItems,
   buildGuestRestoreCartLine,
+  restoreGuestCartLine,
   clearCheckoutIdempotencyKey,
   clearCheckoutPendingOrder,
   checkoutPaymentActions,
@@ -37,7 +38,7 @@ import {
 } from '../utils/checkoutHelpers';
 import { getApiErrorMessage, isAuthExpiredError } from '../utils/apiError';
 import { clearCheckoutCartItemIds, hasAuthenticatedCartSession, syncCheckoutCartItemIds } from '../utils/cartSession';
-import { addGuestCartItem, removeGuestCartItems } from '../utils/guestCart';
+import { addGuestCartItem, loadGuestCartProducts, removeGuestCartItems } from '../utils/guestCart';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { saveGuestSupportContext } from '../utils/guestSupportContext';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
@@ -652,36 +653,17 @@ export const useCheckoutOrderActions = ({
       dispatchDomEvent('shop:cart-updated');
       return results.every(result => result.status === 'fulfilled');
     }
-    const submittedProductIds = submittedCartItems.map((item) => item.productId);
-    const productIds: number[] = [];
-    const productIdSet = new Set<number>();
-    for (const rawProductId of submittedProductIds) {
-      const productId = Number(rawProductId);
-      if (Number.isFinite(productId) && productId > 0 && !productIdSet.has(productId)) {
-        productIdSet.add(productId);
-        productIds.push(productId);
-      }
+    const productIds = submittedCartItems.map((item) => item.productId);
+    const abortController = createApiAbortController();
+    restoreProductsAbortRef.current?.abort();
+    restoreProductsAbortRef.current = abortController;
+    let latestProducts: Map<number, Product>;
+    try {
+      latestProducts = await loadGuestCartProducts(productIds, { bypassCache: true, signal: abortController.signal });
+      if (!mountedRef.current || abortController.signal.aborted) return false;
+    } finally {
+      if (restoreProductsAbortRef.current === abortController) restoreProductsAbortRef.current = null;
     }
-    let latestProducts = new Map<number, Product>();
-    if (productIds.length > 0) {
-      const abortController = createApiAbortController();
-      restoreProductsAbortRef.current?.abort();
-      restoreProductsAbortRef.current = abortController;
-      try {
-        const res = await productApi.getByIds(productIds, { bypassCache: true, signal: abortController.signal });
-        if (!mountedRef.current || abortController.signal.aborted) return false;
-        latestProducts = new Map<number, Product>();
-        for (const product of (Array.isArray(res.data) ? res.data : [])) {
-          latestProducts.set(Number(product.id), product);
-        }
-      } catch (error) {
-        if (!mountedRef.current || abortController.signal.aborted) return false;
-        reportNonBlockingError('checkout.restoreSubmittedCartItems product refresh failed', error);
-      } finally {
-        if (restoreProductsAbortRef.current === abortController) restoreProductsAbortRef.current = null;
-      }
-    }
-    if (!mountedRef.current) return false;
     let complete = true;
     const currentLines = new Map(readGuestCartSnapshot().map(line => [line.id, line]));
     submittedCartItems.forEach((item) => {
@@ -693,8 +675,8 @@ export const useCheckoutOrderActions = ({
       }
       const latestProduct = latestProducts.get(item.productId);
       const restoreLine = buildGuestRestoreCartLine(item, latestProduct, checkoutCartItemName(item));
-      const added = addGuestCartItem(restoreLine.product, restoreLine.quantity, restoreLine.selectedSpecs, restoreLine.restorePrice);
-      if (!added || added.quantity < item.quantity) complete = false;
+      const restored = restoreGuestCartLine(restoreLine);
+      if (!restored || restored.addedQty < item.quantity) complete = false;
     });
     return complete;
   };

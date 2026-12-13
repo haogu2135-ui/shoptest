@@ -128,7 +128,6 @@ export {
   parseCheckoutPaymentPollResult,
   parseCheckoutPendingOrderSnapshot,
   resolveCheckoutPaymentMethod,
-  resolveGuestRestorePrice,
   toSafeMoney,
   createCheckoutIdempotencyKey,
   readCheckoutPendingOrder,

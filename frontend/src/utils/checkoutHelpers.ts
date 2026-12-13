@@ -7,7 +7,7 @@ import { getCouponPayablePercent } from './couponCenter';
 import { conversionConfig, getDeliveryPromise } from './conversionConfig';
 import { filterPaymentChannelsForMarket } from './paymentMethods';
 import { isLikelyPhoneNumber, normalizeLikelyPhoneNumber, normalizePhoneNumber } from './phone';
-import { getBundleInfo } from './bundle';
+import { addGuestCartItem, getGuestCartItems, reconcileSingleGuestCartItem } from './guestCart';
 import { getLowStockCount } from './conversionConfig';
 import { getGiftThreshold, getNearestCartBenefitTarget } from './cartBenefits';
 import { deriveCartShippingSummary, getCartLineAmount, roundCartMoney } from './cartUi';
@@ -422,29 +422,6 @@ export const parseCartItemSelectedSpecs = (value?: string | null): Record<string
     reportNonBlockingError('Checkout.parseCartItemSelectedSpecs', error);
     return {};
   }
-};
-
-export const resolveGuestRestorePrice = (item: CartItem, product?: Product | null) => {
-  const selectedSpecs = parseCartItemSelectedSpecs(item.selectedSpecs);
-  const bundlePrice = selectedSpecs._purchaseMode === 'bundle' ? toSafeMoney(getBundleInfo(product)?.price) : 0;
-  if (bundlePrice > 0) return bundlePrice;
-
-  const selectedOptions: Array<[string, string]> = [];
-  Object.entries(selectedSpecs).forEach(([name, option]) => {
-    if (!name.startsWith('_')) selectedOptions.push([name, option]);
-  });
-  const variants = product && Array.isArray(product.variants) ? product.variants : [];
-  const skuMatch = selectedSpecs._variantSku
-    ? variants.find((variant) => String(variant.sku || '').trim() === selectedSpecs._variantSku)
-    : undefined;
-  const optionMatch = selectedOptions.length > 0
-    ? variants.find((variant) => selectedOptions.every(([name, option]) => variant.options?.[name] === option))
-    : undefined;
-  const variantPrice = toSafeMoney((skuMatch || optionMatch)?.price);
-  if (variantPrice > 0) return variantPrice;
-
-  const productPrice = toSafeMoney(product?.effectivePrice ?? product?.price);
-  return productPrice > 0 ? productPrice : toSafeMoney(item.price);
 };
 
 export const checkoutPaymentPollResultKey = (orderId: number) => `checkoutPaymentPollResult:${orderId}`;
@@ -954,26 +931,36 @@ export const buildGuestCheckoutOrderItems = (cartItems: CartItem[]) => (
 /** Commercial checkout: rebuild guest cart line after payment rollback using latest catalog snapshot. */
 export const buildGuestRestoreCartLine = (
   item: CartItem,
-  latestProduct: Product | null | undefined,
+  latestProduct: Product | undefined,
   fallbackName: string,
 ) => {
-  const restorePrice = resolveGuestRestorePrice(item, latestProduct || null);
+  const live = reconcileSingleGuestCartItem({ ...item, productName: fallbackName }, latestProduct);
+  const restorePrice = live.price;
   return {
     product: {
       id: item.productId,
-      name: (latestProduct?.name || fallbackName || '').trim() || fallbackName,
-      imageUrl: latestProduct?.imageUrl || item.imageUrl,
+      name: live.productName,
+      imageUrl: live.imageUrl,
       price: restorePrice,
       effectivePrice: restorePrice,
-      stock: latestProduct?.stock ?? item.stock,
-      status: latestProduct?.status || item.productStatus || 'ACTIVE',
-      freeShipping: latestProduct?.freeShipping ?? item.freeShipping,
-      freeShippingThreshold: latestProduct?.freeShippingThreshold ?? item.freeShippingThreshold,
+      stock: live.stock ?? 0,
+      status: live.productStatus,
+      freeShipping: live.freeShipping,
+      freeShippingThreshold: live.freeShippingThreshold,
     },
     quantity: item.quantity,
     selectedSpecs: item.selectedSpecs,
     restorePrice,
   };
+};
+
+export const restoreGuestCartLine = (line: ReturnType<typeof buildGuestRestoreCartLine>) => {
+  const { product, quantity, selectedSpecs, restorePrice } = line;
+  if (product.status !== 'ACTIVE' || product.stock <= 0 || !(restorePrice > 0)) return null;
+  const previous = getGuestCartItems().find(item => item.productId === product.id
+    && (item.selectedSpecs || '') === (selectedSpecs || '').trim());
+  const added = addGuestCartItem(product, quantity, selectedSpecs, restorePrice);
+  return added ? { added, addedQty: added.quantity - (previous?.quantity ?? 0) } : null;
 };
 
 export type CheckoutSubmitGuardCode =

@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { Form } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { cartApi, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
-import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPreviewResponse, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentChannel, PaymentCustomer, ProductPublic, ReturnPreviewResponse } from '../types';
+import { cartApi, createApiAbortController, orderApi, paymentApi } from '../api';
+import type { CartItem, OrderMilestoneEvent, OrderCustomer, OrderInvoicePayload, OrderItemCustomer, OrderReorderAdjustedItem, OrderReorderPreviewResponse, OrderReorderPriceChangeItem, OrderReorderResponse, OrderReorderUnavailableItem, PaymentChannel, PaymentCustomer, ReturnPreviewResponse } from '../types';
 import { hasReorderSummaryDiffs, normalizeReorderSummary } from '../components/ReorderSummaryModal';
 import ShopUpload from '../components/ShopUpload';
 import ShopButton from '../components/ShopButton';
@@ -19,8 +19,8 @@ import {
   normalizeReturnReason,
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
-import { addGuestCartItem } from '../utils/guestCart';
-import { buildGuestRestoreCartLine, checkoutPaymentActions, clearCancelledCheckout } from '../utils/checkoutHelpers';
+import { loadGuestCartProducts } from '../utils/guestCart';
+import { buildGuestRestoreCartLine, restoreGuestCartLine, checkoutPaymentActions, clearCancelledCheckout } from '../utils/checkoutHelpers';
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -598,27 +598,10 @@ const OrderTracking: React.FC = () => {
         }),
       };
     }
-    const latestProducts = new Map<number, ProductPublic>();
-    let liveCatalogLoaded = false;
-    const uniqueProductIds = Array.from(new Set(
-      items
-        .map((item) => Number(item.productId))
-        .filter((productId) => Number.isFinite(productId) && productId > 0),
-    ));
-    if (uniqueProductIds.length > 0 && typeof productApi?.getByIds === 'function') {
-      try {
-        const res = await productApi.getByIds(uniqueProductIds, { bypassCache: true });
-        const fetched = Array.isArray(res?.data) ? res.data : [];
-        for (const product of fetched) {
-          const productId = Number(product?.id);
-          if (Number.isFinite(productId) && productId > 0) {
-            latestProducts.set(productId, product);
-          }
-        }
-        liveCatalogLoaded = true;
-      } catch (error) {
-        reportNonBlockingError('OrderTracking.restoreTrackedItemsToCart product refresh failed', error);
-      }
+    const requestSeq = trackRequestSeqRef.current;
+    const latestProducts = await loadGuestCartProducts(items.map(item => item.productId), { bypassCache: true });
+    if (!mountedRef.current || requestSeq !== trackRequestSeqRef.current || hasStoredValue('token')) {
+      throw new Error('Guest order changed during cart recovery');
     }
     let restored = 0;
     let failed = 0;
@@ -626,37 +609,6 @@ const OrderTracking: React.FC = () => {
       const productName = orderTrackingItemName(item);
       const requestedQty = Math.max(1, Math.floor(Number(item.quantity) || 1));
       const latestProduct = latestProducts.get(item.productId);
-      if (liveCatalogLoaded) {
-        const liveStatus = String(latestProduct?.status || '').trim().toUpperCase();
-        const liveStock = latestProduct?.stock;
-        if (!latestProduct) {
-          failed += 1;
-          unavailableItems.push({
-            productId: item.productId,
-            productName,
-            reason: 'PRODUCT_NOT_FOUND',
-          });
-          return;
-        }
-        if (liveStatus && liveStatus !== 'ACTIVE') {
-          failed += 1;
-          unavailableItems.push({
-            productId: item.productId,
-            productName,
-            reason: 'PRODUCT_UNAVAILABLE',
-          });
-          return;
-        }
-        if (liveStock !== undefined && liveStock <= 0) {
-          failed += 1;
-          unavailableItems.push({
-            productId: item.productId,
-            productName,
-            reason: 'OUT_OF_STOCK',
-          });
-          return;
-        }
-      }
       const restoreLine = buildGuestRestoreCartLine(
         {
           id: item.id || item.productId,
@@ -670,36 +622,22 @@ const OrderTracking: React.FC = () => {
         latestProduct,
         productName,
       );
-      const added = addGuestCartItem(
-        restoreLine.product,
-        restoreLine.quantity,
-        restoreLine.selectedSpecs,
-        restoreLine.restorePrice,
-      );
-      if (added) {
+      const result = restoreGuestCartLine(restoreLine);
+      if (result) {
         restored += 1;
-        restoredCartItems.push(added);
-        const liveStock = latestProduct?.stock;
-        const availableStock = liveCatalogLoaded && liveStock !== undefined && Number.isFinite(Number(liveStock))
-          ? Math.max(0, Math.floor(Number(liveStock)))
-          : null;
-        const cappedQty = availableStock !== null
-          ? Math.min(requestedQty, availableStock, 99)
-          : Math.min(requestedQty, 99);
-        const effectiveAddedQty = Math.min(cappedQty, Math.max(1, Math.floor(Number(added.quantity) || cappedQty)));
-        if (effectiveAddedQty < requestedQty) {
+        restoredCartItems.push(result.added);
+        if (result.addedQty < requestedQty) {
           adjustedItems.push({
             productId: item.productId,
             productName: restoreLine.product.name || productName,
             requestedQty,
-            addedQty: effectiveAddedQty,
+            addedQty: result.addedQty,
           });
         }
         const oldPrice = Number(item.price);
         const currentPrice = Number(restoreLine.restorePrice);
         if (
-          liveCatalogLoaded
-          && Number.isFinite(oldPrice)
+          Number.isFinite(oldPrice)
           && Number.isFinite(currentPrice)
           && Math.abs(currentPrice - oldPrice) > 0.005
         ) {
@@ -714,8 +652,10 @@ const OrderTracking: React.FC = () => {
         failed += 1;
         unavailableItems.push({
           productId: item.productId,
-          productName,
-          reason: 'CART_UNAVAILABLE',
+          productName: restoreLine.product.name || productName,
+          reason: !latestProduct ? 'PRODUCT_NOT_FOUND'
+            : restoreLine.product.status !== 'ACTIVE' || !(restoreLine.restorePrice > 0) ? 'PRODUCT_UNAVAILABLE'
+              : restoreLine.product.stock <= 0 ? 'OUT_OF_STOCK' : 'CART_UNAVAILABLE',
         });
       }
     });
@@ -862,11 +802,16 @@ const OrderTracking: React.FC = () => {
       setRollbackConfirmOpen(false);
       const restoreResult = await restoreTrackedItemsToCart().catch((error: unknown) => {
         reportNonBlockingError('OrderTracking.restoreAfterCancel', error);
-        return { failed: items.length };
+        return { failed: items.length, summary: null };
       });
       if (!isCurrent()) return;
       if (restoreResult.failed > 0) {
         announceAccessibleMessage(t('pages.checkout.rollbackPaymentCartRestorePartial', { count: restoreResult.failed }), 'warning');
+        return;
+      }
+      if (restoreResult.summary?.adjustedItems?.length) {
+        announceAccessibleMessage(t('pages.checkout.rollbackRestoreIncomplete'), 'warning');
+        setReorderSummary(restoreResult.summary);
         return;
       }
       announceAccessibleMessage(t('pages.checkout.rollbackPaymentSuccess'), 'success');
