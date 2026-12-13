@@ -41,6 +41,8 @@ const fs = require('fs');
 const os = require('os');
 const { URL } = require('url');
 const { verifyMobileWebBundle } = require('./verify-mobile-web-bundle');
+const { verifyIdentity, readRelease } = require('./verify-android-release');
+const { hasShoppingEvidence } = require('./device-shopping-evidence');
 
 const productionBase = (process.env.SHOPTEST_PRODUCTION_BASE || 'https://petsanything.com').replace(/\/$/, '');
 const canonicalBase = (process.env.SHOPTEST_CANONICAL_BASE || 'https://petsanything.com').replace(/\/$/, '');
@@ -63,6 +65,8 @@ const COMMERCIAL_SHIP_SOFT_GATES = new Set([
   'real-device mobile E2E evidence',
   'local APK WebView bundle matches current build',
   'local mobile release signed metadata',
+  'local APK trusted signature and identity',
+  'local APK artifact integrity',
 ]);
 
 const check = (name, pass, detail = '') => {
@@ -922,6 +926,15 @@ function canProbeWebhook(base, optIn, strict) {
   }
 }
 
+function isWebhookAcknowledged(response) {
+  if (response?.status !== 200) return false;
+  try {
+    return JSON.parse(response.body)?.received === true;
+  } catch {
+    return false;
+  }
+}
+
 async function probeLocalWebhookContracts() {
   if (!canProbeWebhook(localUiBase, process.env.SHOPTEST_ALLOW_TEST_WEBHOOKS, requireProduction || requireCommercialShip)) {
     const detail = !configuredLocalUiBase ? 'SHOPTEST_UI_BASE not set; webhook contract probe skipped'
@@ -974,7 +987,7 @@ async function probeLocalWebhookContracts() {
     });
     check(
       'local stripe webhook accepts signed payload contract',
-      goodStripe.status === 200 || goodStripe.status === 400 || goodStripe.status === 404,
+      isWebhookAcknowledged(goodStripe),
       `status=${goodStripe.status} body=${goodStripe.body.slice(0, 120)}`,
     );
   } else {
@@ -1013,8 +1026,7 @@ async function probeLocalWebhookContracts() {
     // Valid signature under local simulation should ack (200). Never accept as signature-reject (400).
     check(
       'local mercado webhook accepts signed payload contract',
-      goodMercado.status === 200
-        || (goodMercado.status !== 400 && goodMercado.status !== 0),
+      isWebhookAcknowledged(goodMercado),
       `status=${goodMercado.status} body=${goodMercado.body.slice(0, 120)}`,
     );
   } else {
@@ -1063,60 +1075,30 @@ function probeProviderEvidence() {
 
 async function probeLocalMobileReleaseArtifact() {
   const path = require('path');
-  const downloadsDir = path.resolve(__dirname, '../public/downloads');
-  const metaPath = path.join(downloadsDir, 'mobile-version.json');
-  if (!fs.existsSync(metaPath)) {
-    check('local mobile-version.json present', false, metaPath);
-    soft('local APK artifact integrity', false, 'mobile-version.json missing');
-    return null;
-  }
-  let meta;
+  let release;
   try {
-    meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-    check('local mobile-version.json present', true, `version=${meta.versionName || '?'} code=${meta.versionCode || '?'}`);
+    release = readRelease();
   } catch (error) {
-    check('local mobile-version.json present', false, error && error.message ? error.message : String(error));
-    soft('local APK artifact integrity', false, 'mobile-version.json parse failed');
+    check('local APK artifact integrity', false, error.message);
     return null;
   }
-  const fileName = meta.fileName || 'shoptest.apk';
-  const apkPath = path.join(downloadsDir, fileName);
-  const legacyPath = path.join(downloadsDir, 'shoptest.apk');
-  const apkExists = fs.existsSync(apkPath);
-  const legacyExists = fs.existsSync(legacyPath);
-  check(
-    'local release APK artifact present',
-    apkExists || legacyExists,
-    apkExists ? apkPath : (legacyExists ? legacyPath : `missing ${fileName}`),
-  );
-  if (!apkExists) {
-    soft('local APK artifact integrity', false, `${fileName} missing`);
-    return { meta, apkPath, apkOk: false };
+  const { meta, apkPath } = release;
+  check('local mobile-version.json present', true, `version=${meta.versionName} code=${meta.versionCode}`);
+  check('local APK artifact integrity', true, `sha256-match size=${meta.sizeBytes}`);
+  let trusted = false;
+  try {
+    verifyIdentity(meta, apkPath, process.env.MOBILE_RELEASE_CERTIFICATE_SHA256);
+    trusted = true;
+    soft('local APK trusted signature and identity', true, meta.appId);
+  } catch (error) {
+    soft('local APK trusted signature and identity', false, error.message);
   }
-  const stat = fs.statSync(apkPath);
-  const sizeOk = !meta.sizeBytes || Number(meta.sizeBytes) === stat.size;
-  let shaOk = false;
-  let shaDetail = 'sha-skipped';
-  if (meta.sha256) {
-    const hash = crypto.createHash('sha256');
-    hash.update(fs.readFileSync(apkPath));
-    const digest = hash.digest('hex');
-    shaOk = digest.toLowerCase() === String(meta.sha256).toLowerCase();
-    shaDetail = shaOk ? `sha256-match size=${stat.size}` : `sha256-mismatch expected=${String(meta.sha256).slice(0, 12)} got=${digest.slice(0, 12)}`;
-  } else {
-    shaDetail = `size=${stat.size} metaSize=${meta.sizeBytes || 'n/a'}`;
-  }
-  check(
-    'local APK artifact integrity',
-    sizeOk && shaOk,
-    shaDetail,
-  );
   soft(
     'local mobile release signed metadata',
     meta.releaseSigned === true && /^[a-f0-9]{64}$/i.test(meta.certificateSha256 || ''),
     `releaseSigned=${meta.releaseSigned} cert=${meta.certificateSha256 ? 'present' : 'missing'}`,
   );
-  const buildDir = path.resolve(__dirname, '../build');
+  const buildDir = path.resolve(process.env.SHOPTEST_RELEASE_WEB_BUILD || path.join(__dirname, '../build'));
   let bundleOk = false;
   let bundleDetail = 'current web build or APK bundle manifest missing';
   try {
@@ -1127,7 +1109,7 @@ async function probeLocalMobileReleaseArtifact() {
     bundleDetail = error && error.message ? error.message : String(error);
   }
   soft('local APK WebView bundle matches current build', bundleOk, bundleDetail);
-  return { meta, apkPath, apkOk: sizeOk && shaOk && bundleOk };
+  return { meta, apkPath, apkOk: trusted && bundleOk };
 }
 
 function getDeviceEvidenceMaxAgeDays() {
@@ -1139,8 +1121,7 @@ function validateDeviceE2eEvidence(raw, mobileArtifact) {
   if (!raw || raw.passed !== true) {
     return { ok: false, detail: 'evidence present but passed=true missing' };
   }
-  const deviceId = raw.deviceId || raw.serial;
-  if (typeof deviceId !== 'string' || !deviceId.trim() || raw.physicalDevice !== true) {
+  if (typeof raw.deviceId !== 'string' || !/^[a-f0-9]{64}$/i.test(raw.deviceId) || raw.physicalDevice !== true) {
     return { ok: false, detail: 'evidence present but device identity missing' };
   }
   if (!mobileArtifact || !mobileArtifact.meta || !mobileArtifact.apkOk) {
@@ -1172,9 +1153,12 @@ function validateDeviceE2eEvidence(raw, mobileArtifact) {
   if (ageDays > maxAgeDays) {
     return { ok: false, detail: `device evidence stale ageDays=${ageDays.toFixed(1)} max=${maxAgeDays}` };
   }
+  if (!hasShoppingEvidence(raw.shopping, recordedAtMs)) {
+    return { ok: false, detail: 'Missing or invalid operator shopping checks; run record-commercial-device-e2e.js --confirm-shopping' };
+  }
   return {
     ok: true,
-    detail: `physical device version=${meta.versionName} code=${meta.versionCode} ageDays=${ageDays.toFixed(1)}`,
+    detail: `operator-confirmed shopping on physical device version=${meta.versionName} code=${meta.versionCode} ageDays=${ageDays.toFixed(1)}`,
   };
 }
 
@@ -1216,7 +1200,7 @@ async function main() {
       soft(
         'real-device mobile E2E evidence',
         false,
-        'run scripts/record-commercial-device-e2e.js on a physical device (adb); local matrix covered by test:commercial-mobile-device-smoke',
+        'run scripts/record-commercial-device-e2e.js --confirm-shopping on a physical device (adb)',
       );
     }
   } catch (error) {
@@ -1260,7 +1244,7 @@ async function main() {
   }
 }
 
-module.exports = { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence };
+module.exports = { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence, isWebhookAcknowledged };
 
 if (require.main === module) main().catch((error) => {
   logError('PRODUCTION_READINESS_CRASH', error);

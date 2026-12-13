@@ -6,7 +6,7 @@
  *
  * Usage:
  *   node scripts/record-commercial-device-e2e.js
- *   SHOPTEST_DEVICE_SERIAL=XXXX node scripts/record-commercial-device-e2e.js
+ *   SHOPTEST_DEVICE_SERIAL=XXXX node scripts/record-commercial-device-e2e.js --confirm-shopping
  */
 const fs = require('fs');
 const path = require('path');
@@ -14,8 +14,8 @@ const { spawnSync } = require('child_process');
 const { createHash } = require('crypto');
 const os = require('os');
 
-const downloadsDir = path.resolve(__dirname, '../public/downloads');
-const metaPath = path.join(downloadsDir, 'mobile-version.json');
+const { verifyRelease } = require('./verify-android-release');
+const { SHOPPING_STEPS } = require('./device-shopping-evidence');
 const outPath = process.env.SHOPTEST_DEVICE_E2E_EVIDENCE
   || path.join(os.homedir(), '.shoptest', 'device-e2e-evidence.json');
 
@@ -32,19 +32,15 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!fs.existsSync(metaPath)) {
-  fail(`missing ${metaPath}`);
+const confirmShopping = process.argv.includes('--confirm-shopping');
+if (confirmShopping && !process.stdin.isTTY) fail('Shopping checks require an interactive operator terminal');
+let release;
+try {
+  release = verifyRelease();
+} catch (error) {
+  fail(error.message);
 }
-const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-const apkName = meta.fileName;
-if (!apkName || path.basename(apkName) !== apkName) fail('Invalid release APK filename');
-const apkPath = path.join(downloadsDir, apkName);
-if (!fs.existsSync(apkPath)) {
-  fail(`missing APK ${apkPath}`);
-}
-
-const sha256 = createHash('sha256').update(fs.readFileSync(apkPath)).digest('hex');
-if (meta.releaseSigned !== true || sha256 !== String(meta.sha256).toLowerCase()) fail('APK does not match signed release metadata');
+const { meta, apkPath, sha256 } = release;
 const packageName = process.env.SHOPTEST_ANDROID_PACKAGE || meta.appId;
 if (!packageName || packageName !== meta.appId || !/^[a-zA-Z][\w.]+$/.test(packageName)) fail('Invalid release appId');
 const adbCheck = run('adb', ['version']);
@@ -69,7 +65,7 @@ if (!serial) {
 }
 const selected = deviceLines.find((line) => line.split(/\s+/)[0] === serial);
 if (!selected) {
-  fail(`serial ${serial} not found among connected devices`);
+  fail('Selected device not found among connected devices');
 }
 
 const modelMatch = selected.match(/model:(\S+)/);
@@ -101,7 +97,7 @@ if (!launchOk) {
 const running = run('adb', ['-s', serial, 'shell', 'pidof', packageName]);
 if (running.status !== 0 || !running.stdout.trim()) fail('Release app process not found after launch');
 const evidence = {
-  passed: true,
+  passed: false,
   recordedAt: new Date().toISOString(),
   physicalDevice: true,
   deviceId: createHash('sha256').update(serial).digest('hex'),
@@ -115,7 +111,38 @@ const evidence = {
   notes: 'Commercial device install+launch recorded via adb for the current signed APK.',
 };
 
-fs.mkdirSync(path.dirname(outPath), { recursive: true, mode: 0o700 });
-fs.writeFileSync(outPath, `${JSON.stringify(evidence, null, 2)}\n`, { mode: 0o600 });
-console.log(`Wrote device E2E evidence: ${outPath}`);
-console.log(JSON.stringify(evidence, null, 2));
+function writeEvidence() {
+  fs.mkdirSync(path.dirname(outPath), { recursive: true, mode: 0o700 });
+  const temp = `${outPath}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify(evidence, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+  fs.renameSync(temp, outPath);
+}
+
+async function recordShopping() {
+  const terminal = require('node:readline/promises').createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    console.log('Use only an authorized test account and sandbox checkout. Never enter customer or payment details here.');
+    const steps = {};
+    for (const [key, prompt] of Object.entries(SHOPPING_STEPS)) {
+      const answer = await terminal.question(`${prompt} Type PASS after verifying on this device: `);
+      if (answer.trim() !== 'PASS') throw new Error(`Shopping check not confirmed: ${key}`);
+      steps[key] = new Date().toISOString();
+    }
+    const finalProcess = run('adb', ['-s', serial, 'shell', 'pidof', packageName]);
+    if (finalProcess.status !== 0 || !finalProcess.stdout.trim()) throw new Error('App not running after payment return');
+    evidence.shopping = { method: 'OPERATOR_CONFIRMED', steps };
+    evidence.passed = true;
+    writeEvidence();
+    console.log('Physical device shopping checks recorded with operator confirmation.');
+  } finally {
+    terminal.close();
+  }
+}
+
+writeEvidence();
+if (confirmShopping) {
+  process.exitCode = 1;
+  recordShopping().then(() => { process.exitCode = 0; }).catch(error => console.error(error.message));
+} else {
+  console.log('Install and launch only. Shopping evidence incomplete; use --confirm-shopping for operator checks.');
+}

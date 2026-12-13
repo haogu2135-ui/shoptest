@@ -53,7 +53,10 @@ describe('commercial ops contracts', () => {
       path.join(__dirname, '..', '..', '..', 'scripts', 'build-shoptest-apk.sh'),
       'utf8',
     );
-    expect(apkBuilder).toContain('verify-mobile-web-bundle.js');
+    expect(apkBuilder).toContain('verify-android-release.js');
+    const verifier = readFrontendRoot('scripts', 'verify-android-release.js');
+    expect(verifier).toContain('verifyMobileWebBundle(path.resolve(buildDir), release.apkPath)');
+    expect(verifier).toContain('verifyIdentity(release.meta, release.apkPath, process.env.MOBILE_RELEASE_CERTIFICATE_SHA256)');
     expect(apkBuilder).toContain('asset-manifest.json');
   });
 

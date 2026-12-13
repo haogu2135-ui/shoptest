@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence } = require('./commercial-production-readiness');
+const { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence, isWebhookAcknowledged } = require('./commercial-production-readiness');
 
 const loopback = 'http://127.0.0.1:4187';
 assert.ok(canProbeWebhook(loopback, '1', false));
@@ -12,6 +12,13 @@ assert.equal(looksLikeShopStorefront('<title>ShopMX</title>'), false);
 assert.ok(looksLikeShopStorefront('<title>ShopMX</title><div id="root"></div><script defer src="/static/js/main.123abcd.js"></script>'));
 
 const ok = data => ({ status: 200, body: JSON.stringify(data) });
+assert.ok(isWebhookAcknowledged(ok({ received: true })));
+for (const status of [0, 301, 400, 404, 429, 500, 503]) {
+  assert.equal(isWebhookAcknowledged({ ...ok({ received: true }), status }), false);
+}
+for (const response of [ok({}), ok({ received: 'true' }), ok({ received: false }), { status: 200, body: '<html>' }]) {
+  assert.equal(isWebhookAcknowledged(response), false);
+}
 const product = { id: 1, name: 'Food', stock: 5, price: 10 };
 assert.ok(hasPurchasableProduct(ok({ items: [product] })));
 assert.ok(hasPurchasableProduct(ok([product])));
@@ -31,10 +38,21 @@ for (const invalid of [{ available: false }, { stripe: null }, { anyProviderLike
 }
 const meta = { appId: 'com.shoptest.mobile', versionCode: 10, versionName: '1.0', sha256: 'a'.repeat(64) };
 const artifact = { meta, apkOk: true };
-const device = { ...meta, deviceId: 'device', packageName: meta.appId, physicalDevice: true, passed: true,
-  recordedAt: new Date().toISOString(), installExitCode: 0, launchExitCode: 0 };
+const ago = seconds => new Date(Date.now() - seconds * 1000).toISOString();
+const shopping = { method: 'OPERATOR_CONFIRMED', steps: { browse: ago(40), cart: ago(30), checkout: ago(20), paymentReturn: ago(10) } };
+const device = { ...meta, deviceId: 'b'.repeat(64), packageName: meta.appId, physicalDevice: true, passed: true,
+  recordedAt: ago(60), installExitCode: 0, launchExitCode: 0, shopping };
 assert.ok(validateDeviceE2eEvidence(device, artifact).ok);
+assert.equal(validateDeviceE2eEvidence(device, { ...artifact, apkOk: false }).ok, false);
+for (const step of Object.keys(shopping.steps)) {
+  for (const invalid of [null, ago(-60), ago(70), 'invalid']) {
+    const steps = { ...shopping.steps, [step]: invalid };
+    assert.equal(validateDeviceE2eEvidence({ ...device, shopping: { ...shopping, steps } }, artifact).ok, false);
+  }
+}
 for (const invalid of [{ physicalDevice: false }, { packageName: 'other' }, { sha256: 'b' }, { versionCode: null },
+  { shopping: undefined }, { shopping: { ...shopping, method: 'INSTALL_ONLY' } }, { deviceId: 'raw serial' },
+  { shopping: { ...shopping, steps: { ...shopping.steps, checkout: ago(45) } } },
   { launchExitCode: null }, { installExitCode: 1 }, { recordedAt: new Date(Date.now() + 60000).toISOString() }]) {
   assert.equal(validateDeviceE2eEvidence({ ...device, ...invalid }, artifact).ok, false);
 }

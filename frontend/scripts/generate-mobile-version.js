@@ -27,7 +27,7 @@ const forceUnsignedRelease = process.env.MOBILE_RELEASE_FORCE_UNSIGNED === 'true
 const ignoreExistingApks = process.env.MOBILE_RELEASE_IGNORE_EXISTING_APKS === 'true';
 
 const apkPattern = /^shoptest-(\d+)\.(\d+)\.(\d+)\.apk$/;
-const ANDROID_DEBUG_CERT_SHA256 = 'A59C1DF808784AF870705AC1FB13B0A12E5099AB3D140A26052A885AD66687F1';
+const { ANDROID_DEBUG_CERT_SHA256, findAndroidBuildTool } = require('./android-build-tools');
 
 if (skipGeneration) {
   console.log('Skipped mobile release generation because MOBILE_RELEASE_SKIP_GENERATION=true');
@@ -106,29 +106,6 @@ const isSignedManifestForApk = (manifest, apkMetadata) => {
     && Number(manifest.versionCode) === toVersionCode(apkMetadata.versionName)
     && Number(manifest.sizeBytes) === stat.size
     && cleanString(manifest.sha256).toLowerCase() === sha256(apkMetadata.filePath).toLowerCase();
-};
-
-const compareVersionPartsDesc = (left, right) => {
-  const leftParts = left.split('.').map((part) => Number(part) || 0);
-  const rightParts = right.split('.').map((part) => Number(part) || 0);
-  const maxLength = Math.max(leftParts.length, rightParts.length);
-  for (let index = 0; index < maxLength; index += 1) {
-    const diff = (rightParts[index] || 0) - (leftParts[index] || 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
-};
-
-const findAndroidBuildTool = (toolName) => {
-  const androidSdkRoot = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '';
-  const buildToolsDir = androidSdkRoot ? path.join(androidSdkRoot, 'build-tools') : '';
-  if (!buildToolsDir || !fs.existsSync(buildToolsDir)) return toolName;
-  const executableName = process.platform === 'win32' ? `${toolName}.bat` : toolName;
-  const candidates = fs.readdirSync(buildToolsDir)
-    .sort(compareVersionPartsDesc)
-    .map((version) => path.join(buildToolsDir, version, executableName))
-    .filter((candidate) => fs.existsSync(candidate));
-  return candidates[0] || toolName;
 };
 
 const extractCertificateSha256 = (output) => {
