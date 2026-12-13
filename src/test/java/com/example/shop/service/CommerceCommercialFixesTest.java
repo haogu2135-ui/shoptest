@@ -47,6 +47,8 @@ import com.example.shop.service.impl.ReviewServiceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.data.domain.PageImpl;
@@ -275,8 +277,9 @@ class CommerceCommercialFixesTest {
         ), txManager.events);
     }
 
-    @Test
-    void paymentCreateRunsGenericApiHttpOutsideOrderLockAndUpdatesOrderPaymentMethod() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void paymentCreateRunsGenericApiHttpOutsideOrderLockAndUpdatesOrderPaymentMethod(boolean repriced) {
         PaymentRepository paymentRepository = mock(PaymentRepository.class);
         OrderModule orderService = mock(OrderModule.class);
         PaymentChannelAvailabilityService availabilityService = mock(PaymentChannelAvailabilityService.class);
@@ -302,6 +305,14 @@ class CommerceCommercialFixesTest {
         when(orderService.getOrderByIdForUpdate(504L)).thenAnswer(invocation -> {
             assertTrue(txManager.inTransaction, "FOR UPDATE must happen inside Phase 3 commit TX");
             txManager.events.add("LOCK_ORDER_FOR_UPDATE");
+            if (repriced) {
+                Order changed = new Order();
+                changed.setId(order.getId());
+                changed.setOrderNo(order.getOrderNo());
+                changed.setStatus(order.getStatus());
+                changed.setTotalAmount(new BigDecimal("200.00"));
+                return changed;
+            }
             return order;
         });
         when(availabilityService.requireAvailableForCheckout("SPEI")).thenReturn(spei);
@@ -335,6 +346,14 @@ class CommerceCommercialFixesTest {
         request.setOrderId(504L);
         request.setChannel("SPEI");
 
+        if (repriced) {
+            IllegalStateException error = assertThrows(IllegalStateException.class, () -> paymentService.createPayment(request));
+            assertEquals("Order changed while preparing payment", error.getMessage());
+            assertTrue(txManager.events.contains("HTTP_CREATE_PAYMENT"));
+            verify(paymentRepository, never()).insert(any());
+            verify(orderService, never()).updateOrderPaymentMethod(anyLong(), anyString());
+            return;
+        }
         Payment created = paymentService.createPayment(request);
 
         assertEquals("SPEI", created.getChannel());

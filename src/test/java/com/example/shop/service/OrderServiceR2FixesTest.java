@@ -31,6 +31,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class OrderServiceR2FixesTest {
@@ -227,7 +228,9 @@ class OrderServiceR2FixesTest {
         Payment result = orderService.refundOrder(42L, "recovery", true, null);
 
         assertEquals(9L, result.getId());
-        verifyNoInteractions(orderItemRepository, productRepository);
+        verify(orderItemRepository).findByOrderId(42L);
+        verifyNoMoreInteractions(orderItemRepository);
+        verifyNoInteractions(productRepository);
         verify(couponService).releaseUsedCoupon(6L, 42L);
     }
 
@@ -260,7 +263,9 @@ class OrderServiceR2FixesTest {
 
         assertThrows(IllegalStateException.class, () -> orderService.refundOrder(42L, "recovery", true, null));
 
-        verifyNoInteractions(orderItemRepository, productRepository, couponService);
+        verify(orderItemRepository).findByOrderId(42L);
+        verifyNoMoreInteractions(orderItemRepository);
+        verifyNoInteractions(productRepository, couponService);
     }
 
     @Test
