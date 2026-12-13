@@ -237,6 +237,8 @@
             refunded_at = NOW(),
             updated_at = NOW()
         WHERE id = #{id} AND status = 'REFUNDING'
+          AND #{refundedAmount} &gt; COALESCE(refunded_amount, 0)
+          AND #{refundedAmount} &lt; amount
     </update>
 
     <update id="revertRefunding">

@@ -44,6 +44,14 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-searc
 
 使用上述样例数据，在桌面浏览器依次检查中文、西语、英文热搜、关键词联想和商品跳转，包含带重音的西语输入。另用 320 像素西语和 390 像素中文的模拟触摸视口检查联想项宽度及点按跳转。核对中文分类“美容清洁套装”命中 9104 号商品，且列表总数与筛选计数一致。只读，不下单。
 
+## 后台退款确认
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_CHECKOUT_BUILD=/var/www/shopstage node frontend/scripts/admin-refund-smoke.js
+```
+
+可将 `SHOPTEST_CHECKOUT_BUILD` 改为候选构建目录。脚本只读取静态文件，浏览器拦截所有请求，以模拟订单在 320px 西语、390px 英语和 1280px 中文下检查余额、错误提示、弹窗宽度、已用凭证和重新确认，断言只提交一次 75.25 MXN 的部分退款。无需管理员密码，不写测试库，也不代表已完成真实渠道对账。
+
 ## 测试站退货文案
 
 ```sh

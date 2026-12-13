@@ -112,7 +112,8 @@ jest.mock('../i18n', () => {
       'pages.adminOrders.printLabel': 'Print label',
       'pages.adminOrders.selectOrderRow': `Select order ${params?.order || ''}`,
       'pages.adminOrders.partialRefundBaseCurrencyLabel': 'Refund Amount (MXN base currency)',
-      'pages.adminOrders.partialRefundBaseCurrencyHint': `Refunds are processed in base currency MXN. Remaining refundable: ${params?.remaining ?? ''} MXN.`,
+      'pages.adminOrders.partialRefundBaseCurrencyHint': `Remaining: ${params?.remaining ?? ''} MXN. Leave blank to refund the entire balance.`,
+      'pages.adminOrders.refundExhausted': 'No refundable balance remains.',
       'pages.adminOrders.printPackingSlips': `Print Packing Slips (${params?.count ?? 0})`,
       'pages.adminOrders.printPackingSlipsTitle': 'Batch Packing Slips',
       'pages.adminOrders.packingSlipOrderLabel': 'Order',
@@ -344,6 +345,20 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     openSpy.mockRestore();
   });
 
+  it('never falls back to the order total when payment history exhausts the balance', async () => {
+    (adminApi.getOrderPayments as jest.Mock).mockResolvedValueOnce({
+      data: [{ id: 501, orderId: 101, channel: 'STRIPE', status: 'PAID', amount: 199.5, refundedAmount: 199.5 }],
+    });
+    render(<MemoryRouter initialEntries={['/admin/orders']}><OrderManagement /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund now: ORD-101' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText('No refundable balance remains.')).toBeInTheDocument();
+    expect(dialog.getByPlaceholderText('0.00 MXN')).toHaveAttribute('aria-invalid', 'true');
+    expect(dialog.getByRole('checkbox', { name: 'Confirm refund ORD-101 for --' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Refund now: ORD-101' })).toBeDisabled();
+    expect(adminApi.refundOrder).not.toHaveBeenCalled();
+  });
+
   it('submits partial refund amount when specified and renders return evidence photos & CFDI details in order detail', async () => {
     (adminApi.getOrdersPage as jest.Mock).mockResolvedValue({
       data: {
@@ -396,7 +411,7 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     const refundSection = await screen.findByTestId('admin-order-refund-amount-section');
     expect(within(refundSection).getByText('MXN 50.00')).toBeInTheDocument();
     expect(within(refundSection).getByText('Refund Amount (MXN base currency)')).toBeInTheDocument();
-    expect(within(refundSection).getByText('Refunds are processed in base currency MXN. Remaining refundable: 149.50 MXN.')).toBeInTheDocument();
+    expect(within(refundSection).getByText('Remaining: 149.50 MXN. Leave blank to refund the entire balance.')).toBeInTheDocument();
 
     const partialInput = document.getElementById('admin-order-partial-refund-amount') as HTMLInputElement;
     expect(partialInput).not.toBeNull();

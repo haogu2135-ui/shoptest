@@ -122,6 +122,17 @@ class RefundReplayIntegrationTest {
     }
 
     @Test
+    void delayedPartialWriteCannotFinishANewerClaimOrReduceItsBalance() {
+        jdbc.update("UPDATE payments SET status='REFUNDING', refunded_amount=70, refund_reference='newer' WHERE id=1");
+        for (String stale : List.of("30", "70", "100", "101")) {
+            assertEquals(0, repository.recordPartialRefund(1L, new BigDecimal(stale), "older", "PAID"));
+            assertPayment("REFUNDING", "70.00", "newer");
+        }
+        assertEquals(1, repository.recordPartialRefund(1L, new BigDecimal("85"), "newer,next", "PAID"));
+        assertPayment("PAID", "85.00", "newer,next");
+    }
+
+    @Test
     void manualReferenceReplayCannotIncreaseRefundOrReplaceEarlierReferences() {
         jdbc.update("UPDATE payments SET channel='OXXO' WHERE id=1");
         Order order = new Order();
