@@ -31,6 +31,7 @@ import {
   resolveWishlistImage,
   wishlistImageFallback,
   type WishlistStats,
+  type WishlistGroups,
   type WishlistTranslate,
 } from './wishlistHelpers';
 
@@ -53,6 +54,10 @@ export type WishlistPanelsProps = {
   formatMoney: (value?: number | null) => string;
   items: WishlistItem[];
   filteredItems: WishlistItem[];
+  query: string;
+  setQuery: (value: string) => void;
+  matchCount: number;
+  facets: WishlistGroups;
   statusFilter: WishlistStatusFilter;
   setStatusFilter: (filter: WishlistStatusFilter) => void;
   sortBy: WishlistSortOption;
@@ -114,13 +119,13 @@ const resolveOptionColorDot = (groupName: string, value: string): string | null 
 
 const renderReadiness = (item: WishlistItem, t: WishlistTranslate) => {
   const purchasable = isPurchasable(item);
-  const lowStockCount = getLowStockCount(item);
+  const lowStockCount = purchasable ? getLowStockCount(item) : undefined;
   const ready = purchasable && !item.requiresSelection;
   return (
     <div className="wishlist-page__readiness">
       <span className={ready ? 'wishlist-page__readinessPill wishlist-page__readinessPill--ready' : 'wishlist-page__readinessPill'}>
-        <ShopIcon path={SI.checkCircle} />
-        {ready ? t('pages.wishlist.cardReady') : item.requiresSelection ? t('pages.wishlist.cardNeedsOptions') : t('pages.wishlist.cardUnavailable')}
+        <ShopIcon path={ready ? SI.checkCircle : purchasable ? SI.settings : SI.alert} />
+        {ready ? t('pages.wishlist.cardReady') : purchasable ? t('pages.wishlist.cardNeedsOptions') : t('pages.wishlist.cardUnavailable')}
       </span>
       {lowStockCount !== undefined ? (
         <span className="wishlist-page__readinessPill wishlist-page__readinessPill--alert">
@@ -338,6 +343,10 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   formatMoney,
   items,
   filteredItems,
+  query,
+  setQuery,
+  matchCount,
+  facets,
   statusFilter,
   setStatusFilter,
   sortBy,
@@ -383,9 +392,9 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   const displaySavings = wishlistSummary && Number.isFinite(Number(wishlistSummary.totalSavings)) && Number(wishlistSummary.totalSavings) > 0
     ? Number(wishlistSummary.totalSavings)
     : wishlistStats.totalSavings;
-  const onSaleDisplayCount = wishlistSummary && Number.isFinite(Number(wishlistSummary.onSaleCount))
-    ? Number(wishlistSummary.onSaleCount)
-    : wishlistStats.onSaleCount;
+  const scoped = Boolean(query.trim()) || statusFilter !== 'all';
+  const batchLabel = scoped ? t('pages.wishlist.moveVisible', { count: directAddItems.length }) : addAllToCartActionLabel;
+  const onSaleDisplayCount = facets.onSaleItems.length;
   const filterPills: Array<{
     key: WishlistStatusFilter;
     label: string;
@@ -394,27 +403,27 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
   }> = [
     {
       key: 'all',
-      label: t('pages.wishlist.filterAll', { count: items.length }),
+      label: t('pages.wishlist.filterAll', { count: matchCount }),
       tone: 'default',
       visible: true,
     },
     {
       key: 'ready',
-      label: t('pages.wishlist.filterReady', { count: directAddItems.length }),
+      label: t('pages.wishlist.filterReady', { count: facets.directAddItems.length }),
       tone: 'green',
       visible: true,
     },
     {
       key: 'options',
-      label: t('pages.wishlist.filterOptions', { count: wishlistStats.optionCount }),
+      label: t('pages.wishlist.filterOptions', { count: facets.optionItems.length }),
       tone: 'blue',
-      visible: wishlistStats.optionCount > 0 || statusFilter === 'options',
+      visible: facets.optionItems.length > 0 || statusFilter === 'options',
     },
     {
       key: 'lowStock',
-      label: t('pages.wishlist.filterLowStock', { count: wishlistStats.lowStockCount }),
+      label: t('pages.wishlist.filterLowStock', { count: facets.lowStockItems.length }),
       tone: 'orange',
-      visible: wishlistStats.lowStockCount > 0 || statusFilter === 'lowStock',
+      visible: facets.lowStockItems.length > 0 || statusFilter === 'lowStock',
     },
     {
       key: 'onSale',
@@ -424,9 +433,9 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
     },
     {
       key: 'unavailable',
-      label: t('pages.wishlist.filterUnavailable', { count: wishlistStats.unavailableCount }),
+      label: t('pages.wishlist.filterUnavailable', { count: facets.unavailableItems.length }),
       tone: 'red',
-      visible: wishlistStats.unavailableCount > 0 || statusFilter === 'unavailable',
+      visible: facets.unavailableItems.length > 0 || statusFilter === 'unavailable',
     },
   ];
 
@@ -472,6 +481,13 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
         <div className="wishlist-page__headerActions">
           <ShopIcon path={SI.heartFill} className="wishlist-page__headerIcon" aria-hidden="true" />
           <h1 className="wishlist-page__title">{t('pages.wishlist.title', { count: items.length })}</h1>
+          <div className="wishlist-page__search">
+            <ShopIcon path={SI.search} aria-hidden="true" />
+            <input type="search" value={query} maxLength={100}
+              aria-label={t('pages.wishlist.search')} placeholder={t('pages.wishlist.search')}
+              onChange={event => setQuery(event.target.value)} />
+            <span role="status" aria-live="polite">{filteredItems.length} / {items.length}</span>
+          </div>
         </div>
         <div
           className="wishlist-page__insightStats"
@@ -522,11 +538,11 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
           icon={<ShopIcon path={SI.cart} />}
           loading={addingAllToCart}
           disabled={addingAllToCart || directAddItems.length === 0 || actionsDisabledByStaleData}
-          aria-label={addAllToCartActionLabel}
-          title={addAllToCartActionLabel}
+          aria-label={batchLabel}
+          title={batchLabel}
           onClick={handleAddAllToCart}
         >
-          {t('pages.wishlist.addAllToCart')}
+          {batchLabel}
         </ShopButton>
         {wishlistStats.unavailableCount > 0 ? (
           <ShopPopconfirm
@@ -543,7 +559,7 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
             </ShopButton>
           </ShopPopconfirm>
         ) : null}
-        <ShopPopconfirm
+        {!scoped && <ShopPopconfirm
           rootClassName="shop-mobile-popup-layer wishlist-clear-all-popconfirm"
           title={t('pages.wishlist.clearAllConfirm', { count: items.length })}
           onConfirm={handleClearWishlist}
@@ -563,13 +579,13 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
           >
             {t('pages.wishlist.clearAll')}
           </ShopButton>
-        </ShopPopconfirm>
+        </ShopPopconfirm>}
       </div>
     </div>
     {filteredItems.length === 0 ? (
       <div className="wishlist-page__filteredEmpty" data-wishlist-filtered-empty="true">
         <p className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.filteredEmpty')}</p>
-        <ShopButton type="primary" onClick={() => setStatusFilter('all')}>
+        <ShopButton type="primary" onClick={() => { setQuery(''); setStatusFilter('all'); }}>
           {t('pages.wishlist.resetFilter')}
         </ShopButton>
       </div>
@@ -577,7 +593,6 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
       <div className="wishlist-page__grid">
         {filteredItems.map((item) => {
           const removing = removingProductIds.includes(item.productId);
-          const lowStockCount = getLowStockCount(item);
           const productName = wishlistProductName(item);
           const viewActionLabel = `${t('pages.productList.viewPick')}: ${productName}`;
           const removeActionLabel = `${t('pages.wishlist.remove')}: ${productName}`;
@@ -634,10 +649,6 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
                           <ShopIcon path={SI.fire} /> {t('pages.wishlist.bestPickEyebrow')}
                         </ShopTag>
                       ) : null}
-                      {lowStockCount !== undefined ? (
-                        <ShopTag color="orange">{t('pages.wishlist.lowStockLeft', { count: lowStockCount })}</ShopTag>
-                      ) : null}
-                      {!isPurchasable(item) && <ShopTag color="red">{t('pages.wishlist.outOfStock')}</ShopTag>}
                     </div>
                   </div>
                   {renderReadiness(item, t)}
@@ -677,7 +688,7 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
       <span>
         <span className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.nextActionEyebrow')}</span>
         <span className="wishlist-page__text wishlist-page__text--strong">{wishlistNextAction.title}</span>
-        <span className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}</span>
+        {directAddItems.length > 0 && <span className="wishlist-page__text wishlist-page__text--secondary">{t('pages.wishlist.readyValue', { amount: formatMoney(wishlistStats.readyValue) })}</span>}
       </span>
       <ShopButton
         type={wishlistNextAction.tone === 'ready' ? 'primary' : 'default'}
@@ -688,7 +699,7 @@ export const WishlistMainPanels: React.FC<WishlistPanelsProps> = ({
         title={wishlistNextActionLabel}
         onClick={wishlistNextAction.action}
       >
-        {wishlistNextAction.label}
+        {wishlistNextAction.tone === 'ready' ? t('pages.wishlist.moveVisible', { count: directAddItems.length }) : wishlistNextAction.label}
       </ShopButton>
     </div>
     <ShopModal

@@ -1220,6 +1220,8 @@
       "outOfStock": "缺货",
       "selectOptions": "选择规格",
       "addAllToCart": "全部加购",
+      "search": "搜索收藏商品",
+      "moveVisible": "移入购物车（{count}）",
       "addedAllToCart": "已将 {count} 件收藏商品加入购物车",
       "noDirectAdd": "暂无可直接加购的收藏商品",
       "insightTitle": "收藏转化助手",

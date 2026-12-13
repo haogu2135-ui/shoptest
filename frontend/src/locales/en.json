@@ -1311,6 +1311,8 @@
       "outOfStock": "Out of stock",
       "selectOptions": "Select options",
       "addAllToCart": "Add all to cart",
+      "search": "Search wishlist",
+      "moveVisible": "Move to cart ({count})",
       "addedAllToCart": "Added {count} wishlist items to cart",
       "noDirectAdd": "No wishlist items can be added directly",
       "insightTitle": "Wishlist checkout assistant",

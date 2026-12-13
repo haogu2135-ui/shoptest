@@ -24,11 +24,9 @@ import {
   buildWishlistActionLabels,
   buildWishlistPanelProps,
   buildWishlistRecoveryText,
-  getLowStockCount,
   getWishlistCurrentPrice,
   groupWishlistItems,
   isPurchasable,
-  isWishlistOnSale,
   pickFeaturedWishlistItem,
   resolveWishlistNextActionDescriptor,
   resolveWishlistRecoveryActionDescriptor,
@@ -55,7 +53,11 @@ export {
   pickFeaturedWishlistItem,
 } from './wishlistHelpers';
 
+const searchKey = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const MOVE_BATCH_SIZE = 100;
+
 const Wishlist: React.FC = () => {
+  const [query, setQuery] = useState('');
   const [items, setItems] = useState<WishlistItem[]>([]);
   const [loading, setLoading] = useState(() => hasStoredValue('token'));
   const [authRequired, setAuthRequired] = useState(() => !hasStoredValue('token'));
@@ -109,21 +111,27 @@ const Wishlist: React.FC = () => {
   const actionsDisabledByStaleData = Boolean(loadError);
   const wishlistProductName = useCallback((item: WishlistItem) =>
     (item.productName || '').trim() || t('pages.profile.productFallback', { id: item.productId }), [t]);
-  const wishlistGroups = useMemo(() => groupWishlistItems(items), [items]);
+  const matches = useMemo(() => {
+    const words = searchKey(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return items;
+    return items.filter(item => {
+      const name = searchKey(wishlistProductName(item));
+      return words.every(word => name.includes(word));
+    });
+  }, [items, query, wishlistProductName]);
+  const facets = useMemo(() => groupWishlistItems(matches), [matches]);
+  const visibleItems = {
+    all: matches, ready: facets.directAddItems, options: facets.optionItems,
+    lowStock: facets.lowStockItems, onSale: facets.onSaleItems, unavailable: facets.unavailableItems,
+  }[statusFilter];
+  const wishlistGroups = useMemo(() => visibleItems === matches ? facets : groupWishlistItems(visibleItems),
+    [visibleItems, matches, facets]);
   const directAddItems = wishlistGroups.directAddItems;
   const wishlistStats = toWishlistStats(wishlistGroups);
-  const featuredWishlistItem = useMemo(() => pickFeaturedWishlistItem(items), [items]);
+  const featuredWishlistItem = useMemo(() => pickFeaturedWishlistItem(visibleItems), [visibleItems]);
   const filteredAndSortedItems = useMemo(() => {
-    const filtered = items.filter((item) => {
-      if (statusFilter === 'all') return true;
-      if (statusFilter === 'ready') return isPurchasable(item) && !item.requiresSelection;
-      if (statusFilter === 'options') return isPurchasable(item) && Boolean(item.requiresSelection);
-      if (statusFilter === 'lowStock') return isPurchasable(item) && getLowStockCount(item) !== undefined;
-      if (statusFilter === 'onSale') return isWishlistOnSale(item);
-      return !isPurchasable(item);
-    });
-    if (sortBy === 'saved') return filtered;
-    const sorted = filtered.slice();
+    if (sortBy === 'saved') return visibleItems;
+    const sorted = visibleItems.slice();
     if (sortBy === 'priceAsc') {
       sorted.sort((left, right) => getWishlistCurrentPrice(left) - getWishlistCurrentPrice(right));
     } else if (sortBy === 'priceDesc') {
@@ -136,7 +144,7 @@ const Wishlist: React.FC = () => {
       sorted.sort((left, right) => rankStock(left) - rankStock(right));
     }
     return sorted;
-  }, [items, sortBy, statusFilter]);
+  }, [visibleItems, sortBy]);
   const variantPickerOptionGroups = useMemo(
     () => getProductOptionGroups(variantPickerProduct),
     [variantPickerProduct],
@@ -228,6 +236,9 @@ const Wishlist: React.FC = () => {
       const authChanged = event?.type === AUTH_SESSION_CHANGED_EVENT
         || (storageEvent && (storageEvent.key === null || AUTH_SESSION_STORAGE_KEYS.includes(storageEvent.key || '')));
       if (authChanged) {
+        wishlistBulkCartAbortRef.current?.abort();
+        setQuery('');
+        setStatusFilter('all');
         wishlistFetchSeqRef.current += 1;
         wishlistFetchAbortRef.current?.abort();
       }
@@ -433,6 +444,7 @@ const Wishlist: React.FC = () => {
       await wishlistApi.remove(0, productId);
       if (!mountedRef.current) return;
       setItems((current) => current.filter(item => item.productId !== productId));
+      setWishlistSummary(null);
       dispatchWishlistUpdated();
       announceAccessibleMessage(t('pages.wishlist.removed'), 'success');
     } catch (error) {
@@ -496,24 +508,43 @@ const Wishlist: React.FC = () => {
     try {
       if (typeof wishlistApi.moveToCart === 'function') {
         const targetProductIds = directAddItems.map((item) => item.productId);
-        const response = await wishlistApi.moveToCart(targetProductIds, { signal: abortController.signal });
-        if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq || abortController.signal.aborted) return;
-        const addedCount = Number(response.data?.addedCount || 0);
-        const skippedItems = Array.isArray(response.data?.skippedItems) ? response.data.skippedItems : [];
-        const skippedIds = new Set(skippedItems.map((entry) => entry.productId));
-        const movedIds = new Set(targetProductIds.filter((productId) => !skippedIds.has(productId)));
-        if (addedCount > 0 && movedIds.size > 0) {
+        // The endpoint caps explicit lists at 100 and treats an empty list as all items.
+        if (targetProductIds.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+          announceAccessibleMessage(t('messages.addFailed'), 'error');
+          return;
+        }
+        const movedIds = new Set<number>();
+        let skipped = 0;
+        for (let start = 0; start < targetProductIds.length; start += MOVE_BATCH_SIZE) {
+          const batch = targetProductIds.slice(start, start + MOVE_BATCH_SIZE);
+          const { data } = await wishlistApi.moveToCart(batch, { signal: abortController.signal });
+          if (!mountedRef.current || wishlistFetchSeqRef.current !== mutationSeq || abortController.signal.aborted) return;
+          const skippedIds = new Set(data.skippedItems.map(entry => entry.productId));
+          const moved = batch.filter(id => !skippedIds.has(id));
+          if (moved.length !== data.addedCount) {
+            // A concurrent removal can leave the response without enough IDs to reconcile locally.
+            dispatchDomEvent('shop:cart-updated');
+            dispatchWishlistUpdated();
+            await fetchWishlist();
+            return;
+          }
+          moved.forEach(id => movedIds.add(id));
+          skipped += skippedIds.size;
+        }
+        const addedCount = movedIds.size;
+        if (addedCount > 0) {
           setItems((current) => current.filter((item) => !movedIds.has(item.productId)));
+          setWishlistSummary(null);
           dispatchWishlistUpdated();
           dispatchDomEvent('shop:cart-updated');
           dispatchDomEvent('shop:open-cart');
           announceAccessibleMessage(
-            skippedItems.length > 0
-              ? t('pages.wishlist.addedAllWithSkipped', { added: addedCount, skipped: skippedItems.length })
+            skipped > 0
+              ? t('pages.wishlist.addedAllWithSkipped', { added: addedCount, skipped })
               : t('pages.wishlist.addedAllToCart', { count: addedCount }),
-            skippedItems.length > 0 ? 'info' : 'success',
+            skipped > 0 ? 'info' : 'success',
           );
-        } else if (skippedItems.length > 0) {
+        } else if (skipped > 0) {
           announceAccessibleMessage(t('pages.wishlist.noDirectAdd'), 'info');
         } else {
           announceAccessibleMessage(t('messages.addFailed'), 'error');
@@ -539,6 +570,9 @@ const Wishlist: React.FC = () => {
     } catch (error: unknown) {
       if (mountedRef.current && wishlistFetchSeqRef.current === mutationSeq && !abortController.signal.aborted) {
         announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');
+        dispatchDomEvent('shop:cart-updated');
+        dispatchWishlistUpdated();
+        await fetchWishlist();
       }
     } finally {
       addingAllToCartRef.current = false;
@@ -572,6 +606,7 @@ const Wishlist: React.FC = () => {
       });
       if (removedProductIds.size > 0) {
         setItems((current) => current.filter((item) => !removedProductIds.has(item.productId)));
+        setWishlistSummary(null);
         dispatchWishlistUpdated();
         announceAccessibleMessage(t('pages.cart.clearedUnavailable', { count: removedProductIds.size }), 'success');
         return;
@@ -616,7 +651,7 @@ const Wishlist: React.FC = () => {
     optionCount: wishlistStats.optionCount,
   });
   const openResolveOptions = () => {
-    const nextItem = items.find((item) => item.requiresSelection && isPurchasable(item));
+    const nextItem = filteredAndSortedItems.find((item) => item.requiresSelection && isPurchasable(item));
     if (nextItem) void openVariantPicker(nextItem);
   };
   const recoveryAction: WishlistAction = {
@@ -734,6 +769,10 @@ const Wishlist: React.FC = () => {
     formatMoney,
     items,
     filteredItems: filteredAndSortedItems,
+    query,
+    setQuery,
+    matchCount: matches.length,
+    facets,
     statusFilter,
     setStatusFilter,
     sortBy,
@@ -742,7 +781,7 @@ const Wishlist: React.FC = () => {
     loadError,
     directAddItems,
     wishlistStats,
-    wishlistSummary,
+    wishlistSummary: matches === items && statusFilter === 'all' ? wishlistSummary : null,
     featuredWishlistItem,
     recoveryText,
     recoveryAction,

@@ -1236,7 +1236,75 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.wishlist-page__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  max-width: 400px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #bccfc5;
+  border-radius: 8px;
+  background: white;
+  color: #456454;
+}
+
+.wishlist-page__search:focus-within {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
+}
+
+.wishlist-page__search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 16px;
+  color: #173f2b;
+}
+
+.wishlist-page__search [role="status"] {
+  white-space: nowrap;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px), (max-height: 640px) {
+  .wishlist-page .wishlist-page__header {
+    position: static;
+  }
+
+  .wishlist-page__headerIntro {
+    width: 100%;
+  }
+
+  .wishlist-page__search {
+    max-width: none;
+  }
+
+  .wishlist-page__headerIntro .wishlist-page__insightStats,
+  .wishlist-page__body .wishlist-page__readiness {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    min-width: 0;
+    margin-right: 0;
+    padding-right: 0;
+    overflow: visible;
+    mask-image: none;
+  }
+
+  .wishlist-page__insightStats .wishlist-page__filterPill {
+    white-space: nowrap;
+    flex: none;
+  }
 }
 
 .wishlist-page__bestPickTag.wishlist-page__bestPick {

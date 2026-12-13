@@ -564,6 +564,46 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
     expect(dispatchDomEvent).toHaveBeenCalledWith('shop:open-cart');
   });
 
+  it('splits large moves at the service limit and refreshes after a partial failure', async () => {
+    const data = Array.from({ length: 101 }, (_, i) => ({
+      id: i + 1, productId: i + 1, productName: `Item ${i + 1}`, productPrice: 1, stock: 5,
+    }));
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValueOnce({ data }).mockResolvedValueOnce({ data: data.slice(100) });
+    (wishlistApi.moveToCart as jest.Mock)
+      .mockResolvedValueOnce({ data: { addedCount: 100, skippedItems: [] } })
+      .mockRejectedValueOnce(new Error('offline'));
+    renderWishlist();
+    await screen.findByText('Item 101', {}, { timeout: 5000 });
+    fireEvent.click(screen.getByText('pages.wishlist.addAllToCart: 101'));
+    await waitFor(() => expect(wishlistApi.getByUser).toHaveBeenCalledTimes(2));
+    expect(wishlistApi.moveToCart).toHaveBeenNthCalledWith(1, data.slice(0, 100).map(item => item.id), expect.anything());
+    expect(wishlistApi.moveToCart).toHaveBeenNthCalledWith(2, [101], expect.anything());
+    await waitFor(() => expect(screen.queryByText('Item 1')).not.toBeInTheDocument());
+    expect(screen.getByText('Item 101')).toBeInTheDocument();
+  });
+
+  it('limits batch actions and totals to matching visible items and resets an empty search', async () => {
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: [
+      { id: 1, productId: 1, productName: 'Café Rojo', stock: 2, productPrice: 10 },
+      { id: 2, productId: 2, productName: 'Café Rojo XL', stock: 9, productPrice: 20 },
+      { id: 3, productId: 3, productName: 'Azul', stock: 1, productPrice: 30 },
+    ] });
+    (wishlistApi.moveToCart as jest.Mock).mockResolvedValue({ data: { addedCount: 1, skippedItems: [] } });
+    renderWishlist();
+    const input = await screen.findByRole('searchbox');
+    fireEvent.change(input, { target: { value: ' rojo  CAFE ' } });
+    expect(screen.getByRole('status')).toHaveTextContent('2 / 3');
+    fireEvent.click(screen.getByText('pages.wishlist.filterLowStock:{"count":1}'));
+    expect(screen.queryByTestId('wishlist-clear-all-btn')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/pages.wishlist.readyValue:.*\$10\.00/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.moveVisible:{"count":1}' }));
+    expect(wishlistApi.moveToCart).toHaveBeenCalledWith([1], expect.anything());
+    fireEvent.click(await screen.findByText('pages.wishlist.resetFilter'));
+    expect(input).toHaveValue('');
+    expect(screen.getByText('Café Rojo XL')).toBeInTheDocument();
+    expect(screen.getByText('Azul')).toBeInTheDocument();
+  });
+
   it('shows savings badges, On sale filter pill, and atomic batch move-to-cart partial skip summary', async () => {
     const items = [
       {
@@ -612,6 +652,8 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
     expect(screen.getByText('Discounted Salmon Kibble')).toBeInTheDocument();
     expect(screen.queryByText('Regular Collar')).not.toBeInTheDocument();
 
+    expect(screen.getByRole('button', { name: 'pages.wishlist.moveVisible:{"count":1}' })).toBeEnabled();
+    fireEvent.click(screen.getByText('pages.wishlist.filterAll:{"count":2}'));
     fireEvent.click(screen.getByRole('button', { name: 'pages.wishlist.addAllToCart: 2' }));
     await waitFor(() => expect(wishlistApi.moveToCart).toHaveBeenCalledWith(
       [401, 402],

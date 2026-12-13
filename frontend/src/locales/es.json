@@ -936,6 +936,8 @@
       "outOfStock": "Agotado",
       "selectOptions": "Opciones",
       "addAllToCart": "Agregar todo",
+      "search": "Buscar en favoritos",
+      "moveVisible": "Mover al carrito ({count})",
       "addedAllToCart": "Se agregaron {count} favoritos al carrito",
       "noDirectAdd": "Ningun favorito se puede agregar directamente",
       "insightTitle": "Asistente de favoritos",
