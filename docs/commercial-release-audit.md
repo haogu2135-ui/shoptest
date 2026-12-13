@@ -52,7 +52,7 @@ scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx390m -XX:ActiveProcessorCount=1 
 | --- | --- | --- |
 | 域名和站点 | 本机解析 `petsanything.com` 返回 `ENOTFOUND`。本机 HTTPS 以该域名访问返回非商城 JSON，不能用 HTTP 200 或该响应的性能指标证明商城可用。 | 确认正式域名、部署主机及证书，在真实访问路径验证商城 HTML、商品和支付渠道、首屏性能。不要直接覆盖其他站点。 |
 | 支付 | 缺少生产审计导出及供应商投递记录。 | 授权运维核对真实支付、退款与回调记录，确认订单和库存一致。使用私有 `SHOPTEST_WEBHOOK_EVIDENCE_FILE`，不提交凭证或交易明细。 |
-| Android | `1.0.173` 的 APK 哈希与本地发布清单一致。SDK 36.1.0 `apksigner verify --print-certs` 通过，单张证书指纹与本地清单一致。但 WebView 入口为 `main.50e4e637.js`，与隔离构建 `main.9205a35d.js` 不符。默认移动工程目录 `/home/guhao/shoptest-mobile` 不存在。 | 提供移动工程和签名环境，使用待发布 Web 构建生成同版 APK。独立核对受信任的发布证书和资源后，用授权实体设备安装、启动并验证完整购物流程。 |
+| Android | 2026-12-13 复核：`1.0.173` 的 APK 哈希、SDK 36.1.0 验证的单签名证书、包名和版本与本地清单一致，未独立确认信任指纹。WebView 入口为 `main.50e4e637.js`，与测试站 `main.56fc6995.js` 不符，安装前检查已拒绝。默认移动工程目录 `/home/guhao/shoptest-mobile` 不存在。 | 提供移动工程和签名环境，使用待发布 Web 构建生成同版 APK。独立核对受信任的发布证书和资源后，用授权实体设备安装、启动并验证完整购物流程。 |
 
 ## 回归范围
 

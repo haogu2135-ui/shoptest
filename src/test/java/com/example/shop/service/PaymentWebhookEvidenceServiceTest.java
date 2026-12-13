@@ -46,6 +46,7 @@ class PaymentWebhookEvidenceServiceTest {
         when(mapper.countWebhookSuccess("STRIPE_WEBHOOK")).thenReturn(3L);
         when(mapper.countWebhookSuccess("MERCADO_PAGO_WEBHOOK")).thenReturn(2L);
         when(mapper.findLatestWebhookSuccess("STRIPE_WEBHOOK")).thenReturn(stripe);
+        when(mapper.findLatestMatchedProviderSuccessAt("STRIPE_WEBHOOK")).thenReturn(stripe.getCreatedAt());
         when(mapper.findLatestWebhookSuccess("MERCADO_PAGO_WEBHOOK")).thenReturn(mercado);
         when(mapper.countProviderLikeWebhookSuccess()).thenReturn(1L);
 
@@ -54,6 +55,9 @@ class PaymentWebhookEvidenceServiceTest {
         Map<?, ?> mercadoSnapshot = (Map<?, ?>) snapshot.get("mercadoPago");
 
         assertEquals(3L, stripeSnapshot.get("successCount"));
+        assertEquals(stripe.getCreatedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toString(),
+                stripeSnapshot.get("lastMatchedProviderSuccessAt"));
+        assertEquals(null, mercadoSnapshot.get("lastMatchedProviderSuccessAt"));
         assertEquals("PROVIDER_LIKE", stripeSnapshot.get("lastSourceClass"));
         assertEquals("STRIPE", stripeSnapshot.get("lastUserAgentClass"));
         assertEquals(2L, mercadoSnapshot.get("successCount"));

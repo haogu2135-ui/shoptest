@@ -84,6 +84,34 @@ class SecurityAuditLogMapperIntegrationTest {
         }
     }
 
+    @Test
+    void onlySuccessfulProviderDeliveriesWithPaymentIdsCountForRelease() {
+        LocalDateTime base = LocalDateTime.of(2026, 8, 20, 7, 0);
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            SecurityAuditLogMapper mapper = session.getMapper(SecurityAuditLogMapper.class);
+            String source = "sourceClass=PROVIDER_LIKE,userAgentClass=STRIPE";
+            String[][] rows = {
+                    {"SUCCESS", source, "PAYMENT", "42"},
+                    {"SUCCESS", source, "PAYMENT", null},
+                    {"SUCCESS", source, "ORDER", "45"},
+                    {"FAILURE", source, "PAYMENT", "46"},
+                    {"SUCCESS", "sourceClass=SIGNED_LOCAL,userAgentClass=STRIPE", "PAYMENT", "47"},
+                    {"SUCCESS", source, "PAYMENT", "0"},
+                    {"SUCCESS", source, "PAYMENT", "unknown"},
+                    {"SUCCESS", "sourceClass=PROVIDER_LIKE_TEST,userAgentClass=STRIPE", "PAYMENT", "48"},
+                    {"SUCCESS", "sourceClass=PROVIDERXLIKE,userAgentClass=STRIPE", "PAYMENT", "49"},
+            };
+            for (int i = 0; i < rows.length; i++) {
+                SecurityAuditLog record = log("STRIPE_WEBHOOK", rows[i][0], rows[i][1], base.plusMinutes(i));
+                record.setResourceType(rows[i][2]);
+                record.setResourceId(rows[i][3]);
+                mapper.insert(record);
+            }
+            assertEquals(base, mapper.findLatestMatchedProviderSuccessAt("STRIPE_WEBHOOK"));
+            assertEquals(null, mapper.findLatestMatchedProviderSuccessAt("MERCADO_PAGO_WEBHOOK"));
+        }
+    }
+
     private SecurityAuditLog log(String action, String result, String metadata, LocalDateTime createdAt) {
         SecurityAuditLog log = new SecurityAuditLog();
         log.setAction(action);

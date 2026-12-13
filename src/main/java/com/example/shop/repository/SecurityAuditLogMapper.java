@@ -27,5 +27,7 @@ public interface SecurityAuditLogMapper {
 
     SecurityAuditLog findLatestWebhookSuccess(@Param("action") String action);
 
+    LocalDateTime findLatestMatchedProviderSuccessAt(@Param("action") String action);
+
     long countProviderLikeWebhookSuccess();
 }

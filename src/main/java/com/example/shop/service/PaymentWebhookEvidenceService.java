@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 import javax.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -76,6 +78,10 @@ public class PaymentWebhookEvidenceService {
         }
         Map<String, Object> row = new LinkedHashMap<>(4);
         row.put("successCount", count);
+        // Acknowledged but unmatched deliveries are useful diagnostics, not payment evidence.
+        LocalDateTime matched = auditLogMapper.findLatestMatchedProviderSuccessAt(action);
+        row.put("lastMatchedProviderSuccessAt", matched == null ? null
+                : matched.atZone(ZoneId.systemDefault()).toInstant().toString());
         row.put("lastSuccessAt", latest.getCreatedAt() == null ? null : latest.getCreatedAt().toString());
         row.put("lastSourceClass", sourceClassFrom(latest));
         row.put("lastUserAgentClass", userAgentClassFrom(latest));
@@ -89,6 +95,7 @@ public class PaymentWebhookEvidenceService {
     private Map<String, Object> emptyChannel(long count) {
         Map<String, Object> row = new LinkedHashMap<>(4);
         row.put("successCount", count);
+        row.put("lastMatchedProviderSuccessAt", null);
         row.put("lastSuccessAt", null);
         row.put("lastSourceClass", null);
         row.put("lastUserAgentClass", null);

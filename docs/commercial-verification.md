@@ -111,6 +111,7 @@ scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_ALLOW_STAGING_ORDER=1 node
 
 ```sh
 ./scripts/run-bounded-task.sh node frontend/scripts/verify-mobile-web-bundle.test.js
+./scripts/run-bounded-task.sh node frontend/scripts/verify-android-release.test.js
 ./scripts/run-bounded-task.sh node frontend/scripts/commercial-production-readiness.test.js
 ./scripts/run-bounded-task.sh node frontend/scripts/antd-tree-shaking.test.js
 ./scripts/run-bounded-task.sh env BUNDLE_ANALYZE_ENFORCE=true node frontend/scripts/analyze-bundle.js
@@ -144,13 +145,19 @@ npm run test:commercial-mobile-device-smoke
 
 Ubuntu ARM64 主机可能没有 Playwright 官方浏览器二进制。此时在 AMD64 CI runner 或支持 Playwright 的浏览器 runner 执行上述命令，保留输出作为发布证据。仓库内 Jest、TypeScript、生产构建、Nginx 路由和镜像校验仍可在 ARM64 主机执行。
 
-实体设备门禁需要连接已授权的 Android 真机并启用 ADB。命令会安装并启动发布包，默认将记录写入 `~/.shoptest/device-e2e-evidence.json`，可通过 `SHOPTEST_DEVICE_E2E_EVIDENCE` 指定私有路径。不要把记录放在 `public` 或网站目录。安装启动通过后仍需在设备上实际验证浏览、下单和支付返回。
+以下命令仅在独立 Android 发布工作站、仓库根目录执行。安装 SDK build-tools，设置 `ANDROID_HOME`，从发布方独立核实的证书或受保护的 CI 配置提供 `MOBILE_RELEASE_CERTIFICATE_SHA256`。禁止从待验包或同目录清单自动取得信任指纹。将 `SHOPTEST_RELEASE_WEB_BUILD` 指向待发布网页构建的绝对路径，否则使用 `frontend/build`。脚本核对版本化 APK 文件、大小、哈希、内嵌网页内容，以及 `apksigner` 的单签名证书和 `aapt` 读取的包名、版本号。任一不符时不会调用 ADB。
 
 ```sh
-node scripts/record-commercial-device-e2e.js
+export SHOPTEST_RELEASE_WEB_BUILD="$WEB_BUILD_DIR"
+node frontend/scripts/verify-android-release.js
+node frontend/scripts/record-commercial-device-e2e.js --confirm-shopping
 ```
 
+使用已授权的 Android 实体设备和交互终端；有多台设备时设置 `SHOPTEST_DEVICE_SERIAL`。命令会安装并启动发布包。默认记录路径为 `~/.shoptest/device-e2e-evidence.json`，可通过 `SHOPTEST_DEVICE_E2E_EVIDENCE` 指定私有路径，不要将记录放在网站目录。仅安装和启动时记录为 `passed: false`，不能通过商用验收。使用 `--confirm-shopping` 后，在授权沙箱逐项验证商品浏览、加购与行金额、下单及总额、支付返回后同一订单仅支付一次，每一步核对无误才输入 `PASS`。退出或中断不算通过。该记录是人工确认，不替代供应商对账。不要在此步骤操作真实资金或输入订单、顾客、支付信息。验收 CI 须使用同一网页构建、APK、证书指纹及对应的私有验收记录。
+
 ## 生产 readiness
+
+审计导出必须在 24 小时内生成。生产支付渠道接口中启用的 `STRIPE`、`MERCADO_PAGO` 分别要求最近 14 天内有 `lastMatchedProviderSuccessAt`，且不晚于导出时间。该时间仅来自被接受、来源分类为 `PROVIDER_LIKE` 且关联付款 ID 的持久审计事件；本机签名请求、未匹配付款的通知、其他渠道成功或旧导出均不能代替。无法识别支持的渠道时不自动放行。该分类不证明资金已结算，仍需核对生产来源及供应商记录。
 
 默认命令会把生产 DNS、公开站点和真实供应商证据作为 soft gate 记录：
 

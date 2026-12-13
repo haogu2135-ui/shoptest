@@ -80,6 +80,18 @@
         LIMIT 1
     </select>
 
+    <select id="findLatestMatchedProviderSuccessAt" resultType="java.time.LocalDateTime">
+        SELECT created_at
+        FROM security_audit_logs
+        WHERE action = #{action}
+          AND result = 'SUCCESS'
+          AND resource_type = 'PAYMENT'
+          AND resource_id REGEXP '^[1-9][0-9]*$'
+          AND LOCATE('sourceClass=PROVIDER_LIKE,', metadata) = 1
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+    </select>
+
     <select id="countProviderLikeWebhookSuccess" resultType="long">
         SELECT COUNT(*)
         FROM security_audit_logs

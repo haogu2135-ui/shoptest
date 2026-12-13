@@ -336,6 +336,7 @@ async function probeProduction() {
     const channels = await request(`${productionBase}/api/payments/channels`, { timeout: 10000 });
     check('production payment channels', hasCheckoutChannel(channels), `status=${channels.status} count=${storefrontRows(channels).length}`);
     await measureProductionCwv();
+    return storefrontRows(channels);
   } else {
     soft('production robots.txt', false, 'skipped — production unreachable');
     soft('production sitemap.xml', false, 'skipped — production unreachable');
@@ -1035,13 +1036,29 @@ async function probeLocalWebhookContracts() {
 
 }
 
-function hasProviderEvidence(payload) {
-  return payload?.available === true && payload.evidenceStore === 'PERSISTENT_AUDIT_LOG'
-    && payload.anyProviderLikeSuccess === true
-    && [payload.stripe, payload.mercadoPago].some(row => Number.isSafeInteger(row?.successCount) && row.successCount > 0);
+function requiredProviders(channels = []) {
+  const enabled = new Set(channels.filter(row => row && row.enabled !== false).map(row => String(row.code).trim().toUpperCase()));
+  const providers = [];
+  if (enabled.has('STRIPE')) providers.push('stripe');
+  if (enabled.has('MERCADO_PAGO')) providers.push('mercadoPago');
+  return providers;
 }
 
-function probeProviderEvidence() {
+function hasProviderEvidence(payload, providers, now = Date.now()) {
+  if (payload?.available !== true || payload.evidenceStore !== 'PERSISTENT_AUDIT_LOG'
+    || payload.anyProviderLikeSuccess !== true || !providers?.length) return false;
+  const day = 86400000;
+  const exported = Date.parse(payload.generatedAt);
+  if (!Number.isFinite(exported) || exported > now || now - exported > day) return false;
+  return providers.every(key => {
+    const row = payload[key];
+    const matched = Date.parse(row?.lastMatchedProviderSuccessAt);
+    return Number.isSafeInteger(row?.successCount) && row.successCount > 0
+      && Number.isFinite(matched) && matched <= exported && now - matched <= 14 * day;
+  });
+}
+
+function probeProviderEvidence(channels) {
   // Read a private export of the admin-only evidence endpoint, never a synthetic callback response.
   // PROVIDER_LIKE requires a public client IP resolved through the trusted-proxy policy;
   // the user-agent class is informational and cannot promote local traffic.
@@ -1054,14 +1071,15 @@ function probeProviderEvidence() {
     const payload = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
     const persistentEvidence = payload.available === true
       && payload.evidenceStore === 'PERSISTENT_AUDIT_LOG';
-    const providerLike = hasProviderEvidence(payload);
-    const stripeCount = Number(payload.stripe && payload.stripe.successCount) || 0;
-    const mercadoCount = Number(payload.mercadoPago && payload.mercadoPago.successCount) || 0;
+    const providers = requiredProviders(channels);
+    const providerLike = hasProviderEvidence(payload, providers);
+    const missing = providers.filter(key => !hasProviderEvidence(payload, [key]));
     const detail = providerLike
-      ? `provider-like delivery recorded stripe=${stripeCount} mercado=${mercadoCount}`
+      ? `recent payment-linked delivery recorded: ${providers.join(', ')}; reconcile with provider dashboards`
       : !persistentEvidence
-        ? `persistent webhook evidence unavailable store=${payload.evidenceStore || 'missing'} available=${payload.available}; deploy restart-safe audit evidence before accepting provider proof`
-        : `no provider-like delivery yet (local signed ok: stripe=${stripeCount} mercado=${mercadoCount}); requires live Stripe/Mercado dashboard deliveries against production webhook URLs with real secrets`;
+        ? 'persistent webhook evidence unavailable'
+        : !providers.length ? 'no supported live webhook provider identified from payment channels'
+          : `missing recent payment-linked evidence: ${missing.join(', ')}; export within 24h and delivery within 14 days required`;
     soft('real provider webhook traffic evidence', providerLike, detail);
   } catch (error) {
     soft(
@@ -1169,7 +1187,7 @@ async function main() {
   logLine(`productionHost=${productionHostHeader || '(url-host)'} tlsInsecure=${productionTlsInsecure}`);
 
   await probeCanonicalProductionHost();
-  await probeProduction();
+  const channels = await probeProduction();
   await probePublicCdnShipBar();
   if (await probeOriginEdgeDual()) {
     await probeOriginEdgeStaticCache();
@@ -1180,7 +1198,7 @@ async function main() {
     await probeOriginEdgeAbsoluteShellSeo();
   }
   await probeLocalWebhookContracts();
-  probeProviderEvidence();
+  probeProviderEvidence(channels);
   const mobileArtifact = await probeLocalMobileReleaseArtifact();
 
   // Optional operator-recorded physical-device evidence file.
@@ -1244,7 +1262,7 @@ async function main() {
   }
 }
 
-module.exports = { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence, isWebhookAcknowledged };
+module.exports = { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence, requiredProviders, isWebhookAcknowledged };
 
 if (require.main === module) main().catch((error) => {
   logError('PRODUCTION_READINESS_CRASH', error);
