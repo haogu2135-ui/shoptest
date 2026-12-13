@@ -37,6 +37,8 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const net = require('net');
+const fs = require('fs');
+const os = require('os');
 const { URL } = require('url');
 const { verifyMobileWebBundle } = require('./verify-mobile-web-bundle');
 
@@ -60,6 +62,7 @@ const COMMERCIAL_SHIP_SOFT_GATES = new Set([
   'real provider webhook traffic evidence',
   'real-device mobile E2E evidence',
   'local APK WebView bundle matches current build',
+  'local mobile release signed metadata',
 ]);
 
 const check = (name, pass, detail = '') => {
@@ -250,6 +253,27 @@ function signMercadoPagoWebhook(dataId, secret) {
   };
 }
 
+function storefrontRows(response, field) {
+  if (response.status !== 200) return [];
+  try {
+    const data = JSON.parse(response.body);
+    if (Array.isArray(data)) return data;
+    return field && Array.isArray(data?.[field]) ? data[field] : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function hasPurchasableProduct(response) {
+  return storefrontRows(response, 'items').some(item => item && Number.isSafeInteger(item.id) && item.id > 0
+    && typeof item.name === 'string' && item.name.trim() && item.stock > 0
+    && (!item.status || item.status === 'ACTIVE') && Number(item.effectivePrice ?? item.price) > 0);
+}
+
+function hasCheckoutChannel(response) {
+  return storefrontRows(response).some(item => item && typeof item.code === 'string' && item.code.trim() && item.enabled !== false);
+}
+
 async function probeProduction() {
   // DNS visibility for ops when HTTPS times out behind CDN.
   try {
@@ -298,14 +322,14 @@ async function probeProduction() {
     const sitemap = await request(`${productionBase}/sitemap.xml`, { timeout: 8000 });
     check('production sitemap.xml', sitemap.status === 200, `status=${sitemap.status}`);
     soft('production sitemap product detail URLs', sitemap.status === 200 && /\/products\/\d+/.test(String(sitemap.body || '')), String(sitemap.body || '').slice(0, 160));
-    const products = await request(`${productionBase}/api/products?page=0&size=5`, { timeout: 10000 });
+    const products = await request(`${productionBase}/api/products?page=0&size=5&inStockOnly=true`, { timeout: 10000 });
     check(
       'production products api',
-      products.status === 200 && products.body.includes('['),
+      hasPurchasableProduct(products),
       `status=${products.status} bytes=${products.body.length}`,
     );
     const channels = await request(`${productionBase}/api/payments/channels`, { timeout: 10000 });
-    check('production payment channels', channels.status === 200, `status=${channels.status}`);
+    check('production payment channels', hasCheckoutChannel(channels), `status=${channels.status} count=${storefrontRows(channels).length}`);
     await measureProductionCwv();
   } else {
     soft('production robots.txt', false, 'skipped — production unreachable');
@@ -895,11 +919,6 @@ async function probeLocalWebhookContracts() {
     soft('local stripe webhook accepts signed payload contract', false, detail);
     soft('local mercado webhook rejects bad signature', false, detail);
     soft('local mercado webhook accepts signed payload contract', false, detail);
-    soft(
-      'real provider webhook traffic evidence',
-      false,
-      'SHOPTEST_UI_BASE not set; provide a reachable local storefront/API base to inspect webhook evidence',
-    );
     return;
   }
 
@@ -991,20 +1010,28 @@ async function probeLocalWebhookContracts() {
     soft('local mercado webhook accepts signed payload contract', false, 'MERCADO_PAGO_WEBHOOK_SECRET not set');
   }
 
-  // Commercial evidence journal: signed accepts persisted in the backend security audit trail.
+}
+
+function hasProviderEvidence(payload) {
+  return payload?.available === true && payload.evidenceStore === 'PERSISTENT_AUDIT_LOG'
+    && payload.anyProviderLikeSuccess === true
+    && [payload.stripe, payload.mercadoPago].some(row => Number.isSafeInteger(row?.successCount) && row.successCount > 0);
+}
+
+function probeProviderEvidence() {
+  // Read a private export of the admin-only evidence endpoint, never a synthetic callback response.
   // PROVIDER_LIKE requires a public client IP resolved through the trusted-proxy policy;
   // the user-agent class is informational and cannot promote local traffic.
   try {
-    const evidence = await request(`${localUiBase}/api/payments/webhook-evidence`, { timeout: 6000 });
-    let payload = {};
-    try {
-      payload = evidence.body ? JSON.parse(evidence.body) : {};
-    } catch (_) {
-      payload = {};
+    const evidencePath = process.env.SHOPTEST_WEBHOOK_EVIDENCE_FILE;
+    if (!evidencePath) {
+      soft('real provider webhook traffic evidence', false, 'missing private export of /api/payments/webhook-evidence');
+      return;
     }
+    const payload = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
     const persistentEvidence = payload.available === true
       && payload.evidenceStore === 'PERSISTENT_AUDIT_LOG';
-    const providerLike = persistentEvidence && Boolean(payload.anyProviderLikeSuccess);
+    const providerLike = hasProviderEvidence(payload);
     const stripeCount = Number(payload.stripe && payload.stripe.successCount) || 0;
     const mercadoCount = Number(payload.mercadoPago && payload.mercadoPago.successCount) || 0;
     const detail = providerLike
@@ -1017,14 +1044,13 @@ async function probeLocalWebhookContracts() {
     soft(
       'real provider webhook traffic evidence',
       false,
-      `evidence endpoint unavailable: ${error && error.message ? error.message : String(error)}`,
+      'private payment evidence missing or invalid',
     );
   }
 }
 
 
 async function probeLocalMobileReleaseArtifact() {
-  const fs = require('fs');
   const path = require('path');
   const downloadsDir = path.resolve(__dirname, '../public/downloads');
   const metaPath = path.join(downloadsDir, 'mobile-version.json');
@@ -1058,7 +1084,7 @@ async function probeLocalMobileReleaseArtifact() {
   }
   const stat = fs.statSync(apkPath);
   const sizeOk = !meta.sizeBytes || Number(meta.sizeBytes) === stat.size;
-  let shaOk = true;
+  let shaOk = false;
   let shaDetail = 'sha-skipped';
   if (meta.sha256) {
     const hash = crypto.createHash('sha256');
@@ -1076,7 +1102,7 @@ async function probeLocalMobileReleaseArtifact() {
   );
   soft(
     'local mobile release signed metadata',
-    meta.releaseSigned === true && Boolean(meta.certificateSha256),
+    meta.releaseSigned === true && /^[a-f0-9]{64}$/i.test(meta.certificateSha256 || ''),
     `releaseSigned=${meta.releaseSigned} cert=${meta.certificateSha256 ? 'present' : 'missing'}`,
   );
   const buildDir = path.resolve(__dirname, '../build');
@@ -1102,31 +1128,32 @@ function validateDeviceE2eEvidence(raw, mobileArtifact) {
   if (!raw || raw.passed !== true) {
     return { ok: false, detail: 'evidence present but passed=true missing' };
   }
-  const deviceId = raw.deviceId || raw.serial || raw.model;
-  if (!deviceId) {
+  const deviceId = raw.deviceId || raw.serial;
+  if (typeof deviceId !== 'string' || !deviceId.trim() || raw.physicalDevice !== true) {
     return { ok: false, detail: 'evidence present but device identity missing' };
   }
   if (!mobileArtifact || !mobileArtifact.meta || !mobileArtifact.apkOk) {
     return { ok: false, detail: 'release APK metadata/integrity must pass before device evidence can ship' };
   }
   const meta = mobileArtifact.meta;
-  if (meta.sha256 && String(raw.sha256 || '').toLowerCase() !== String(meta.sha256).toLowerCase()) {
+  if (!meta.appId || raw.packageName !== meta.appId) return { ok: false, detail: 'device package mismatch' };
+  if (!meta.sha256 || String(raw.sha256 || '').toLowerCase() !== String(meta.sha256).toLowerCase()) {
     return { ok: false, detail: 'device evidence sha256 mismatch with current mobile-version.json' };
   }
-  if (meta.versionCode != null && raw.versionCode != null && String(raw.versionCode) !== String(meta.versionCode)) {
+  if (!meta.versionCode || String(raw.versionCode) !== String(meta.versionCode)) {
     return { ok: false, detail: `device evidence versionCode ${raw.versionCode} does not match current ${meta.versionCode}` };
   }
-  if (meta.versionName && raw.versionName && String(raw.versionName) !== String(meta.versionName)) {
+  if (!meta.versionName || raw.versionName !== meta.versionName) {
     return { ok: false, detail: `device evidence versionName ${raw.versionName} does not match current ${meta.versionName}` };
   }
-  if (Number(raw.installExitCode) !== 0) {
+  if (raw.installExitCode !== 0) {
     return { ok: false, detail: `device installExitCode=${raw.installExitCode}` };
   }
-  if (Number(raw.launchExitCode) !== 0) {
+  if (raw.launchExitCode !== 0) {
     return { ok: false, detail: `device launchExitCode=${raw.launchExitCode}` };
   }
   const recordedAtMs = Date.parse(raw.recordedAt || '');
-  if (!Number.isFinite(recordedAtMs)) {
+  if (!Number.isFinite(recordedAtMs) || recordedAtMs > Date.now()) {
     return { ok: false, detail: 'device evidence recordedAt missing or invalid' };
   }
   const maxAgeDays = getDeviceEvidenceMaxAgeDays();
@@ -1136,7 +1163,7 @@ function validateDeviceE2eEvidence(raw, mobileArtifact) {
   }
   return {
     ok: true,
-    detail: `evidence device=${deviceId} version=${raw.versionName || meta.versionName || '?'} code=${raw.versionCode || meta.versionCode || '?'} ageDays=${Math.max(ageDays, 0).toFixed(1)}`,
+    detail: `physical device version=${meta.versionName} code=${meta.versionCode} ageDays=${ageDays.toFixed(1)}`,
   };
 }
 
@@ -1158,14 +1185,14 @@ async function main() {
   await probeOriginEdgeSecurityTxt();
   await probeOriginEdgeAbsoluteShellSeo();
   await probeLocalWebhookContracts();
+  probeProviderEvidence();
   const mobileArtifact = await probeLocalMobileReleaseArtifact();
 
   // Optional operator-recorded physical-device evidence file.
   try {
-    const fs = require('fs');
     const path = require('path');
     const evidencePath = process.env.SHOPTEST_DEVICE_E2E_EVIDENCE
-      || path.resolve(__dirname, '../public/downloads/device-e2e-evidence.json');
+      || path.join(os.homedir(), '.shoptest', 'device-e2e-evidence.json');
     if (fs.existsSync(evidencePath)) {
       const raw = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
       const validation = validateDeviceE2eEvidence(raw, mobileArtifact);
@@ -1222,7 +1249,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
+module.exports = { hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence };
+
+if (require.main === module) main().catch((error) => {
   logError('PRODUCTION_READINESS_CRASH', error);
   process.exit(2);
 });

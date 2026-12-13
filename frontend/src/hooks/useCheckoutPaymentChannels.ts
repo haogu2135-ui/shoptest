@@ -23,9 +23,9 @@ type UseCheckoutPaymentChannelsParams = {
   paymentChannelsReloadKey: number;
   paymentChannelsRequestSeqRef: MutableRefObject<number>;
   setPaymentChannels: Dispatch<SetStateAction<PaymentChannel[]>>;
-  setPaymentChannelsAvailable: Dispatch<SetStateAction<boolean>>;
+  channelRequestKey: string;
   setPaymentChannelsError: Dispatch<SetStateAction<string | null>>;
-  setPaymentChannelsLoading: Dispatch<SetStateAction<boolean>>;
+  setSettledChannelKey: Dispatch<SetStateAction<string | null>>;
 };
 
 /**
@@ -43,17 +43,16 @@ export const useCheckoutPaymentChannels = ({
   paymentChannelsReloadKey,
   paymentChannelsRequestSeqRef,
   setPaymentChannels,
-  setPaymentChannelsAvailable,
+  channelRequestKey,
   setPaymentChannelsError,
-  setPaymentChannelsLoading,
+  setSettledChannelKey,
 }: UseCheckoutPaymentChannelsParams) => {
   useEffect(() => {
     if (!hasCheckoutItems) {
       paymentChannelsRequestSeqRef.current += 1;
       setPaymentChannels((current) => (current.length === 0 ? current : []));
-      setPaymentChannelsLoading(false);
+      setSettledChannelKey(null);
       setPaymentChannelsError(null);
-      setPaymentChannelsAvailable(false);
       return;
     }
     let disposed = false;
@@ -67,11 +66,11 @@ export const useCheckoutPaymentChannels = ({
     );
     const finishPaymentChannelsLoading = () => {
       if (!isCurrentPaymentChannelsRequest()) return;
-      setPaymentChannelsLoading(false);
+      setSettledChannelKey(channelRequestKey);
     };
-    setPaymentChannelsLoading(true);
+    setSettledChannelKey(null);
     setPaymentChannelsError(null);
-    paymentApi.getChannels({ signal: abortController.signal })
+    paymentApi.getChannels({ signal: abortController.signal, bypassCache: paymentChannelsReloadKey > 0 })
       .then((res) => {
         if (!isCurrentPaymentChannelsRequest()) return;
         const channels = res.data;
@@ -80,7 +79,6 @@ export const useCheckoutPaymentChannels = ({
         for (const method of paymentMethodDetails) allowedPaymentMethods.add(method.value);
         setPaymentChannels(channels);
         setPaymentChannelsError(null);
-        setPaymentChannelsAvailable(paymentMethodDetails.length > 0);
         const current = form.getFieldValue('paymentMethod');
         const rememberedMethod = getSessionStorageItem('checkoutPaymentMethod');
         const bootstrapCandidate = rememberedMethod || (current && current !== 'STRIPE' ? current : null);
@@ -104,7 +102,6 @@ export const useCheckoutPaymentChannels = ({
           latestT('pages.checkout.paymentUnavailableDescription'),
           latestLanguage,
         ));
-        setPaymentChannelsAvailable(false);
         form.setFieldsValue({ paymentMethod: undefined });
         finishPaymentChannelsLoading();
       });
@@ -112,5 +109,6 @@ export const useCheckoutPaymentChannels = ({
       disposed = true;
       abortController.abort();
     };
-  }, [currency, form, hasCheckoutItems, paymentChannelsReloadKey]);
+  }, [channelRequestKey, currency, form, hasCheckoutItems, paymentChannelsReloadKey, checkoutLocalizationRef,
+    mountedRef, paymentChannelsRequestSeqRef, setPaymentChannels, setPaymentChannelsError, setSettledChannelKey]);
 };

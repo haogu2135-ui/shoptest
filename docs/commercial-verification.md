@@ -24,6 +24,7 @@
 ```sh
 cd frontend
 node scripts/verify-mobile-web-bundle.test.js
+node scripts/commercial-production-readiness.test.js
 node scripts/antd-tree-shaking.test.js
 node scripts/analyze-bundle.js
 ```
@@ -44,7 +45,7 @@ npm run test:commercial-mobile-device-smoke
 
 Ubuntu ARM64 主机可能没有 Playwright 官方浏览器二进制。此时在 AMD64 CI runner 或支持 Playwright 的浏览器 runner 执行上述命令，保留输出作为发布证据。仓库内 Jest、TypeScript、生产构建、Nginx 路由和镜像校验仍可在 ARM64 主机执行。
 
-实体设备门禁需要连接 Android 设备并启用 ADB：
+实体设备门禁需要连接已授权的 Android 真机并启用 ADB。命令会安装并启动发布包，默认将记录写入 `~/.shoptest/device-e2e-evidence.json`，可通过 `SHOPTEST_DEVICE_E2E_EVIDENCE` 指定私有路径。不要把记录放在 `public` 或网站目录。安装启动通过后仍需在设备上实际验证浏览、下单和支付返回。
 
 ```sh
 node scripts/record-commercial-device-e2e.js
@@ -58,11 +59,12 @@ node scripts/record-commercial-device-e2e.js
 npm --prefix frontend run test:commercial-production-readiness
 ```
 
-公开发布前，在已配置真实域名和供应商回调的 runner 上启用硬门禁：
+公开发布前，由有支付管理权限的运维人员从生产 `GET /api/payments/webhook-evidence` 导出最新 JSON 到私有路径，并与供应商后台真实投递记录核对。不要将管理员凭证放入验证脚本。`SHOPTEST_UI_BASE` 会触发模拟回调请求，只能用于隔离测试环境，生产验收时留空。在已配置真实域名和供应商回调的 runner 上启用硬门禁：
 
 ```sh
 SHOPTEST_REQUIRE_PRODUCTION=1 \
 SHOPTEST_REQUIRE_COMMERCIAL_SHIP=1 \
+SHOPTEST_WEBHOOK_EVIDENCE_FILE="$HOME/.shoptest/webhook-evidence.json" \
 npm --prefix frontend run test:commercial-production-readiness
 ```
 

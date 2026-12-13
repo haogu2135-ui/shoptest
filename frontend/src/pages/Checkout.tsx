@@ -225,10 +225,9 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const [cancelingPayment, setCancelingPayment] = useState(false);
   const [rollbackConfirmOpen, setRollbackConfirmOpen] = useState(false);
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
-  const [paymentChannelsLoading, setPaymentChannelsLoading] = useState(false);
+  const [settledChannelKey, setSettledChannelKey] = useState<string | null>(null);
   const [paymentChannelsError, setPaymentChannelsError] = useState<string | null>(null);
   const [paymentChannelsReloadKey, setPaymentChannelsReloadKey] = useState(0);
-  const [, setPaymentChannelsAvailable] = useState(false);
   const paymentChannelsRequestSeqRef = React.useRef(0);
   const [giftCelebrationOpen, setGiftCelebrationOpen] = useState(false);
   const [giftCelebrated, setGiftCelebrated] = useState(false);
@@ -379,13 +378,15 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   const watchedShippingAddress = Form.useWatch('shippingAddress', form);
   const watchedPostalCode = Form.useWatch('postalCode', form);
   const { currency, market, formatMoney } = useMarket();
+  const channelRequestKey = `${currency}:${paymentChannelsReloadKey}`;
+  const paymentChannelsLoading = settledChannelKey !== channelRequestKey;
   const checkoutMarket = useMemo(
     () => ({ ...market, locale: dateLocale }),
     [dateLocale, market],
   );
   const paymentMethodDetails = useMemo(
-    () => createPaymentMethodDetails(paymentChannels, { currency }),
-    [currency, paymentChannels],
+    () => paymentChannelsLoading ? [] : createPaymentMethodDetails(paymentChannels, { currency }),
+    [currency, paymentChannels, paymentChannelsLoading],
   );
   const paymentMethodsAvailable = !paymentChannelsLoading && paymentMethodDetails.length > 0;
   const isGuestCheckout = !hasAuthenticatedCartSession();
@@ -584,9 +585,9 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     paymentChannelsReloadKey,
     paymentChannelsRequestSeqRef,
     setPaymentChannels,
-    setPaymentChannelsAvailable,
+    channelRequestKey,
     setPaymentChannelsError,
-    setPaymentChannelsLoading,
+    setSettledChannelKey,
   });
 
   useCheckoutCartBootstrap({

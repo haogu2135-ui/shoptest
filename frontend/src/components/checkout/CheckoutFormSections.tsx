@@ -333,20 +333,24 @@ export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSection
         </span>
       </div>
       <Form.Item className="checkout-page__submitAction">
-        <ShopButton
+        {paymentChannelsLoading ? (
+          <ShopButton className="checkout-page__submitButton" disabled loading type="primary" block size="large">
+            {t('pages.checkout.paymentLoading')}
+          </ShopButton>
+        ) : <ShopButton
           className="checkout-page__submitButton"
           type="primary"
           htmlType={checkoutBlockingAction ? 'button' : 'submit'}
           onClick={checkoutBlockingAction ? onNextAction : undefined}
-          loading={submitting || paymentChannelsLoading}
-          disabled={paymentChannelsLoading || (!checkoutBlockingAction && checkoutSubmitDisabled)}
+          loading={submitting}
+          disabled={!checkoutBlockingAction && checkoutSubmitDisabled}
           block
           size="large"
-          aria-label={paymentChannelsLoading ? t('pages.checkout.paymentLoading') : checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitActionLabel}
-          title={paymentChannelsLoading ? t('pages.checkout.paymentLoading') : checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitTooltip}
+          aria-label={checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitActionLabel}
+          title={checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitTooltip}
         >
-          {paymentChannelsLoading ? t('pages.checkout.paymentLoading') : checkoutBlockingAction ? checkoutNextActionLabel : submitButtonContent}
-        </ShopButton>
+          {checkoutBlockingAction ? checkoutNextActionLabel : submitButtonContent}
+        </ShopButton>}
       </Form.Item>
       <p className="checkout-page__legalNotice" role="note">
         {t('pages.checkout.orderAgreementPrefix')}{' '}

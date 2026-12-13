@@ -517,6 +517,7 @@ describe('Checkout payment availability', () => {
 
     expect(await screen.findByRole('radio', { name: /Stripe/ }, { timeout: 5000 })).toHaveClass('checkout-page__paymentMethod');
     expect((paymentApi.getChannels as jest.Mock).mock.calls.length).toBeGreaterThan(callsBeforeRetry);
+    expect(paymentApi.getChannels).toHaveBeenLastCalledWith(expect.objectContaining({ bypassCache: true }));
     expect(screen.queryAllByText('Gateway configuration unavailable')).toHaveLength(0);
   });
 
@@ -704,16 +705,16 @@ describe('Checkout payment availability', () => {
     expect(source).toContain('useCheckoutPaymentChannels({');
     expect(source.slice(componentStart, hookCallStart)).not.toContain('paymentApi.getChannels()');
     expect(channelsEffectStart).toBeGreaterThan(-1);
-    expect(channelsEffect).toContain('paymentApi.getChannels({ signal: abortController.signal })');
+    expect(channelsEffect).toContain('paymentApi.getChannels({ signal: abortController.signal, bypassCache: paymentChannelsReloadKey > 0 })');
     expect(channelsEffect).toContain('let disposed = false;');
     expect(channelsEffect).toContain('const requestSeq = paymentChannelsRequestSeqRef.current + 1;');
     expect(channelsEffect).toContain('const isCurrentPaymentChannelsRequest = () => (');
-    expect(channelsEffect).toContain('setPaymentChannelsLoading(true);');
+    expect(channelsEffect).toContain('setSettledChannelKey(null);');
     expect(channelsEffect).toContain('setPaymentChannelsError(null);');
     expect(channelsEffect).toContain('if (!isCurrentPaymentChannelsRequest()) return;');
     expect(channelsEffect).toContain('const finishPaymentChannelsLoading = () => {');
     expect(channelsEffect).toContain('setPaymentChannelsError(getApiErrorMessage(');
-    expect(channelsEffect).toContain('setPaymentChannelsLoading(false);');
+    expect(channelsEffect).toContain('setSettledChannelKey(channelRequestKey);');
     expect(channelsEffect).not.toContain('.finally(() =>');
     expect(channelsEffect).toContain('disposed = true;');
     expect(source).toContain('const paymentChannelsRequestSeqRef = React.useRef(0);');
