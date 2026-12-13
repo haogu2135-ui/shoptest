@@ -102,11 +102,7 @@ export type ProductListCategoryRow = {
   productCount?: number;
 };
 
-export type ProductListFilterOption = {
-  value: string;
-  label: string;
-  swatch?: string;
-};
+export type ProductListFilterOption = import('./productListHelpers').ProductListFilterOption;
 
 export type ProductListPetShopForChip = {
   label: string;

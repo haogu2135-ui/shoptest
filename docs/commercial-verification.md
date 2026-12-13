@@ -30,6 +30,14 @@
 
 ## 浏览器与移动门禁
 
+用待发布构建核对候选 APK，避免脚本默认读取其他版本的 `frontend/build`：
+
+```sh
+scripts/run-bounded-task.sh node frontend/scripts/verify-mobile-web-bundle.js "$WEB_BUILD_DIR" "$RELEASE_APK"
+```
+
+使用 `unzip` 读取 APK 内的清单，核对入口顺序、`index.html` 和清单列出的每个文件的实际字节。单文件上限为 32 MiB。此检查不覆盖清单外资源或原生代码，不证明签名可信。还需用发布环境的签名验证工具核对签名和预期证书指纹，并独立完成以下真机验收。
+
 浏览器 smoke 和 Core Web Vitals 使用 Playwright。以下命令仅供隔离 CI 使用，测试地址必须指向已授权的验收环境：
 
 ```sh
@@ -41,6 +49,8 @@ npm run test:commercial-mobile-device-smoke
 ```
 
 构建完成后，可在仓库根目录运行 `scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/checkout-recovery-smoke.js`，无需启动服务器。可用 `SHOPTEST_CHECKOUT_BUILD` 指向隔离构建目录，`SHOPTEST_CHECKOUT_SCREENSHOTS` 指向私有截图目录。此检查拦截所有请求，覆盖三语后台编辑、规格校验、套装库存预览和保存请求、访客支付撤销、购物车恢复、换规格及登录合并断线重试。它不验证真实账户权限、数据库写入或支付。部署前按[发布核验记录](commercial-release-audit.md)复验 V25/V26，再更新后端，确保会员和访客的 `cancel-pending` 接口及套装库存字段可用，最后更新前端。
+
+同一脚本还会验证结账改价保护、地址草稿保留、商品列表快速加购的单件与套装切换、按所选规格库存禁用提交，以及访客购物车保存的 SKU 和套价。
 
 受支持的浏览器 runner 默认会把浏览器启动失败作为硬失败。仅在已确认 runner 缺少 Playwright 浏览器或平台不支持时，可用 `SHOPTEST_REQUIRE_BROWSER=0` 保留 soft gate 记录。发布 CI 应设置 `SHOPTEST_REQUIRE_BROWSER=1`。
 

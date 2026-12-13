@@ -43,12 +43,13 @@ const compareManifest = (webManifest, apkManifest) => {
   const mismatched = Object.keys(expectedFiles).filter((key) => (
     key in actualFiles && expectedFiles[key] !== actualFiles[key]
   ));
-  const expectedEntrypoints = Array.isArray(webManifest.entrypoints) ? [...webManifest.entrypoints].sort() : [];
-  const actualEntrypoints = Array.isArray(apkManifest.entrypoints) ? [...apkManifest.entrypoints].sort() : [];
+  const expectedEntrypoints = Array.isArray(webManifest.entrypoints) ? webManifest.entrypoints : [];
+  const actualEntrypoints = Array.isArray(apkManifest.entrypoints) ? apkManifest.entrypoints : [];
   const entrypointsMatch = JSON.stringify(expectedEntrypoints) === JSON.stringify(actualEntrypoints);
 
   return {
-    ok: missing.length === 0 && unexpected.length === 0 && mismatched.length === 0 && entrypointsMatch,
+    ok: Boolean(expectedFiles['main.js'] && expectedFiles['index.html'] && expectedEntrypoints.length)
+      && missing.length === 0 && unexpected.length === 0 && mismatched.length === 0 && entrypointsMatch,
     missing,
     unexpected,
     mismatched,
@@ -56,6 +57,38 @@ const compareManifest = (webManifest, apkManifest) => {
     expectedMain: expectedFiles['main.js'] || '',
     actualMain: actualFiles['main.js'] || '',
   };
+};
+
+const assetPath = value => {
+  const relative = typeof value === 'string' ? value.replace(/^\//, '') : '';
+  if (!relative || !/^[a-zA-Z0-9_./-]+$/.test(relative)
+      || relative.split('/').some(segment => !segment || segment === '.' || segment === '..')) {
+    throw new Error('Invalid WebView asset path');
+  }
+  return relative;
+};
+
+const verifyAssetContents = (webBuildDir, apkPath, manifest) => {
+  const files = new Set(Object.values(manifest.files).map(assetPath));
+  const entries = manifest.entrypoints.map(assetPath);
+  if (!entries.includes(assetPath(manifest.files['main.js'])) || entries.some(file => !files.has(file))
+      || assetPath(manifest.files['index.html']) !== 'index.html') {
+    throw new Error('Incomplete WebView entrypoints');
+  }
+  // Read one asset at a time; never extract archive paths into the working tree.
+  for (const file of files) {
+    const webFile = path.join(webBuildDir, file);
+    const stat = fs.lstatSync(webFile);
+    if (!stat.isFile() || !stat.size || stat.size > 32 * 1024 * 1024) {
+      throw new Error(`Invalid web build asset: ${file}`);
+    }
+    const result = spawnSync('unzip', ['-p', apkPath, `assets/public/${file}`], {
+      maxBuffer: stat.size + 1024, timeout: 10000,
+    });
+    if (result.error || result.status !== 0 || !result.stdout.equals(fs.readFileSync(webFile))) {
+      throw new Error(`APK WebView asset missing or differs from web build: ${file}`);
+    }
+  }
 };
 
 const verifyMobileWebBundle = (webBuildDir, apkPath) => {
@@ -75,6 +108,7 @@ const verifyMobileWebBundle = (webBuildDir, apkPath) => {
     ].filter(Boolean).join('; ');
     throw new Error(`APK WebView bundle is stale or incomplete; rebuild it from the current web build. ${details}`);
   }
+  verifyAssetContents(webBuildDir, apkPath, webManifest);
   return {
     fileCount: Object.keys(webManifest.files || {}).length,
     main: comparison.expectedMain,
