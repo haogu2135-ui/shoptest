@@ -30,10 +30,20 @@ async function check(browser, width, language, override) {
   await strip.getByText(expected, { exact: true }).waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await strip.evaluate(el => [...el.children].every(item => item.scrollWidth <= item.clientWidth + 1)));
+  const checkCopy = async () => {
+    assert.doesNotMatch(await page.locator('body').innerText(), /PAWS20|\{days\}|30-day returns|30 días para devolver|30天无忧退换/i);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  await checkCopy();
+  await page.goto(`${origin}/products`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.product-list__card:visible').first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
   const ticker = page.locator('[data-store-policy] .shop-nav__ticker');
+  if (width > 780) await ticker.waitFor();
   if (await ticker.isVisible()) {
     const text = await ticker.innerText();
     if (days > 0 && width > 780) assert.ok(text.includes(expected));
+    if (width > 780) await ticker.locator('a[href="/coupons"]').waitFor();
     assert.equal(await page.locator('[data-store-policy] .shop-nav__announcementToggle').count(), 0);
     assert.ok(await ticker.evaluate(el => {
       const close = el.parentElement.querySelector('.shop-nav__announcementDismiss').getBoundingClientRect();
@@ -43,8 +53,7 @@ async function check(browser, width, language, override) {
       });
     }), `Policy text clipped at ${width}px`);
   }
-  assert.doesNotMatch(await page.locator('body').innerText(), /PAWS20|\{days\}|30-day returns|30 días para devolver|30天无忧退换/i);
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await checkCopy();
   console.log(`PASS ${width}px ${language} ${override === undefined ? 'live' : 'override'}: ${expected}`);
   await page.close();
 }

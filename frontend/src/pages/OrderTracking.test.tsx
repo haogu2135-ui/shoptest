@@ -64,6 +64,7 @@ jest.mock('../api', () => ({
 
 jest.mock('../hooks/useMarket', () => ({
   useMarket: () => ({
+    returnWindowDays: 14,
     formatMoney: (value?: number | null) => `$${Number(value || 0).toFixed(2)}`,
   }),
 }));
@@ -163,6 +164,7 @@ jest.mock('../i18n', () => {
     'pages.profile.noOrderItems': 'No order items',
     'pages.profile.orderItems': 'Order items',
     'pages.profile.printReceipt': 'Print receipt',
+    'pages.orderInvoice.returnWindowBadge': 'Return window: {days} days',
     'pages.profile.productFallback': 'Product #{id}',
     'pages.profile.reorder': 'Buy again',
     'pages.profile.reordered': 'Added {count} items to cart',
@@ -691,6 +693,7 @@ describe('OrderTracking customerNote and OrderInvoiceModal', () => {
     fireEvent.click(printButton);
 
     expect(await screen.findByText('BALL-MINT')).toBeInTheDocument();
+    expect(screen.getByText('Return window: 14 days')).toBeInTheDocument();
     expect(screen.getByText('guest@example.com')).toBeInTheDocument();
     expect(document.querySelector('[data-order-invoice="true"]')).not.toBeNull();
 
