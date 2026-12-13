@@ -4,13 +4,13 @@
 
 ## 仓库内门禁
 
-在项目根目录执行：
+在隔离 CI 工作副本的项目根目录执行。`build:commercial` 会同步并删除 `frontend/build` 中的旧文件，还会调整文件归属；不要在正被 Nginx 使用的工作副本直接执行。线上双核主机只允许在独立副本内串行运行限额任务，不启动开发服务器。低内存构建跳过独立类型检查，CI 须另行执行 TypeScript 检查。
 
 ```sh
 ./scripts/run-bounded-task.sh npm --prefix frontend test -- --runInBand
 ./scripts/run-bounded-task.sh npm --prefix frontend run build:commercial
 ./scripts/run-bounded-task.sh python3 scripts/test-container-nginx.py
-./scripts/verify-container-images.sh
+./scripts/run-bounded-task.sh ./scripts/verify-container-images.sh
 ```
 
 后端全量测试使用关闭 Surefire 进程检查器的命令：
@@ -22,16 +22,15 @@
 移动 WebView Bundle、Ant Design tree-shaking 和 Bundle 预算检查：
 
 ```sh
-cd frontend
-node scripts/verify-mobile-web-bundle.test.js
-node scripts/commercial-production-readiness.test.js
-node scripts/antd-tree-shaking.test.js
-node scripts/analyze-bundle.js
+./scripts/run-bounded-task.sh node frontend/scripts/verify-mobile-web-bundle.test.js
+./scripts/run-bounded-task.sh node frontend/scripts/commercial-production-readiness.test.js
+./scripts/run-bounded-task.sh node frontend/scripts/antd-tree-shaking.test.js
+./scripts/run-bounded-task.sh env BUNDLE_ANALYZE_ENFORCE=true node frontend/scripts/analyze-bundle.js
 ```
 
 ## 浏览器与移动门禁
 
-浏览器 smoke 和 Core Web Vitals 使用 Playwright：
+浏览器 smoke 和 Core Web Vitals 使用 Playwright。以下命令仅供隔离 CI 使用，测试地址必须指向已授权的验收环境：
 
 ```sh
 cd frontend
@@ -41,7 +40,7 @@ npm run test:commercial-browser-smoke
 npm run test:commercial-mobile-device-smoke
 ```
 
-构建完成后，可在仓库根目录运行 `scripts/run-bounded-task.sh node frontend/scripts/checkout-recovery-smoke.js`，无需启动服务器。可用 `SHOPTEST_CHECKOUT_BUILD` 指向隔离构建目录。此检查使用模拟访客订单，覆盖支付撤销和购物车恢复，不代表真实支付验收。部署时先更新后端，确保会员和访客的 `cancel-pending` 接口可用，再更新前端。
+构建完成后，可在仓库根目录运行 `scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/checkout-recovery-smoke.js`，无需启动服务器。可用 `SHOPTEST_CHECKOUT_BUILD` 指向隔离构建目录，`SHOPTEST_CHECKOUT_SCREENSHOTS` 指向私有截图目录。此检查使用模拟访客订单，覆盖支付撤销和购物车恢复，不代表真实支付验收。部署时先更新后端，确保会员和访客的 `cancel-pending` 接口可用，再更新前端。
 
 受支持的浏览器 runner 默认会把浏览器启动失败作为硬失败。仅在已确认 runner 缺少 Playwright 浏览器或平台不支持时，可用 `SHOPTEST_REQUIRE_BROWSER=0` 保留 soft gate 记录。发布 CI 应设置 `SHOPTEST_REQUIRE_BROWSER=1`。
 

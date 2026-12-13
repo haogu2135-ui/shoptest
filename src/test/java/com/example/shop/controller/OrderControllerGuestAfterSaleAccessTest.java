@@ -13,6 +13,7 @@ import com.example.shop.service.OrderItemService;
 import com.example.shop.service.OrderService;
 import com.example.shop.service.SecurityAuditLogService;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,7 +25,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -41,6 +44,28 @@ class OrderControllerGuestAfterSaleAccessTest {
             mock(SecurityAuditLogService.class),
             ipBlacklistService
     );
+
+    @Test
+    void pendingCancellationRequiresOwnershipAndNeverRefundsPaidOrders() {
+        Order order = new Order();
+        order.setId(42L);
+        order.setUserId(8L);
+        order.setStatus("PENDING_SHIPMENT");
+        when(orderService.getOrderById(42L)).thenReturn(order);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/orders/42/cancel-pending");
+
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+                () -> controller.cancelPendingOrder(42L, customerAuthentication(9L), request)).getStatus());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> controller.cancelPendingOrder(42L, customerAuthentication(8L), request)).getStatus());
+        verify(orderService, never()).cancelOrderByCustomer(any(), any());
+        verify(orderService, never()).cancelOrder(42L);
+
+        order.setStatus("PENDING_PAYMENT");
+        when(orderService.cancelOrder(42L)).thenReturn(true);
+        assertEquals(HttpStatus.OK, controller.cancelPendingOrder(42L, customerAuthentication(8L), request).getStatusCode());
+        verify(orderService).cancelOrder(42L);
+    }
 
     @Test
     void guestCanReadOrderWhenBodyCredentialsMatch() {
