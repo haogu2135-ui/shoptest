@@ -2352,6 +2352,8 @@
       "csvTemplateDownloadedBlank": "Se descargó la plantilla CSV en blanco para envío por lote.",
       "partialRefundBaseCurrencyLabel": "Monto a reembolsar (moneda base MXN)",
       "partialRefundBaseCurrencyHint": "Los reembolsos se procesan en moneda base MXN. Saldo reembolsable restante: {remaining} MXN.",
+      "invalidRefundAmount": "Ingresa un monto positivo que no supere el saldo restante, con un máximo de dos decimales.",
+      "refundExhausted": "No queda saldo reembolsable.",
       "printPackingSlips": "Imprimir albaranes ({count})",
       "printPackingSlipsTitle": "Albaranes de empaque en lote",
       "packingSlipOrderLabel": "Pedido",

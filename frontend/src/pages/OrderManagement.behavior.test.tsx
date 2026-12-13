@@ -503,9 +503,23 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
       const submitRefundBtn = refundModal.querySelector<HTMLButtonElement>('button[aria-label="Refund now: ORD-101"]');
       await waitFor(() => expect(submitRefundBtn).not.toBeDisabled());
 
-      // Enter over-limit amount (160 > 149.50 remaining) -> must disable submit
-      fireEvent.change(partialInput, { target: { value: '160' } });
-      await waitFor(() => expect(submitRefundBtn).toBeDisabled());
+      for (const value of ['160', '0', '-1', ' ', '1e2', '2.555', 'abc']) {
+        fireEvent.change(partialInput, { target: { value } });
+        expect(partialInput).toHaveValue(value);
+        expect(partialInput).toHaveAttribute('aria-invalid', 'true');
+        expect(confirmAck).not.toBeChecked();
+        expect(confirmAck).toBeDisabled();
+        expect(submitRefundBtn).toBeDisabled();
+        expect(refundModal).not.toHaveTextContent('Confirm refund ORD-101 for MXN 149.50');
+      }
+      fireEvent.change(partialInput, { target: { value: '75,25' } });
+      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for MXN 75.25');
+      expect(submitRefundBtn).toBeDisabled();
+      fireEvent.click(confirmAck as HTMLInputElement);
+      expect(submitRefundBtn).toBeEnabled();
+      fireEvent.change(partialInput, { target: { value: '' } });
+      expect(submitRefundBtn).toBeDisabled();
+      expect(refundModal).toHaveTextContent('Confirm refund ORD-101 for MXN 149.50');
     } finally {
       Object.defineProperty(URL, 'createObjectURL', { writable: true, value: origCreate });
       Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: origRevoke });

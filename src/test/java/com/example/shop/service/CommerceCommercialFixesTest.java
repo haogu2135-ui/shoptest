@@ -150,6 +150,10 @@ class CommerceCommercialFixesTest {
         refunded.setRefundReference("mp-ref-999");
 
         when(paymentRepository.findLatestPaidByOrderId(501L)).thenReturn(paid);
+        when(paymentRepository.findByIdForUpdate(601L)).thenAnswer(invocation -> {
+            assertTrue(txManager.inTransaction);
+            return paid;
+        });
         when(paymentRepository.markRefunding(601L)).thenAnswer(invocation -> {
             txManager.events.add("MARK_REFUNDING");
             return 1;

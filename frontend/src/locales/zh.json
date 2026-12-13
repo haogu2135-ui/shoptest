@@ -3340,6 +3340,8 @@
       "csvTemplateDownloadedBlank": "已下载空白批量发货 CSV 模板。",
       "partialRefundBaseCurrencyLabel": "退款金额（结算本位币 MXN）",
       "partialRefundBaseCurrencyHint": "退款按本位币 MXN 结算，当前剩余可退：{remaining} MXN。",
+      "invalidRefundAmount": "请输入大于 0 且不超过剩余额度的金额，最多保留两位小数。",
+      "refundExhausted": "已无可退余额。",
       "printPackingSlips": "打印装箱单 ({count})",
       "printPackingSlipsTitle": "批量装箱单",
       "packingSlipOrderLabel": "订单号",

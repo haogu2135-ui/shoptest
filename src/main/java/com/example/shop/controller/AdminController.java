@@ -2422,7 +2422,9 @@ public class AdminController {
         String manualRefundReference = body == null || body.get("manualRefundReference") == null ? null : String.valueOf(body.get("manualRefundReference"));
         BigDecimal refundAmount = null;
         try {
-            refundAmount = parseOptionalPositiveMoney(body == null ? null : body.get("amount"), "Refund amount");
+            if (body != null && body.containsKey("amount")) {
+                refundAmount = parsePositiveMoney(body.get("amount"), "Refund amount");
+            }
             Order order = orderService.getOrderById(id);
             boolean effectiveRestock = orderService.shouldRestockRefund(order, restock);
             Payment payment = refundAmount != null
@@ -2445,13 +2447,10 @@ public class AdminController {
         }
     }
 
-    private BigDecimal parseOptionalPositiveMoney(Object rawValue, String fieldName) {
-        if (rawValue == null) {
-            return null;
-        }
+    private BigDecimal parsePositiveMoney(Object rawValue, String fieldName) {
         String text = String.valueOf(rawValue).trim();
-        if (text.isEmpty()) {
-            return null;
+        if (!text.matches("[0-9]{1,16}(?:\\.[0-9]{1,2})?")) {
+            throw new IllegalArgumentException(fieldName + " must be a number with at most two decimal places");
         }
         try {
             BigDecimal parsed = new BigDecimal(text);

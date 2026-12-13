@@ -1203,10 +1203,13 @@ export const adminApi = {
         clearProductCache();
     }),
     refundOrder: (id: number, payload: { reason?: string; restock?: boolean; manualRefundReference?: string; amount?: number }, options?: ApiRequestOptions) => {
-        const parsedAmount = payload.amount === undefined || payload.amount === null ? undefined : Number(payload.amount);
-        const normalizedAmount = parsedAmount !== undefined && Number.isFinite(parsedAmount) && parsedAmount > 0
-            ? Math.round(parsedAmount * 100) / 100
-            : undefined;
+        const normalizedAmount = payload.amount;
+        if (normalizedAmount !== undefined) {
+            const cents = Math.round(normalizedAmount * 100);
+            if (!Number.isSafeInteger(cents) || cents <= 0 || cents / 100 !== normalizedAmount) {
+                return Promise.reject(new RangeError('Invalid refund amount'));
+            }
+        }
         return postWithOptions<{ message: string; payment: AdminPayment }>(`/admin/orders/${toPathId(id)}/refund`, {
             reason: normalizeTextParam(payload.reason, 500) || undefined,
             restock: Boolean(payload.restock),

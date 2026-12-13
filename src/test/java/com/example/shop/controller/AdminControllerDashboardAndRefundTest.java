@@ -201,14 +201,16 @@ class AdminControllerDashboardAndRefundTest {
     }
 
     @Test
-    void refundOrderRejectsNonPositiveAmount() {
-        ResponseEntity<?> response = controller.refundOrder(
-                55L,
-                Map.of("reason", "partial", "amount", "0"),
-                adminAuth,
-                new MockHttpServletRequest("POST", "/admin/orders/55/refund"));
-
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    void refundOrderRejectsInvalidExplicitAmountsWithoutFallingBackToFullRefund() {
+        for (Object amount : new Object[]{null, " ", "0", -1, "25.555", "1e3"}) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("reason", "partial");
+            body.put("amount", amount);
+            ResponseEntity<?> response = controller.refundOrder(55L, body, adminAuth,
+                    new MockHttpServletRequest("POST", "/admin/orders/55/refund"));
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        }
+        verify(orderService, never()).getOrderById(55L);
         verify(orderService, never()).refundOrder(eq(55L), any(), any(Boolean.class), any(), any());
     }
 

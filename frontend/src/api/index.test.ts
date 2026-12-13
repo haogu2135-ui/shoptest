@@ -3752,7 +3752,12 @@ const { adminApi } = require('./admin');
 
     // Admin refundOrder cap 500 + partial amount
     mockPost.mockResolvedValueOnce({ data: { message: 'ok', payment: { id: 1 } } });
-    await adminApi.refundOrder(12, { reason: 'R'.repeat(800), restock: true, amount: 25.555 });
+    const beforeRefund = mockPost.mock.calls.length;
+    for (const amount of [0, -1, NaN, Infinity, 25.555]) {
+      await expect(adminApi.refundOrder(12, { amount })).rejects.toThrow(RangeError);
+    }
+    expect(mockPost).toHaveBeenCalledTimes(beforeRefund);
+    await adminApi.refundOrder(12, { reason: 'R'.repeat(800), restock: true, amount: 25.56 });
     expect(mockPost).toHaveBeenLastCalledWith(
       '/admin/orders/12/refund',
       expect.objectContaining({
