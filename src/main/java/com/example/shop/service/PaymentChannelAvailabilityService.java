@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -55,10 +56,34 @@ public class PaymentChannelAvailabilityService {
         }
         if (channelConfig.isGenericRedirectProvider()) {
             String providerCheckoutUrl = firstNonBlank(channelConfig.getCheckoutUrl(), paymentChannelConfig.getCheckoutBaseUrl());
-            return !containsPlaceholderGatewayHost(providerCheckoutUrl) && isProductionGatewayUrl(providerCheckoutUrl);
+            return !containsPlaceholderGatewayHost(providerCheckoutUrl) && isProductionGatewayUrl(providerCheckoutUrl)
+                    && !isStorefrontPaymentPage(providerCheckoutUrl);
         }
         String configuredUrl = firstNonBlank(channelConfig.getCheckoutUrl(), paymentChannelConfig.getCheckoutBaseUrl());
-        return !containsPlaceholderGatewayHost(configuredUrl) && isProductionGatewayUrl(configuredUrl);
+        return !containsPlaceholderGatewayHost(configuredUrl) && isProductionGatewayUrl(configuredUrl)
+                && !isStorefrontPaymentPage(configuredUrl);
+    }
+
+    // PaymentService appends the order number. The SPA's /payment/:orderNo
+    // renders instructions, so redirecting there would just reopen the same page.
+    private boolean isStorefrontPaymentPage(String value) {
+        URI target = URI.create(value.trim()).normalize();
+        String path = target.getPath().replaceAll("/+$", "");
+        for (String base : List.of(DEFAULT_STOREFRONT_BASE_URL, storefrontBaseUrl())) {
+            URI storefront;
+            try {
+                storefront = new URI(base).normalize();
+            } catch (URISyntaxException ex) {
+                return true;
+            }
+            if (storefront.getHost() == null) return true;
+            if (target.getHost().equalsIgnoreCase(storefront.getHost())
+                    && (path.equalsIgnoreCase("/payment")
+                    || path.equalsIgnoreCase(storefront.getPath() + "/payment"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isProductionMode() {

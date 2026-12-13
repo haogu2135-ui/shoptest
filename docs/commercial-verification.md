@@ -2,6 +2,16 @@
 
 商用发布验证分为仓库内门禁和外部环境门禁。仓库内门禁可以在本地或 CI 执行，外部环境门禁需要真实 DNS、支付供应商、HTTPS、Redis、MySQL 和实体 Android 设备。
 
+## 测试站购物流程
+
+在测试站 `shoptest.petsanything.com` 部署前后端后执行：
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-catalog-smoke.js
+```
+
+该脚本使用真实 HTTPS 和商品 API，要求测试库中 `scripts/bundle_product_samples.sql` 的 9101 号商品在售、有库存，保留中西文翻译和套装选项。分别以 390px 西语、1366px 中文验证商品详情与列表名称、选购按钮、访客加购、刷新库存后的名称、进入结算及页面宽度。使用临时浏览器会话，不提交订单，不证明真实支付、退款或正式站点可用。不得向生产库导入样例数据。
+
 ## 仓库内门禁
 
 在隔离 CI 工作副本的项目根目录执行。`build:commercial` 会同步并删除 `frontend/build` 中的旧文件，还会调整文件归属；不要在正被 Nginx 使用的工作副本直接执行。线上双核主机只允许在独立副本内串行运行限额任务，不启动开发服务器。低内存构建跳过独立类型检查，CI 须另行执行 TypeScript 检查。

@@ -7,6 +7,7 @@ import { normalizePositiveProductId } from './cartUi';
 import { getProductOptionGroups, getProductVariants } from './productOptions';
 import { parseSelectedSpecs } from './selectedSpecs';
 import { getBundleStock } from './bundle';
+import { getLocalizedProductValue } from './localizedProduct';
 
 const GUEST_CART_KEY = 'shop-guest-cart';
 const MAX_GUEST_CART_QUANTITY = 99;
@@ -309,7 +310,10 @@ const reconcileSingleGuestCartItem = (
   }
 
   const rawStatus = normalizeProductStatus(product.status);
-  const productName = String(product.name || item.productName || '').trim();
+  const language = getLocalStorageItem('shop-language');
+  const productName = language === 'zh' || language === 'es' || language === 'en'
+    ? getLocalizedProductValue({ ...product, name: product.name || item.productName }, language, 'name')
+    : String(product.name || item.productName || '').trim();
   const baseImageUrl = resolveProductSnapshotImage(product) || item.imageUrl;
   const freeShipping = Boolean(product.freeShipping);
   const freeShippingThreshold = normalizeOptionalNonNegativeMoney(product.freeShippingThreshold);

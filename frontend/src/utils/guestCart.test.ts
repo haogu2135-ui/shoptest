@@ -259,6 +259,19 @@ describe('guestCart', () => {
       (productApi.getByIds as jest.Mock).mockReset();
     });
 
+    it('keeps the selected language when refreshing prices and persisting guest items', async () => {
+      addGuestCartItem({ id: 101, name: 'Set', price: 30, stock: 5 }, 1);
+      (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [{
+        id: 101, name: 'Set', price: 25, stock: 4, status: 'ACTIVE',
+        localizedContent: { es: { name: 'Paquete' }, zh: { name: '\u5957\u88c5' } },
+      }] });
+      for (const [language, productName] of [['es', 'Paquete'], ['zh', '\u5957\u88c5'], ['en', 'Set']]) {
+        localStorage.setItem('shop-language', language);
+        await reconcileGuestCartWithProducts();
+        expect(getGuestCartItems()).toMatchObject([{ productName, price: 25, stock: 4 }]);
+      }
+    });
+
     it('uses bundle pricing and counts only complete packs of the selected variant', async () => {
       addGuestCartItem({ id: 101, name: 'Set', price: 30, stock: 5 }, 2, '{"Size":"M","_purchaseMode":"bundle"}');
       (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [{

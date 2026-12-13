@@ -1,6 +1,7 @@
 import React from 'react';
 import type { BrandPublic, ProductPublic as Product, CategoryPublic } from '../types';
 import { getProductOptionGroups, getProductVariants } from '../utils/productOptions';
+import { getBundleInfo } from '../utils/bundle';
 import { conversionConfig, getLowStockCount } from '../utils/conversionConfig';
 import { resolveProductImage } from '../utils/productMedia';
 import { extractProductPetSpecs } from '../utils/petFit';
@@ -296,8 +297,12 @@ export const getPositiveRate = (product: Product) => product.positiveRate ?? 0;
 export const hasReviewSignal = (product: Product) => Number(product.reviewCount || 0) > 0;
 export const getSavingsAmount = (product: Product) => Math.max(0, Number(product.originalPrice || 0) - getPrice(product));
 export const isProductSoldOut = (product: Product) => product.stock !== undefined && product.stock <= 0;
+export const hasPendingPurchaseChoice = (product: Product, variantSelected: boolean) =>
+  Boolean(getBundleInfo(product)) || (!variantSelected && (
+    getProductOptionGroups(product).length > 0 || getProductVariants(product).length > 0
+  ));
 export const isQuickAddReady = (product: Product) =>
-  !isProductSoldOut(product) && getProductOptionGroups(product).length === 0 && getProductVariants(product).length === 0;
+  !isProductSoldOut(product) && !hasPendingPurchaseChoice(product, false);
 export const isBestValueProduct = (product: Product) => {
   const config = conversionConfig.productValueBadge;
   if (!config.enabled) return false;

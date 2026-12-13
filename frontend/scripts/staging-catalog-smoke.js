@@ -17,6 +17,7 @@ async function checkCatalog(browser, language, width) {
   const response = await page.request.get(`${origin}/api/products/${id}`);
   assert.equal(response.status(), 200);
   const product = await response.json();
+  assert.ok(product.bundle?.enabled && product.stock > 0, `Expected in-stock bundle ${id}`);
   const name = product.localizedContent[language].name;
   assert.ok(name && name !== product.name);
   const visit = path => page.goto(origin + path, { waitUntil: 'domcontentloaded' });
@@ -24,15 +25,22 @@ async function checkCatalog(browser, language, width) {
   await page.getByText(name, { exact: true }).filter({ visible: true }).first().waitFor();
   await visit('/products');
   const actions = page.getByRole('group', { name, exact: true });
-  await actions.locator('.product-list__actionItem--primary button').click();
+  const label = require(`../src/locales/${language}.json`).pages.productList.chooseOptionsAction;
+  await actions.getByRole('button', { name: `${label}: ${name}`, exact: true }).click();
   await page.locator('.product-list__quickAddModal .shop-modal__footer .ant-btn-primary').click();
   await page.waitForFunction(key => JSON.parse(localStorage.getItem('shop-guest-cart') || '[]')
     .some(item => Number(item.productId) === key), id);
-  await visit('/cart');
+  const [refresh] = await Promise.all([
+    page.waitForResponse(r => r.url().startsWith(`${origin}/api/products/by-ids`) && r.ok()),
+    visit('/cart'),
+  ]);
+  await refresh.finished();
+  await page.locator('.cart-page__summaryFooter button:visible:enabled').first().waitFor();
   await page.locator(`a[href="/products/${id}"]:visible`).filter({ hasText: name }).first().waitFor();
   await page.locator('.cart-page__summaryFooter button:visible').first().click();
   await page.waitForURL(`${origin}/checkout`);
   await page.locator('.checkout-page__mobilePayBar button:visible, .checkout-page__submitButton:visible').first().waitFor();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0].productName), name);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   console.log(`PASS ${language} ${width}px: ${name} -> cart -> checkout`);
   await page.close();

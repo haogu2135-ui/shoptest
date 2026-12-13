@@ -28,7 +28,7 @@ import {
   hasReviewSignal,
   isBestValueProduct,
   isProductSoldOut,
-  isQuickAddReady,
+  hasPendingPurchaseChoice,
   lazyImagePriorityProps,
   productListImageSizes,
   resolveProductListImage,
@@ -51,7 +51,7 @@ export const ProductListConfidenceStrip: React.FC<{
 }> = ({ activePet = null, product, selectedVariant = null, t }) => {
   const effectiveStock = selectedVariant?.stock ?? product.stock;
   const soldOut = effectiveStock !== undefined ? effectiveStock <= 0 : isProductSoldOut(product);
-  const quickReady = !soldOut && (Boolean(selectedVariant) || isQuickAddReady(product));
+  const quickReady = !soldOut && !hasPendingPurchaseChoice(product, Boolean(selectedVariant));
   const lowStock = getLowStockCount(effectiveStock);
   const activePetName = String(activePet?.name || '').trim();
   const petFit = activePetName ? assessProductForPet(product, activePet) : null;
@@ -171,7 +171,7 @@ export const ProductListCard = React.memo(({
     : `/products/${product.id}`;
   const effectiveStock = selectedVariant?.stock ?? product.stock;
   const soldOut = effectiveStock !== undefined ? effectiveStock <= 0 : isProductSoldOut(product);
-  const quickAddReady = !soldOut && (Boolean(selectedVariant) || isQuickAddReady(product));
+  const quickAddReady = !soldOut && !hasPendingPurchaseChoice(product, Boolean(selectedVariant));
   const quickAddLabel = quickAddReady ? t('pages.productList.quickAdd') : t('pages.productList.chooseOptionsAction');
   const quickAddActionLabel = `${quickAddLabel}: ${productName}`;
   const stockAlertActionLabel = `${stockAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}: ${productName}`;

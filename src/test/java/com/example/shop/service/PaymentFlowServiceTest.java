@@ -101,6 +101,29 @@ class PaymentFlowServiceTest {
     }
 
     @Test
+    void productionRedirectCannotSendCustomersBackToPaymentInstructions() {
+        PaymentChannelConfig config = new PaymentChannelConfig();
+        PaymentChannelConfig.Channel channel = new PaymentChannelConfig.Channel();
+        channel.setEnabled(true);
+        channel.setProvider("GENERIC_REDIRECT");
+        RuntimeConfigService runtime = mock(RuntimeConfigService.class);
+        when(runtime.getString("app.runtime-mode", "production")).thenReturn("production");
+        when(runtime.getString("app.storefront-base-url", "https://petsanything.com"))
+                .thenReturn("https://shop.example.com/store/");
+        PaymentChannelAvailabilityService availability = availabilityService(config, runtime);
+
+        assertFalse(availability.isChannelAvailableForCheckout(channel));
+        config.setCheckoutBaseUrl("https://SHOP.example.com:443/store/payment/");
+        assertFalse(availability.isChannelAvailableForCheckout(channel));
+        channel.setCheckoutUrl("https://shop.example.com/payment");
+        assertFalse(availability.isChannelAvailableForCheckout(channel));
+        channel.setCheckoutUrl("https://gateway.example.com/payment");
+        assertTrue(availability.isChannelAvailableForCheckout(channel));
+        channel.setCheckoutUrl("https://shop.example.com/gateway/checkout");
+        assertTrue(availability.isChannelAvailableForCheckout(channel));
+    }
+
+    @Test
     void productionCheckoutRejectsPlaceholderOrUnsafeRedirectChannels() {
         PaymentChannelConfig channelConfig = new PaymentChannelConfig();
         PaymentChannelConfig.Channel channel = new PaymentChannelConfig.Channel();

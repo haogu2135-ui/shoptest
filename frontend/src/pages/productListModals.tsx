@@ -29,7 +29,7 @@ import {
   getPrice,
   hasReviewSignal,
   isProductSoldOut,
-  isQuickAddReady,
+  hasPendingPurchaseChoice,
   resolveProductPrimaryImage,
   type ProductListTranslate,
 } from './productListHelpers';
@@ -341,7 +341,7 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
   const selectedVariantLabel = selectedVariant && selectedVariantIndex !== null
     ? resolveVariantSwatchLabel(selectedVariant, selectedVariantIndex)
     : '';
-  const quickAddWithPreviewSelection = Boolean(selectedVariant) || (product ? isQuickAddReady(product) : false);
+  const quickAddWithPreviewSelection = product && !hasPendingPurchaseChoice(product, Boolean(selectedVariant));
   const primaryLabel = product
     ? quickAddWithPreviewSelection ? t('pages.productList.quickAdd') : t('pages.productList.chooseOptionsAction')
     : '';
