@@ -297,7 +297,11 @@ async function checkRepricing(browser, width, height, language) {
       if (pathname === '/api/products') return route.fulfill({ json: [product] });
       if (pathname === '/api/products/12') return route.fulfill({ json: product });
       if (pathname === '/api/products/78') return route.fulfill({ json: direct });
-      if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item, product, direct] });
+      if (pathname === '/api/products/by-ids') {
+        const ids = url.searchParams.getAll('ids').map(Number);
+        assert.ok(ids.length > 0);
+        return route.fulfill({ json: [item, product, direct].filter(entry => ids.includes(entry.id)) });
+      }
       if (pathname === '/api/app/config') return route.fulfill({ json: { freeShippingThreshold: -1, defaultShippingFee: 30 } });
       if (pathname === '/api/payments/channels') return route.fulfill({ json: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }] });
       if (pathname.startsWith('/api/payments/')) payments.push(pathname);
@@ -464,11 +468,12 @@ async function checkAdminBundle(browser, width, height, language) {
   await duplicate.waitFor();
   assert.equal(saved.length, 0);
   if (output) await page.screenshot({ path: path.join(output, `spec-validation-${width}.png`), animations: 'disabled' });
-  assert.ok(await duplicate.evaluate(node => {
+  // The form scroll and validation animation can finish after the error becomes visible.
+  await page.waitForFunction(node => {
     const rect = node.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight
       && node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1;
-  }), `Specification error not in view at ${width}`);
+  }, await duplicate.elementHandle(), { timeout: 3000 });
   await key.fill('Fit');
   await save.click();
   await inventory.waitFor({ state: 'hidden' });
