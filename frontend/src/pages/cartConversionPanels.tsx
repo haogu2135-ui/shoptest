@@ -1,6 +1,9 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import type { CartItem, CartSpecsUpdateResponse, UserCoupon } from '../types';
+import type { CartItem, CartSpecsUpdateResponse, ProductPublic, ProductVariant, UserCoupon } from '../types';
+import { getCartQuantityLimit } from '../utils/cartUi';
+import type { ProductOptionGroup } from '../utils/productOptions';
+import './cartOptionSummary.css';
 import ShopAlert from '../components/ShopAlert';
 import ShopButton from '../components/ShopButton';
 import ShopProgress from '../components/ShopProgress';
@@ -224,6 +227,56 @@ export const buildNextSelectedSpecsForOptionSwitch = (
   return JSON.stringify(nextSpecsObj);
 };
 
+const sameCartOptions = (left: string | undefined, right: string) => {
+  if (left === right) return true;
+  const current = parseSelectedSpecs(left);
+  const next = parseSelectedSpecs(right);
+  const keys = Object.keys(current);
+  return keys.length > 0 && keys.length === Object.keys(next).length && keys.every(key => current[key] === next[key]);
+};
+
+const optionCapacity = (items: CartItem[], source: CartItem, specs: string, stock?: number) => {
+  const existing = items.find(row => row.id !== source.id && row.productId === source.productId && sameCartOptions(row.selectedSpecs, specs));
+  const limit = stock !== undefined && stock <= 0 ? 0 : getCartQuantityLimit(stock);
+  return { existing, limit, quantity: source.quantity + (existing?.quantity || 0) };
+};
+
+export const previewCartOption = (items: CartItem[], source: CartItem | null, product: ProductPublic | null,
+  groups: ProductOptionGroup[], options: Record<string, string>, variants: ProductVariant[], variant: ProductVariant | null) => {
+  if (!source || !product || !groups.length || groups.some(group => !options[group.name]) || (variants.length && !variant)) return null;
+  const specs = buildNextSelectedSpecsForOptionSwitch(source.selectedSpecs, options, variant?.sku);
+  const stock = variant?.stock ?? product.stock;
+  const capacity = optionCapacity(items, source, specs, stock);
+  return { ...capacity, price: variant?.price ?? product.effectivePrice ?? product.price ?? source.price,
+    insufficient: capacity.quantity > capacity.limit };
+};
+
+export const CartOptionSummary = ({ preview, formatMoney, t }: {
+  preview: ReturnType<typeof previewCartOption>;
+  formatMoney: (amount: number) => string;
+  t: Translate;
+}) => (
+  <div className="cart-option-summary" role="status" aria-live="polite" aria-atomic="true">
+    {preview && (preview.insufficient ? (
+      <p className="cart-option-summary__warning">{t('pages.cart.optionCapacity', { limit: preview.limit, quantity: preview.quantity })}</p>
+    ) : <>
+      {preview.existing && <p>{t('pages.cart.optionMerge', { count: preview.existing.quantity })}</p>}
+      <div className="cart-option-summary__amount">
+        <span>{formatMoney(preview.price)} &times; {preview.quantity}</span>
+        <strong>{t('common.subtotal')} <span className="commerce-money">{formatMoney(preview.price * preview.quantity)}</span></strong>
+      </div>
+    </>)}
+  </div>
+);
+
+const validateOptionSwitch = (items: CartItem[], source: CartItem, specs: string, quantity: number, stock?: number) => {
+  const current = items.find(row => row.id === source.id);
+  if (!current || current.productId !== source.productId || current.selectedSpecs !== source.selectedSpecs
+    || current.quantity !== quantity || quantity !== source.quantity) throw new Error('Cart item changed');
+  const capacity = optionCapacity(items, source, specs, stock);
+  if (capacity.quantity > capacity.limit) throw new Error('Insufficient stock');
+};
+
 export const buildGuestCartOptionSwappedItems = (params: {
   previousGuestItems: CartItem[];
   sourceItem: CartItem;
@@ -242,14 +295,13 @@ export const buildGuestCartOptionSwappedItems = (params: {
     nextPrice,
     nextImage,
   } = params;
+  validateOptionSwitch(previousGuestItems, sourceItem, nextSelectedSpecs, targetQuantity, availableStock);
   const nextItems: CartItem[] = [];
   let mergedIntoExisting = false;
   for (const existing of previousGuestItems) {
     if (existing.id === sourceItem.id) continue;
-    if (existing.productId === sourceItem.productId && (existing.selectedSpecs || '') === nextSelectedSpecs) {
-      const combinedQty = availableStock !== undefined
-        ? Math.max(1, Math.min(existing.quantity + targetQuantity, availableStock))
-        : existing.quantity + targetQuantity;
+    if (!mergedIntoExisting && existing.productId === sourceItem.productId && sameCartOptions(existing.selectedSpecs, nextSelectedSpecs)) {
+      const combinedQty = existing.quantity + targetQuantity;
       nextItems.push({
         ...existing,
         quantity: combinedQty,
@@ -283,7 +335,6 @@ export const buildGuestCartOptionSwappedItems = (params: {
 
 export type CartOptionSwitchApi = {
   getItems: (userId: number) => Promise<{ data: CartItem[] }>;
-  removeItem: (id: number) => Promise<unknown>;
   updateSpecs: (
     cartItemId: number,
     selectedSpecs: string | null,
@@ -307,31 +358,13 @@ export const executeAuthenticatedOptionSwitch = async (params: {
     targetQuantity,
     availableStock,
   } = params;
-  const preExistingTargetLine = currentItems.find(
-    (entry) => entry.id !== sourceItem.id
-      && entry.productId === sourceItem.productId
-      && (entry.selectedSpecs || '') === nextSelectedSpecs,
-  );
-  const preExistingTargetQty = preExistingTargetLine
-    ? Math.max(1, Math.floor(Number(preExistingTargetLine.quantity) || 1))
-    : null;
-  const addableDelta = preExistingTargetQty !== null && availableStock !== undefined
-    ? Math.max(0, availableStock - preExistingTargetQty)
-    : targetQuantity;
-  const qtyToSend = Math.min(targetQuantity, addableDelta);
-
-  if (qtyToSend <= 0) {
-    await api.removeItem(sourceItem.id);
-    const snapshotRes = await api.getItems(0);
-    return Array.isArray(snapshotRes?.data) ? snapshotRes.data : [];
-  }
-
-  const response = await api.updateSpecs(sourceItem.id, nextSelectedSpecs || null, qtyToSend);
-  if (Array.isArray(response?.data?.items)) {
-    return response.data.items;
-  }
+  validateOptionSwitch(currentItems, sourceItem, nextSelectedSpecs, targetQuantity, availableStock);
+  const response = await api.updateSpecs(sourceItem.id, nextSelectedSpecs || null, targetQuantity);
+  const updatedItems = response?.data?.items;
+  if (Array.isArray(updatedItems)) return updatedItems;
   const snapshotRes = await api.getItems(0);
-  return Array.isArray(snapshotRes?.data) ? snapshotRes.data : [];
+  if (!Array.isArray(snapshotRes?.data)) throw new Error('Missing cart snapshot');
+  return snapshotRes.data;
 };
 
 export type CartOptionRollbackApi = {

@@ -904,6 +904,8 @@
       "walletCouponsReady": "{count} cupones disponibles en tu cartera",
       "changeOption": "Cambiar opción",
       "changeOptionTitle": "Cambiar opción del artículo",
+      "optionCapacity": "Esta selección sumaría {quantity} unidades. El límite es {limit}. Reduce la cantidad o elige otra opción.",
+      "optionMerge": "Incluye {count} unidades de esta opción que ya están en el carrito.",
       "changeOptionConfirm": "Guardar opción",
       "changeOptionUpdated": "Opción del artículo actualizada",
       "changeOptionFailed": "No se pudo actualizar la opción del artículo",

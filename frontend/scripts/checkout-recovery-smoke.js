@@ -5,7 +5,15 @@ const { chromium } = require('playwright');
 
 const build = path.resolve(process.env.SHOPTEST_CHECKOUT_BUILD || path.join(__dirname, '../build'));
 const origin = 'https://checkout.test';
-const product = { id: 12, name: 'Travel carrier', price: 125, stock: 6, status: 'ACTIVE' };
+const product = {
+  id: 12, name: 'Travel carrier', price: 125, stock: 6, status: 'ACTIVE',
+  optionGroups: [{ name: 'Size', values: ['S', 'M', 'L'] }],
+  variants: [
+    { sku: 'S1', options: { Size: 'S' }, price: 125, stock: 6 },
+    { sku: 'M1', options: { Size: 'M' }, price: 140, stock: 1 },
+    { sku: 'L1', options: { Size: 'L' }, price: 155, stock: 3 },
+  ],
+};
 const order = { id: 91, orderNo: 'SO202612130091', totalAmount: 250, status: 'PENDING_PAYMENT' };
 const guestPaymentEmail = 'guest@example.com';
 
@@ -27,6 +35,7 @@ async function checkRecovery(browser, width, height, language) {
         return route.fulfill({ json: { status: 'CANCELLED', refunded: false } });
       }
       if (pathname === '/api/products/by-ids') return route.fulfill({ json: [product] });
+      if (pathname === '/api/products/12') return route.fulfill({ json: product });
       if (pathname === '/api/app/config') return route.fulfill({ json: { runtimeMode: 'production' } });
       if (pathname.startsWith('/api/payments/guest/')) return route.fulfill({ status: 404, json: {} });
       return route.fulfill({ json: [] });
@@ -40,7 +49,8 @@ async function checkRecovery(browser, width, height, language) {
     localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
     sessionStorage.setItem('checkoutPendingOrder', JSON.stringify({
       order, guestPaymentEmail, paymentMethod: 'STRIPE', savedAt: Date.now(), authenticated: false,
-      cartItems: [{ id: 1, productId: 12, quantity: 2, productName: 'Travel carrier', price: 125, stock: 6 }],
+      cartItems: [{ id: 1, productId: 12, quantity: 2, productName: 'Travel carrier', price: 125, stock: 6,
+        selectedSpecs: JSON.stringify({ Size: 'S', _variantSku: 'S1' }) }],
     }));
   }, { language, order, guestPaymentEmail });
   const label = require(`../src/locales/${language}.json`).pages.checkout.rollbackPaymentAction;
@@ -85,10 +95,49 @@ async function checkRecovery(browser, width, height, language) {
   }));
   assert.equal(state.pending, null);
   assert.deepEqual(state.cart.map(item => [item.productId, item.quantity]), [[12, 2]]);
+  await checkOptionSwitch(page, language, width, output);
   assert.deepEqual(mutations, ['/api/orders/guest/91/cancel-pending']);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(`PASS checkout rollback ${width}x${height} ${language}`);
+  console.log(`PASS checkout rollback + option switch ${width}x${height} ${language}`);
+}
+
+async function checkOptionSwitch(page, language, width, output) {
+  const copy = require(`../src/locales/${language}.json`);
+  const change = page.locator('.cart-page__changeOptionBtn:visible').first();
+  await change.click({ timeout: 10000 });
+  const modal = page.locator('.cart-page__optionModal');
+  const options = modal.locator('.cart-page__optionPill');
+  const submit = modal.locator('.shop-modal__footer .ant-btn-primary');
+  await options.nth(1).click({ timeout: 5000 });
+  await modal.locator('.cart-option-summary__warning').waitFor({ timeout: 3000 });
+  assert.ok(await submit.isDisabled());
+  assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1));
+  if (output) await page.screenshot({ path: path.join(output, `stock-${width}.png`), animations: 'disabled' });
+  await options.nth(2).click();
+  assert.ok(await submit.isEnabled());
+  assert.match(await modal.locator('.cart-option-summary__amount').innerText(), /310/);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'shop-guest-cart') {
+        Storage.prototype.setItem = original;
+        throw new DOMException('quota', 'QuotaExceededError');
+      }
+      return original.call(this, key, value);
+    };
+  });
+  await submit.click();
+  await modal.getByText(copy.messages.guestCartSaveFailed, { exact: true }).waitFor({ timeout: 4000 });
+  const readLine = () => page.evaluate(() => {
+    const [line] = JSON.parse(localStorage.getItem('shop-guest-cart'));
+    return [JSON.parse(line.selectedSpecs).Size, line.quantity, line.price];
+  });
+  assert.deepEqual(await readLine(), ['S', 2, 125]);
+  assert.equal(await options.nth(2).getAttribute('aria-pressed'), 'true');
+  await submit.click();
+  await modal.waitFor({ state: 'hidden', timeout: 4000 });
+  assert.deepEqual(await readLine(), ['L', 2, 155]);
 }
 
 async function main() {

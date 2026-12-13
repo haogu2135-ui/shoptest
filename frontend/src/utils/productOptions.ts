@@ -221,6 +221,11 @@ export const getOptionValueStockState = (
   return hasInStockMatch ? 'available' : 'out-of-stock';
 };
 
+// Let shoppers switch between disjoint combinations without enabling sold-out values.
+export const selectInStockCartOption = (
+  groups: ProductOptionGroup[], variants: ProductVariant[], selected: Record<string, string>, name: string, value: string,
+) => selectCompatibleProductOption(groups, variants.filter(v => v.stock === undefined || v.stock > 0), selected, name, value);
+
 export const selectCompatibleProductOption = (
   optionGroups: ProductOptionGroup[],
   variants: ProductVariant[],

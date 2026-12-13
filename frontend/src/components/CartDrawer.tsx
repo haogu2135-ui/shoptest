@@ -66,10 +66,12 @@ import {
   getOptionValueStockState,
   getProductOptionGroups,
   getProductVariants,
-  selectCompatibleProductOption,
+  selectInStockCartOption,
 } from '../utils/productOptions';
 import {
   buildCartSelectionPromoSignature,
+  CartOptionSummary,
+  previewCartOption,
   buildGuestCartOptionSwappedItems,
   buildNextSelectedSpecsForOptionSwitch,
   executeAuthenticatedOptionSwitch,
@@ -1045,9 +1047,11 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     }) || null;
   }, [optionSwitcherOptions, optionSwitcherVariants]);
 
+  const optionPreview = previewCartOption(items, optionSwitcherItem, optionSwitcherProduct, optionSwitcherGroups,
+    optionSwitcherOptions, optionSwitcherVariants, optionSwitcherMatchedVariant);
   const handleSelectOptionSwitcherValue = useCallback((groupName: string, value: string) => {
     setOptionSwitcherError(null);
-    setOptionSwitcherOptions((current) => selectCompatibleProductOption(
+    setOptionSwitcherOptions((current) => selectInStockCartOption(
       optionSwitcherGroups,
       optionSwitcherVariants,
       current,
@@ -1072,9 +1076,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       setOptionSwitcherError(t('pages.productDetail.insufficientStock'));
       return;
     }
-    const targetQuantity = availableStock !== undefined
-      ? Math.max(1, Math.min(optionSwitcherItem.quantity, availableStock))
-      : Math.max(1, optionSwitcherItem.quantity);
+    const targetQuantity = optionSwitcherItem.quantity;
 
     const nextSelectedSpecs = buildNextSelectedSpecsForOptionSwitch(
       optionSwitcherItem.selectedSpecs,
@@ -1112,7 +1114,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
             nextPrice,
             nextImage,
           });
-          replaceGuestCartItems(nextItems);
+          if (!replaceGuestCartItems(nextItems)) {
+            setOptionSwitcherError(t('messages.guestCartSaveFailed'));
+            return;
+          }
           if (!mountedRef.current) return;
           itemsRef.current = nextItems;
           setItems(nextItems);
@@ -1120,7 +1125,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           announceAccessibleMessage(t('components.cartDrawer.changeOptionUpdated'), 'success');
           shouldCloseModal = true;
         } catch (error: unknown) {
-          replaceGuestCartItems(previousGuestItems);
           if (!mountedRef.current) return;
           const message = getApiErrorMessage(error, t('components.cartDrawer.changeOptionFailed'), language);
           setOptionSwitcherError(message);
@@ -2193,7 +2197,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           <ShopButton
             type="primary"
             loading={optionSwitcherSubmitting}
-            disabled={optionSwitcherLoading || optionSwitcherSubmitting || !optionSwitcherProduct || optionSwitcherGroups.length === 0}
+            disabled={optionSwitcherLoading || optionSwitcherSubmitting || !optionPreview || optionPreview.insufficient}
             onClick={() => void confirmOptionSwitch()}
           >
             {t('components.cartDrawer.changeOptionConfirm')}
@@ -2213,7 +2217,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
               <span className="cart-drawer__optionGroupLabel">{getLocalizedOptionLabel(group.name, language)}</span>
               <div className="cart-drawer__optionPills">
                 {group.values.map((value) => {
-                  const stockState = getOptionValueStockState(optionSwitcherVariants, optionSwitcherOptions, group.name, value);
+                  const stockState = getOptionValueStockState(optionSwitcherVariants, {}, group.name, value);
                   const disabled = stockState === 'unavailable' || stockState === 'out-of-stock';
                   const selected = optionSwitcherOptions[group.name] === value;
                   const valueLabel = getLocalizedOptionLabel(value, language);
@@ -2235,11 +2239,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
             </div>
           ))
         )}
-        {optionSwitcherMatchedVariant ? (
-          <p className="cart-drawer__optionModalPrice commerce-money">
-            {formatMoney(optionSwitcherMatchedVariant.price)}
-          </p>
-        ) : null}
+        <CartOptionSummary preview={optionPreview} formatMoney={formatMoney} t={t} />
         {optionSwitcherError ? (
           <p className="cart-drawer__promoError" role="alert">{optionSwitcherError}</p>
         ) : null}

@@ -50,7 +50,7 @@ import {
   getOptionValueStockState,
   getProductOptionGroups,
   getProductVariants,
-  selectCompatibleProductOption,
+  selectInStockCartOption,
 } from '../utils/productOptions';
 import { getSessionStorageItem, removeSessionStorageItem, setSessionStorageItem } from '../utils/safeStorage';
 import { parseSelectedSpecs } from '../utils/selectedSpecs';
@@ -78,6 +78,8 @@ import {
   buildGuestCartOptionSwappedItems,
   buildNextSelectedSpecsForOptionSwitch,
   CartInlineEmptyPanel,
+  CartOptionSummary,
+  previewCartOption,
   CartOrderSummary,
   CartPaymentReturnBanner,
   executeAuthenticatedOptionSwitch,
@@ -1481,9 +1483,11 @@ const Cart: React.FC = () => {
     }) || null;
   }, [optionSwitcherOptions, optionSwitcherVariants]);
 
+  const optionPreview = previewCartOption(cartItems, optionSwitcherItem, optionSwitcherProduct, optionSwitcherGroups,
+    optionSwitcherOptions, optionSwitcherVariants, optionSwitcherMatchedVariant);
   const handleSelectOptionSwitcherValue = useCallback((groupName: string, value: string) => {
     setOptionSwitcherError(null);
-    setOptionSwitcherOptions((current) => selectCompatibleProductOption(
+    setOptionSwitcherOptions((current) => selectInStockCartOption(
       optionSwitcherGroups,
       optionSwitcherVariants,
       current,
@@ -1508,9 +1512,7 @@ const Cart: React.FC = () => {
       setOptionSwitcherError(t('pages.productDetail.insufficientStock'));
       return;
     }
-    const targetQuantity = availableStock !== undefined
-      ? Math.max(1, Math.min(optionSwitcherItem.quantity, availableStock))
-      : Math.max(1, optionSwitcherItem.quantity);
+    const targetQuantity = optionSwitcherItem.quantity;
 
     const nextSelectedSpecs = buildNextSelectedSpecsForOptionSwitch(
       optionSwitcherItem.selectedSpecs,
@@ -1546,7 +1548,10 @@ const Cart: React.FC = () => {
             nextPrice,
             nextImage,
           });
-          replaceGuestCartItems(nextItems);
+          if (!replaceGuestCartItems(nextItems)) {
+            setOptionSwitcherError(t('messages.guestCartSaveFailed'));
+            return;
+          }
           if (!mountedRef.current) return;
           cartItemsRef.current = nextItems;
           setCartItems(nextItems);
@@ -1555,7 +1560,6 @@ const Cart: React.FC = () => {
           announceAccessibleMessage(t('pages.cart.changeOptionUpdated'), 'success');
           shouldCloseModal = true;
         } catch (error: unknown) {
-          replaceGuestCartItems(previousGuestItems);
           if (!mountedRef.current) return;
           const message = getApiErrorMessage(error, t('pages.cart.changeOptionFailed'), language);
           setOptionSwitcherError(message);
@@ -1862,7 +1866,7 @@ const Cart: React.FC = () => {
             <ShopButton
               type="primary"
               loading={optionSwitcherSubmitting}
-              disabled={optionSwitcherLoading || optionSwitcherSubmitting || !optionSwitcherProduct || optionSwitcherGroups.length === 0}
+              disabled={optionSwitcherLoading || optionSwitcherSubmitting || !optionPreview || optionPreview.insufficient}
               onClick={() => void confirmOptionSwitch()}
             >
               {t('pages.cart.changeOptionConfirm')}
@@ -1882,7 +1886,7 @@ const Cart: React.FC = () => {
                 <span className="cart-page__optionGroupLabel">{getLocalizedOptionLabel(group.name, language)}</span>
                 <div className="cart-page__optionPills">
                   {group.values.map((value) => {
-                    const stockState = getOptionValueStockState(optionSwitcherVariants, optionSwitcherOptions, group.name, value);
+                    const stockState = getOptionValueStockState(optionSwitcherVariants, {}, group.name, value);
                     const disabled = stockState === 'unavailable' || stockState === 'out-of-stock';
                     const selected = optionSwitcherOptions[group.name] === value;
                     const valueLabel = getLocalizedOptionLabel(value, language);
@@ -1904,11 +1908,7 @@ const Cart: React.FC = () => {
               </div>
             ))
           )}
-          {optionSwitcherMatchedVariant ? (
-            <p className="cart-page__optionModalPrice commerce-money">
-              {formatMoney(optionSwitcherMatchedVariant.price)}
-            </p>
-          ) : null}
+          <CartOptionSummary preview={optionPreview} formatMoney={formatMoney} t={t} />
           {optionSwitcherError ? (
             <p className="cart-page__promoError" role="alert">{optionSwitcherError}</p>
           ) : null}

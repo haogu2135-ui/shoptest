@@ -1187,6 +1187,8 @@
       "walletCouponsReady": "卡包中有 {count} 张可用优惠券",
       "changeOption": "更改规格",
       "changeOptionTitle": "更改商品规格",
+      "optionCapacity": "此规格合计 {quantity} 件，最多可购买 {limit} 件。请减少数量或选择其他规格。",
+      "optionMerge": "已包含购物车中同规格的 {count} 件商品。",
       "changeOptionConfirm": "保存规格",
       "changeOptionUpdated": "商品规格已更新",
       "changeOptionFailed": "更新商品规格失败",

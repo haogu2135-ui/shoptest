@@ -1280,6 +1280,8 @@
       "walletCouponsReady": "{count} wallet coupons ready",
       "changeOption": "Change option",
       "changeOptionTitle": "Change item option",
+      "optionCapacity": "This selection would total {quantity}. The limit is {limit}. Reduce the quantity or choose another option.",
+      "optionMerge": "Includes {count} already in your cart with this option.",
       "changeOptionConfirm": "Save option",
       "changeOptionUpdated": "Item option updated",
       "changeOptionFailed": "Failed to update item option",
