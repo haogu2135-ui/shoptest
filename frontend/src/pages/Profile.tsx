@@ -1079,6 +1079,7 @@ const Profile: React.FC = () => {
     }
     const requestSeq = returnPreviewSeqRef.current + 1;
     returnPreviewSeqRef.current = requestSeq;
+    setReturnPreview(null);
     setReturnPreviewLoading(true);
     setReturnPreviewUnavailable(false);
     const timer = window.setTimeout(() => {
@@ -1164,7 +1165,7 @@ const Profile: React.FC = () => {
   }, []);
 
   const submitReturnRequestWithDetails = useCallback(async () => {
-    if (!returnRequestOrder || requestingReturn || uploadingReturnImage) return;
+    if (!returnRequestOrder || requestingReturn || uploadingReturnImage || returnPreview?.withinReturnWindow === false) return;
     const normalized = normalizeReturnReason(returnReason);
     if (!isReturnReasonReady(normalized)) {
       announceAccessibleMessage(t('pages.profile.returnReasonRequired'), 'warning');
@@ -1209,6 +1210,7 @@ const Profile: React.FC = () => {
     returnImageUrls,
     returnReason,
     returnRequestOrder,
+    returnPreview?.withinReturnWindow,
     selectedReturnQuantities,
     t,
     uploadingReturnImage,

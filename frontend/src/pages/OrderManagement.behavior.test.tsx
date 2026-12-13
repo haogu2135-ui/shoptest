@@ -11,6 +11,7 @@ jest.mock('../api/admin', () => ({
     getOrdersPage: jest.fn(),
     getMyPermissions: jest.fn(),
     getOrderItems: jest.fn(),
+    getRequestedReturn: jest.fn(),
     getOrderPayments: jest.fn(),
     getOrderNotes: jest.fn(),
     addOrderNote: jest.fn(),
@@ -56,6 +57,8 @@ jest.mock('../i18n', () => {
     const map: Record<string, string> = {
       'pages.adminOrders.title': 'Order management',
       'pages.adminOrders.refundNow': 'Refund now',
+      'pages.adminOrders.refundLoadFailed': 'Could not verify refund details.',
+      'common.retry': 'Retry',
       'pages.adminOrders.restockRefundItems': 'Return items to inventory',
       'pages.adminOrders.refundReasonPlaceholder': 'Refund reason',
       'pages.adminOrders.refundConfirmAcknowledge': `Confirm refund ${params?.orderNo || ''} for ${params?.amount || ''}`,
@@ -206,6 +209,10 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     (adminApi.getOrderPayments as jest.Mock).mockResolvedValue({
       data: [{ id: 501, orderId: 101, orderNo: 'ORD-101', channel: 'STRIPE', status: 'PAID', amount: 199.5 }],
     });
+    (adminApi.getRequestedReturn as jest.Mock).mockResolvedValue({ data: {
+      estimatedRefundAmount: 199.5, isFullReturn: true,
+      lineBreakdown: [{ orderItemId: 1, productName: 'Pet Bed', requestedQty: 1, maxReturnableQty: 1, estimatedLineRefund: 199.5 }],
+    } });
     (adminApi.getOrderNotes as jest.Mock).mockResolvedValue({ data: [] });
     (adminApi.addOrderNote as jest.Mock).mockResolvedValue({
       data: {
@@ -343,6 +350,34 @@ describe('OrderManagement refund restock toggle & return rejection reason', () =
     expect(mockPrintWindow.focus).toHaveBeenCalledTimes(1);
     expect(writtenChunks.join('')).not.toContain('<script');
     openSpy.mockRestore();
+  });
+
+  it('fails closed on missing return details and retries with only the requested items and their refund cap', async () => {
+    (adminApi.getRequestedReturn as jest.Mock).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: {
+      estimatedRefundAmount: 49.88, isFullReturn: false,
+      lineBreakdown: [
+        { orderItemId: 1, productName: 'Blue bed', requestedQty: 1, maxReturnableQty: 2, estimatedLineRefund: 49.88 },
+        { orderItemId: 2, productName: 'Mat', requestedQty: 0, maxReturnableQty: 1, estimatedLineRefund: 0 },
+      ],
+    } });
+    render(<MemoryRouter initialEntries={['/admin/orders']}><OrderManagement /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund now: ORD-101' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText('Could not verify refund details.')).toBeVisible();
+    const ack = dialog.getByRole('checkbox', { name: /Confirm refund ORD-101/ });
+    expect(ack).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Retry' }));
+    expect(await dialog.findByText('Blue bed (1/2)')).toBeVisible();
+    expect(dialog.queryByText(/Mat \(0/)).toBeNull();
+    const amount = dialog.getByDisplayValue('49.88');
+    for (const value of ['', '49.89']) {
+      fireEvent.change(amount, { target: { value } });
+      expect(ack).toBeDisabled();
+    }
+    fireEvent.change(amount, { target: { value: '49.88' } });
+    fireEvent.click(ack);
+    fireEvent.click(dialog.getByRole('button', { name: 'Refund now: ORD-101' }));
+    await waitFor(() => expect(adminApi.refundOrder).toHaveBeenCalledWith(101, expect.objectContaining({ amount: 49.88 })));
   });
 
   it('never falls back to the order total when payment history exhausts the balance', async () => {

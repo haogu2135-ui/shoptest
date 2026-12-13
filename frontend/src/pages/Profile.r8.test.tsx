@@ -297,6 +297,7 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
     const itemCheckbox = document.querySelector('[data-profile-return-items="true"] input[type="checkbox"]') as HTMLInputElement;
     expect(itemCheckbox).not.toBeNull();
     fireEvent.click(itemCheckbox);
+    expect(document.querySelector('[data-return-preview-estimated="true"]')).toBeNull();
 
     await waitFor(() => {
       expect(orderApi.previewReturn).toHaveBeenCalledWith(

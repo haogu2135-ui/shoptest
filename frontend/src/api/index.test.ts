@@ -4221,6 +4221,15 @@ const { adminApi } = require('./admin');
     );
 
     await expect(orderApi.previewGuestReturn(12, {})).rejects.toThrow('Order number and email are required');
+    const beforeInvalid = mockPost.mock.calls.length;
+    const line = { orderItemId: 44, quantity: 1 };
+    for (const items of [[], [line, line], [{ ...line, quantity: 0 }], [{ ...line, orderItemId: 1.5 }],
+      [line, { orderItemId: 45, quantity: 2.2 }], Array.from({ length: 101 }, (_, i) => ({ orderItemId: i + 1, quantity: 1 }))]) {
+      await expect(orderApi.previewReturn(12, items)).rejects.toThrow(RangeError);
+      await expect(orderApi.previewGuestReturn(12, { guestAccessToken: 'guest-tok-99', items })).rejects.toThrow(RangeError);
+      await expect(orderApi.requestReturn(12, { reason: 'Damaged', items })).rejects.toThrow(RangeError);
+    }
+    expect(mockPost).toHaveBeenCalledTimes(beforeInvalid);
   });
 
   it('fetches claimable guest orders and submits single or bulk guest-order claim requests', async () => {

@@ -2306,6 +2306,8 @@
       "returnEvidencePhotos": "Fotos de evidencia para devolución (hasta 4)",
       "uploadReturnPhoto": "Subir foto",
       "returnItemsTitle": "Selecciona los artículos a devolver",
+      "returnAllDefault": "Sin artículos seleccionados, se solicitará la devolución de todo el pedido.",
+      "returnSelectedCount": "Unidades a devolver: {count}.",
       "returnQuantityLabel": "Cant. a devolver",
       "returnRejectionReason": "Motivo del rechazo de devolución",
       "refundedAmountLabel": "Monto reembolsado",

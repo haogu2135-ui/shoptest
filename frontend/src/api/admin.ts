@@ -52,6 +52,7 @@ import type {
   Brand,
   Order,
   OrderItem,
+  ReturnPreviewResponse,
   Review,
   DashboardStats,
   AdminPayment,
@@ -927,6 +928,7 @@ export const adminApi = {
         ).finally(clearAdminOrderAndDashboardCaches);
     },
     getOrderItems: (orderId: number, options?: ApiRequestOptions) => api.get<OrderItem[]>(`/admin/orders/${toPathId(orderId)}/items`, withRequestOptions({}, options)).then(withArrayData),
+    getRequestedReturn: (orderId: number, options?: ApiRequestOptions) => api.get<ReturnPreviewResponse>(`/admin/orders/${toPathId(orderId)}/return-preview`, withRequestOptions({}, options)),
     getOrderPayments: (orderId: number, options?: ApiRequestOptions) => api.get<AdminPayment[]>(`/admin/orders/${toPathId(orderId)}/payments`, withRequestOptions({}, options)).then(withArrayData),
     getOrderNotes: (orderId: number, options?: ApiRequestOptions) => api.get<AdminOrderInternalNote[]>(`/admin/orders/${toPathId(orderId)}/notes`, withRequestOptions({}, options)).then(withArrayData),
     addOrderNote: (orderId: number, content: string, options?: ApiRequestOptions) => postWithOptions<AdminOrderInternalNote>(

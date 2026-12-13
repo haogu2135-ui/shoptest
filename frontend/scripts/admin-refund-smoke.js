@@ -22,6 +22,11 @@ async function verify(browser, width, height, language) {
     '/api/admin/me/permissions': { ...profile, permissions: ['orders', 'orders:payment', 'orders:refund'] },
     '/api/admin/orders/page': { items: [order], total: 1, page: 1, size: 20, totalPages: 1, summary: {} },
     '/api/admin/orders/101/payments': [payment],
+    '/api/admin/orders/101/return-preview': {
+      estimatedRefundAmount: 99.75, remainingRefundable: 149.5, isFullReturn: false,
+      lineBreakdown: [{ orderItemId: 71, productName: 'Lightweight folding travel carrier', maxReturnableQty: 2,
+        requestedQty: 1, estimatedLineRefund: 99.75 }],
+    },
   };
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
@@ -52,9 +57,12 @@ async function verify(browser, width, height, language) {
   const ack = modal.locator('input[type="checkbox"]').first();
   const submit = modal.getByRole('button', action);
   await modal.getByText('BANK-1', { exact: true }).first().waitFor();
-  assert.equal(await input.getAttribute('placeholder'), '149.50 MXN');
+  await modal.getByText(copy.requestedReturnItems, { exact: true }).waitFor();
+  await modal.getByText('Lightweight folding travel carrier (1/2)', { exact: true }).waitFor();
+  assert.equal(await input.getAttribute('placeholder'), '99.75 MXN');
+  assert.equal(await input.inputValue(), '99.75');
   await ack.check();
-  for (const value of ['0', 'abc', '12.345', '150']) {
+  for (const value of ['', '0', 'abc', '12.345', '99.76', '150']) {
     await input.fill(value);
     assert.equal(await input.inputValue(), value);
     assert.equal(await ack.isChecked(), false);
@@ -62,7 +70,7 @@ async function verify(browser, width, height, language) {
     await modal.getByText(copy.invalidRefundAmount, { exact: true }).waitFor();
   }
   await input.scrollIntoViewIfNeeded();
-  const overflow = await modal.evaluate(root => [root, ...root.querySelectorAll('.order-management-page__partialRefundField, #refund-amount-guidance, .shop-modal__body')]
+  const overflow = await modal.evaluate(root => [root, ...root.querySelectorAll('.order-management-page__returnLines, .order-management-page__partialRefundField, #refund-amount-guidance, .shop-modal__body')]
     .filter(el => el.scrollWidth > el.clientWidth + 2 || el.getBoundingClientRect().right > innerWidth + 1 || el.getBoundingClientRect().left < -1)
     .map(el => [el.className, el.scrollWidth, el.clientWidth]));
   assert.deepEqual(overflow, []);

@@ -20,6 +20,7 @@ import type {
   LogisticsCarrier,
   Order,
   OrderItem,
+  ReturnPreviewResponse,
 } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
@@ -212,6 +213,8 @@ const formatBaseMxnAmount = (value?: number | null): string => {
   return `${BASE_CURRENCY} ${safe.toFixed(2)}`;
 };
 
+const needsReturnPreview = (status?: string) => ['RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'RETURN_REFUNDING'].includes(normalizeStatusCode(status));
+
 const OrderManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -263,6 +266,8 @@ const OrderManagement: React.FC = () => {
   const [refundRestock, setRefundRestock] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [refundPayments, setRefundPayments] = useState<AdminPayment[]>([]);
+  const [requestedReturn, setRequestedReturn] = useState<ReturnPreviewResponse | null>(null);
+  const [refundLoadFailed, setRefundLoadFailed] = useState(false);
   const [refundPaymentsLoading, setRefundPaymentsLoading] = useState(false);
   const [previewReturnPhoto, setPreviewReturnPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [statusConfirm, setStatusConfirm] = useState<{
@@ -1026,20 +1031,37 @@ const OrderManagement: React.FC = () => {
     setRefundRestock(shouldDefaultRefundRestock(order.status));
     setRefundConfirmed(false);
     setRefundPayments([]);
-    setRefundPaymentsLoading(canSyncOrderPayments);
-    if (!canSyncOrderPayments) {
+    const checkReturn = needsReturnPreview(order.status);
+    setRequestedReturn(null);
+    setRefundLoadFailed(false);
+    setRefundPaymentsLoading(canSyncOrderPayments || checkReturn);
+    if (!canSyncOrderPayments && !checkReturn) {
       refundPaymentAbortRef.current = null;
       return;
     }
     const abortController = createApiAbortController();
     refundPaymentAbortRef.current = abortController;
     try {
-      const res = await adminApi.getOrderPayments(order.id, { signal: abortController.signal });
+      const options = { signal: abortController.signal };
+      const [res, preview] = await Promise.all([
+        canSyncOrderPayments ? adminApi.getOrderPayments(order.id, options) : null,
+        checkReturn ? adminApi.getRequestedReturn(order.id, options) : null,
+      ]);
       if (!mountedRef.current || refundPaymentSeqRef.current !== requestSeq || abortController.signal.aborted) return;
-      setRefundPayments(res.data || []);
+      if (checkReturn) {
+        const data = preview?.data;
+        if (!data || typeof data.isFullReturn !== 'boolean' || !Number.isFinite(data.estimatedRefundAmount)
+          || !Array.isArray(data.lineBreakdown) || !data.lineBreakdown.some(line => line.requestedQty > 0)) {
+          throw new Error('Incomplete return preview');
+        }
+        setRequestedReturn(data);
+        if (!data.isFullReturn) setRefundAmountText(data.estimatedRefundAmount.toFixed(2));
+      }
+      setRefundPayments(res?.data || []);
     } catch (error: unknown) {
       if (!mountedRef.current || refundPaymentSeqRef.current !== requestSeq || abortController.signal.aborted) return;
       reportNonBlockingError('OrderManagement.openRefundModal.payments', error);
+      setRefundLoadFailed(true);
       setRefundPayments([]);
     } finally {
       if (refundPaymentAbortRef.current === abortController) {
@@ -1125,7 +1147,7 @@ const OrderManagement: React.FC = () => {
     }
   };
 
-  const hasLoadedRefundPayments = Boolean(refundOrder) && canSyncOrderPayments && !refundPaymentsLoading;
+  const hasLoadedRefundPayments = Boolean(refundOrder) && canSyncOrderPayments && !refundPaymentsLoading && !refundLoadFailed;
   const hasPaidRefundPayment = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'PAID');
   const hasReconcileRequiredRefundPayment = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'RECONCILE_REQUIRED');
   const refundAlreadyProcessing = refundPayments.some((payment) => normalizeStatusCode(payment.status) === 'REFUNDING');
@@ -1139,17 +1161,20 @@ const OrderManagement: React.FC = () => {
   const refundOrderRemainingAmount = refundOrder
     ? Math.max(0, Math.round((Number(refundOrder.totalAmount || 0) - refundOrderCumulativeRefunded) * 100) / 100)
     : 0;
-  const effectiveRefundAmount = refundAmountText === '' ? refundOrderRemainingAmount : Number(refundAmountText.replace(',', '.'));
+  const partialReturn = requestedReturn && !requestedReturn.isFullReturn ? requestedReturn : null;
+  const refundLimit = partialReturn ? Math.min(refundOrderRemainingAmount, partialReturn.estimatedRefundAmount) : refundOrderRemainingAmount;
+  const effectiveRefundAmount = refundAmountText === '' && !partialReturn ? refundOrderRemainingAmount : Number(refundAmountText.replace(',', '.'));
   const refundCents = Math.round(effectiveRefundAmount * 100);
   const invalidRefundAmount = (refundAmountText !== '' && !/^\d+(?:[.,]\d{1,2})?$/.test(refundAmountText))
     || !Number.isSafeInteger(refundCents) || refundCents / 100 !== effectiveRefundAmount
-    || effectiveRefundAmount <= 0 || effectiveRefundAmount > refundOrderRemainingAmount;
+    || effectiveRefundAmount <= 0 || effectiveRefundAmount > refundLimit;
   const manualReference = manualRefundReference.trim();
   const invalidManualReference = manualReference.includes(',') || (manualReference !== '' && refundPayments.some(payment =>
     payment.refundReference?.split(',').some(reference => reference.trim() === manualReference),
   ));
-  const refundBlocked = invalidRefundAmount || invalidManualReference || refundPaymentsLoading || (hasLoadedRefundPayments && !hasRefundablePayment);
-  const refundDisplayAmount = invalidRefundAmount ? '--' : formatBaseMxnAmount(effectiveRefundAmount);
+  const refundSyncing = refundPayments.some(payment => syncingPaymentIds.includes(payment.id));
+  const refundBlocked = invalidRefundAmount || invalidManualReference || refundPaymentsLoading || refundLoadFailed || refundSyncing || (hasLoadedRefundPayments && !hasRefundablePayment);
+  const refundDisplayAmount = invalidRefundAmount || refundPaymentsLoading || refundLoadFailed ? '--' : formatBaseMxnAmount(effectiveRefundAmount);
   const refundOrderReturnImages = parseReturnImageUrls(refundOrder?.returnImageUrls);
   const detailOrderReturnImages = parseReturnImageUrls(detailOrder?.returnImageUrls);
 
@@ -1169,6 +1194,7 @@ const OrderManagement: React.FC = () => {
       return;
     }
     try {
+      if (scope === 'refund') setRefundConfirmed(false);
       setSyncingPaymentIds((current) => [...current, payment.id]);
       const res = await adminApi.syncOrderPayment(payment.id);
       if (scope === 'refund') {
@@ -2524,6 +2550,23 @@ const OrderManagement: React.FC = () => {
           </ShopTypography.Text>
           {refundOrder ? (
             <div className="order-management-page__refundAmountBar" data-testid="admin-order-refund-amount-section">
+              {refundLoadFailed ? (
+                <div role="alert">
+                  <ShopTypography.Text type="danger">{t('pages.adminOrders.refundLoadFailed')}</ShopTypography.Text>
+                  <ShopButton size="small" onClick={() => openRefundModal(refundOrder)}>{t('common.retry')}</ShopButton>
+                </div>
+              ) : null}
+              {requestedReturn ? (
+                <div className="order-management-page__returnLines">
+                  <strong>{t('pages.adminOrders.requestedReturnItems')}</strong>
+                  {requestedReturn.lineBreakdown.filter(line => line.requestedQty > 0).map(line => (
+                    <div key={line.orderItemId}>
+                      <span>{line.productName} ({line.requestedQty}/{line.maxReturnableQty})</span>
+                      <span className="commerce-money">{formatBaseMxnAmount(line.estimatedLineRefund)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <div className="order-management-page__refundCumulative">
                 <span>{t('pages.adminOrders.refundedAmount')}:</span>
                 <strong className="commerce-money">{formatBaseMxnAmount(refundOrderCumulativeRefunded)}</strong>
@@ -2539,20 +2582,21 @@ const OrderManagement: React.FC = () => {
                     setRefundAmountText(event.target.value);
                     setRefundConfirmed(false);
                   }}
-                  disabled={orderActionDisabled}
+                  disabled={orderActionDisabled || refundPaymentsLoading || refundLoadFailed}
                   inputMode="decimal"
                   aria-invalid={invalidRefundAmount}
                   aria-describedby="refund-amount-guidance"
                   status={invalidRefundAmount ? 'error' : ''}
                   prefix={BASE_CURRENCY}
-                  placeholder={`${refundOrderRemainingAmount.toFixed(2)} ${BASE_CURRENCY}`}
-                  aria-label={t('pages.adminOrders.partialRefundAmount')}
+                  placeholder={`${refundLimit.toFixed(2)} ${BASE_CURRENCY}`}
+                  aria-label={partialReturn ? t('pages.adminOrders.partialRefundBaseCurrencyLabel') : t('pages.adminOrders.partialRefundAmount')}
                 />
                 <div id="refund-amount-guidance">
                   <ShopTypography.Text type="secondary" className="order-management-page__partialRefundCurrencyHint">
-                    {t('pages.adminOrders.partialRefundBaseCurrencyHint', {
-                      remaining: refundOrderRemainingAmount.toFixed(2),
-                    })}
+                    {refundPaymentsLoading ? t('common.loading') : refundLoadFailed ? null : (
+                      partialReturn ? t('pages.adminOrders.returnRefundLimit', { remaining: refundLimit.toFixed(2) })
+                        : t('pages.adminOrders.partialRefundBaseCurrencyHint', { remaining: refundOrderRemainingAmount.toFixed(2) })
+                    )}
                   </ShopTypography.Text>
                   {invalidRefundAmount ? <div role="alert"><ShopTypography.Text type="danger">
                     {t(refundOrderRemainingAmount === 0 ? 'pages.adminOrders.refundExhausted' : 'pages.adminOrders.invalidRefundAmount')}

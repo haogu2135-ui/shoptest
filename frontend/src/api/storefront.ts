@@ -837,16 +837,20 @@ const normalizeReturnImageUrls = (values?: unknown): string[] => {
 };
 
 const normalizeReturnItems = (items?: OrderReturnItemSelection[]): OrderReturnItemSelection[] => {
-    if (!Array.isArray(items)) return [];
+    // Only omission means a full return. Never drop invalid lines from a partial request.
+    if (items === undefined) return [];
+    if (!Array.isArray(items) || items.length < 1 || items.length > 100) throw new RangeError('Invalid return selection');
     const normalized: OrderReturnItemSelection[] = [];
     const seen = new Set<number>();
     for (const item of items) {
-        const orderItemId = normalizePositiveInt(item?.orderItemId);
-        const quantity = normalizePositiveInt(item?.quantity);
-        if (!orderItemId || !quantity || seen.has(orderItemId)) continue;
+        const orderItemId = item?.orderItemId;
+        const quantity = item?.quantity;
+        if (!Number.isSafeInteger(orderItemId) || orderItemId <= 0 || seen.has(orderItemId)
+            || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 2147483647) {
+            throw new RangeError('Invalid return selection');
+        }
         seen.add(orderItemId);
         normalized.push({ orderItemId, quantity });
-        if (normalized.length >= 100) break;
     }
     return normalized;
 };
@@ -1169,7 +1173,7 @@ export const orderApi = {
         api.post<OrderReorderResponse>(`/orders/${toPathId(id)}/reorder`, null, withRequestOptions({}, options)),
     previewReorder: (id: number, options?: ApiRequestOptions) =>
         api.post<OrderReorderPreviewResponse>(`/orders/${toPathId(id)}/reorder-preview`, null, withRequestOptions({}, options)),
-    previewReturn: (
+    previewReturn: async (
         orderId: number,
         items?: OrderReturnItemSelection[],
         options?: ApiRequestOptions,
@@ -1182,7 +1186,7 @@ export const orderApi = {
             withRequestOptions({}, options),
         );
     },
-    previewGuestReturn: (
+    previewGuestReturn: async (
         orderId: number,
         payload: {
             items?: OrderReturnItemSelection[];
@@ -1216,7 +1220,7 @@ export const orderApi = {
             resolvedAuth.config,
         );
     },
-    requestReturn: (
+    requestReturn: async (
         id: number,
         payload: OrderReturnRequestPayload,
         guestCreds?: GuestOrderCredentials,

@@ -1787,6 +1787,21 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
   background: #f7fbf9;
 }
 
+.order-management-page__returnLines {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  border-bottom: 1px solid #d9e6df;
+  padding-bottom: 8px;
+}
+
+.order-management-page__returnLines > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 .order-management-page__partialRefundField {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

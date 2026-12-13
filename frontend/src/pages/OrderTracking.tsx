@@ -855,7 +855,7 @@ const OrderTracking: React.FC = () => {
   };
 
   const submitReturnRequest = async () => {
-    if (!order?.returnable || !canOperateTrackedOrder || returning || uploadingReturnImage) return;
+    if (!order?.returnable || !canOperateTrackedOrder || returning || uploadingReturnImage || returnPreview?.withinReturnWindow === false) return;
     const cleanedReason = normalizeReturnReason(returnReason);
     if (!isReturnReasonReady(cleanedReason)) {
       announceAccessibleMessage(t('pages.profile.returnReasonRequired'), 'warning');
@@ -969,6 +969,7 @@ const OrderTracking: React.FC = () => {
     }
     const requestSeq = returnPreviewSeqRef.current + 1;
     returnPreviewSeqRef.current = requestSeq;
+    setReturnPreview(null);
     setReturnPreviewLoading(true);
     setReturnPreviewUnavailable(false);
     const timer = window.setTimeout(() => {

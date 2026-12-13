@@ -922,7 +922,7 @@ public class OrderController {
                                                                @RequestBody(required = false) Map<String, ?> body,
                                                                Authentication authentication) {
         requireVisibleOrder(id, authentication);
-        List<OrderModule.ReturnItemSelection> items = parseReturnItems(body == null ? null : body.get("items"));
+        List<OrderModule.ReturnItemSelection> items = parseReturnItems(body);
         ReturnPreviewResponse preview = orderService.previewReturn(id, items);
         if (preview == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
@@ -938,7 +938,7 @@ public class OrderController {
         String orderNo = mapStringValue(body, "orderNo");
         String guestAccessToken = mapStringValue(body, "guestAccessToken");
         requireGuestVisibleOrder(id, guestEmail, orderNo, guestAccessToken, request);
-        List<OrderModule.ReturnItemSelection> items = parseReturnItems(body == null ? null : body.get("items"));
+        List<OrderModule.ReturnItemSelection> items = parseReturnItems(body);
         ReturnPreviewResponse preview = orderService.previewReturn(id, items);
         if (preview == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
@@ -1044,7 +1044,7 @@ public class OrderController {
                     null,
                     false);
             List<String> imageUrls = parseStringList(body == null ? null : body.get("imageUrls"));
-            List<OrderModule.ReturnItemSelection> items = parseReturnItems(body == null ? null : body.get("items"));
+            List<OrderModule.ReturnItemSelection> items = parseReturnItems(body);
             boolean requested = imageUrls.isEmpty() && items.isEmpty()
                     ? orderService.requestReturn(id, userId, reason)
                     : orderService.requestReturn(id, userId, reason, imageUrls, items);
@@ -1105,14 +1105,18 @@ public class OrderController {
         return result;
     }
 
-    private List<OrderModule.ReturnItemSelection> parseReturnItems(Object raw) {
-        if (raw == null) {
+    private List<OrderModule.ReturnItemSelection> parseReturnItems(Map<String, ?> body) {
+        if (body == null || !body.containsKey("items")) {
             return List.of();
         }
+        Object raw = body.get("items");
         if (!(raw instanceof List<?>)) {
             throw new IllegalArgumentException("items must be a list of return item selections");
         }
         List<?> list = (List<?>) raw;
+        if (list.isEmpty() || list.size() > 100) {
+            throw new IllegalArgumentException("Select between 1 and 100 return items or omit items for a full return");
+        }
         List<OrderModule.ReturnItemSelection> selections = new ArrayList<>(list.size());
         for (Object entry : list) {
             if (!(entry instanceof Map<?, ?>)) {
@@ -1131,7 +1135,7 @@ public class OrderController {
             throw new IllegalArgumentException(field + " is required");
         }
         try {
-            long value = raw instanceof Number ? ((Number) raw).longValue() : Long.parseLong(String.valueOf(raw).trim());
+            long value = Long.parseLong(String.valueOf(raw).trim());
             if (value <= 0) {
                 throw new IllegalArgumentException(field + " must be positive");
             }
@@ -1146,7 +1150,7 @@ public class OrderController {
             throw new IllegalArgumentException(field + " is required");
         }
         try {
-            int value = raw instanceof Number ? ((Number) raw).intValue() : Integer.parseInt(String.valueOf(raw).trim());
+            int value = Integer.parseInt(String.valueOf(raw).trim());
             if (value <= 0) {
                 throw new IllegalArgumentException(field + " must be positive");
             }

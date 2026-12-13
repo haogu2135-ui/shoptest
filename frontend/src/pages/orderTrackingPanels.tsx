@@ -1495,7 +1495,7 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
         okButtonProps={{
           'aria-label': returnRequestActionLabel,
           title: returnRequestActionLabel,
-          disabled: !isReturnReasonReady(returnReason) || uploadingReturnImage || returning,
+          disabled: !isReturnReasonReady(returnReason) || uploadingReturnImage || returning || returnPreview?.withinReturnWindow === false,
         }}
         cancelButtonProps={{
           'aria-label': `${t('common.cancel')}: ${returnRequestActionLabel}`,
@@ -1583,6 +1583,10 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
           {items.length > 0 && setSelectedReturnQuantities ? (
             <div className="order-tracking-page__returnItems" data-order-tracking-return-items="true">
               <span className="order-tracking-page__text order-tracking-page__text--strong">{t('pages.orderTracking.returnItemsTitle')}</span>
+              <span role="status" className="order-tracking-page__text">
+                {Object.keys(selectedReturnQuantities).length === 0 ? t('pages.orderTracking.returnAllDefault')
+                  : t('pages.orderTracking.returnSelectedCount', { count: Object.values(selectedReturnQuantities).reduce((sum, qty) => sum + qty, 0) })}
+              </span>
               {items.map((item) => {
                 const selectedQty = selectedReturnQuantities[item.id] || 0;
                 const checked = selectedQty > 0;

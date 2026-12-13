@@ -1568,6 +1568,7 @@ describe('OrderTracking after-sales return and refund polish', () => {
     const itemCheckbox = document.querySelector('[data-order-tracking-return-items="true"] input[type="checkbox"]') as HTMLInputElement;
     expect(itemCheckbox).not.toBeNull();
     fireEvent.click(itemCheckbox);
+    expect(document.querySelector('[data-return-preview-estimated="true"]')).toBeNull();
 
     await waitFor(() => {
       expect(orderApi.previewGuestReturn).toHaveBeenCalledWith(

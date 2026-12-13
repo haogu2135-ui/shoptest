@@ -637,6 +637,13 @@ class Round10TxRefundHardeningTest {
         ResponseEntity<ReturnPreviewResponse> ownerResp = controller.previewReturn(3001L, body, ownerAuth);
         assertEquals(HttpStatus.OK, ownerResp.getStatusCode());
         assertEquals(new BigDecimal("100.00"), ownerResp.getBody().getEstimatedRefundAmount());
+        for (Object invalid : new Object[]{null, List.of(), List.of(Map.of("orderItemId", 101.5, "quantity", 1)),
+                List.of(Map.of("orderItemId", 101L, "quantity", 1.5)),
+                List.of(Map.of("orderItemId", 101L, "quantity", 4294967297L))}) {
+            Map<String, Object> invalidBody = new LinkedHashMap<>();
+            invalidBody.put("items", invalid);
+            assertThrows(IllegalArgumentException.class, () -> controller.previewReturn(3001L, invalidBody, ownerAuth));
+        }
 
         // 2. Other non-admin user rejected 403
         Authentication otherAuth = auth(11L, "bob", "USER");
