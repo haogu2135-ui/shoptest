@@ -27,7 +27,8 @@ import {
   type StockAlertsUpdatedEventDetail,
 } from '../utils/stockAlerts';
 import { conversionConfig, getDeliveryPromise } from '../utils/conversionConfig';
-import { getProductOptionGroups, getProductVariants, needsOptionSelection, selectCompatibleProductOption, variantMatchesSelectedOptions } from '../utils/productOptions';
+import { getProductOptionGroups, getProductVariants, selectCompatibleProductOption, variantMatchesSelectedOptions } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import { getLocalStorageItem, hasStoredValue } from '../utils/safeStorage';
@@ -871,7 +872,7 @@ const ProductDetail: React.FC = () => {
             source: item.source,
           }));
         const autoSelectableIds = purchasableItems
-          .filter((item) => !needsOptionSelection(item))
+          .filter((item) => !hasPendingPurchaseChoice(item))
           .map((item) => item.id);
         setFbtItems((current) => (current.length === 0 && purchasableItems.length === 0 ? current : purchasableItems));
         setFbtSelectedIds((current) => (
@@ -901,7 +902,7 @@ const ProductDetail: React.FC = () => {
         return current.filter((existingId) => existingId !== itemId);
       }
       if (!item) return current;
-      if (needsOptionSelection(item) && !resolveSelectedFbtChoice(item, fbtSelectedVariants[itemId], language)) {
+      if (hasPendingPurchaseChoice(item) && !resolveSelectedFbtChoice(item, fbtSelectedVariants[itemId], language)) {
         return current;
       }
       return [...current, itemId];
@@ -935,7 +936,7 @@ const ProductDetail: React.FC = () => {
     setFbtSelectedIds(
       fbtItems
         .filter((item) => (
-          !needsOptionSelection(item)
+          !hasPendingPurchaseChoice(item)
           || Boolean(resolveSelectedFbtChoice(item, fbtSelectedVariants[item.id], language))
         ))
         .map((item) => item.id),
@@ -1457,7 +1458,7 @@ const ProductDetail: React.FC = () => {
     }
     selectedCompanions.forEach((item) => {
       const itemName = detailProductName(item);
-      if (needsOptionSelection(item)) {
+      if (hasPendingPurchaseChoice(item)) {
         const selectedChoice = resolveSelectedFbtChoice(item, fbtSelectedVariants[item.id], language);
         if (!selectedChoice) {
           skippedNames.push(itemName);

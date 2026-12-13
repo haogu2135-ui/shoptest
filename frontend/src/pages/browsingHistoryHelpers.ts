@@ -1,6 +1,6 @@
 import type { ProductPublic as Product } from '../types';
 import { getLowStockCount } from '../utils/conversionConfig';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 
 export type BrowsingHistoryTranslate = (key: string, params?: Record<string, string | number>) => string;
@@ -73,7 +73,7 @@ export const deriveHistoryInsights = (
     if (viewedRecently) viewedToday += 1;
     if (deal) deals += 1;
     if (hasLowStock) lowStock += 1;
-    if (isPurchasable(product) && !needsOptionSelection(product)) readyToCart += 1;
+    if (isPurchasable(product) && !hasPendingPurchaseChoice(product)) readyToCart += 1;
     if (product.brand) {
       const nextBrandCount = (brandCounts.get(product.brand) || 0) + 1;
       brandCounts.set(product.brand, nextBrandCount);
@@ -174,7 +174,7 @@ export const resolveHistoryNextActionDescriptor = (params: {
       intent: { kind: 'retry' },
     };
   }
-  if (historyInsights.bestRecovery && isPurchasable(historyInsights.bestRecovery) && !needsOptionSelection(historyInsights.bestRecovery)) {
+  if (historyInsights.bestRecovery && isPurchasable(historyInsights.bestRecovery) && !hasPendingPurchaseChoice(historyInsights.bestRecovery)) {
     const productName = historyProductName(historyInsights.bestRecovery);
     return {
       tone: 'ready',
@@ -184,7 +184,7 @@ export const resolveHistoryNextActionDescriptor = (params: {
       intent: { kind: 'add-best', productId: historyInsights.bestRecovery.id },
     };
   }
-  if (historyInsights.bestRecovery && needsOptionSelection(historyInsights.bestRecovery)) {
+  if (historyInsights.bestRecovery && hasPendingPurchaseChoice(historyInsights.bestRecovery)) {
     const productName = historyProductName(historyInsights.bestRecovery);
     return {
       tone: 'options',

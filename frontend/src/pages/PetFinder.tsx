@@ -19,7 +19,7 @@ import { openCartDrawerWithSnapshot } from '../utils/cartDrawer';
 import { hasAuthenticatedCartSession } from '../utils/cartSession';
 import { addGuestCartItem, getGuestCartItems } from '../utils/guestCart';
 import { localizeProduct } from '../utils/localizedProduct';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { loadFallbackProductCatalog, loadProductCatalogSnapshot, saveProductCatalogSnapshot } from '../utils/productCatalogSnapshot';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/safeStorage';
@@ -451,7 +451,7 @@ const PetFinder: React.FC = () => {
 
   const handleQuickAdd = async (product: Product) => {
     if (!isInStock(product) || quickAddingId === product.id) return;
-    if (needsOptionSelection(product)) {
+    if (hasPendingPurchaseChoice(product)) {
       navigate(`/products/${product.id}`);
       return;
     }
@@ -844,7 +844,7 @@ const PetFinder: React.FC = () => {
                 const viewLabel = `${t('pages.petFinder.view')}: ${productName}`;
                 const matchPercent = normalizeMatchPercent(score, maxMatchScore);
                 const inStock = isInStock(product);
-                const requiresOptions = needsOptionSelection(product);
+                const requiresOptions = hasPendingPurchaseChoice(product);
                 const quickAddLabel = requiresOptions
                   ? t('pages.productList.chooseOptionsAction')
                   : t('pages.petFinder.quickAdd');

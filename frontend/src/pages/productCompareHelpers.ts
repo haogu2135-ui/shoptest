@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { PetProfile, ProductPublic as Product } from '../types';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { assessProductForPet, type PetFitAssessment } from '../utils/petFit';
 
 export const compareImageFallback = productImageFallback;
@@ -169,7 +169,7 @@ export const buildCompareDecision = (products: Product[]): CompareDecision => {
       acc.topRatedRating = rating;
     }
     if (product.stock !== undefined && product.stock > 0 && product.stock <= 5) acc.lowStock += 1;
-    if (needsOptionSelection(product)) acc.needsSelection += 1;
+    if (hasPendingPurchaseChoice(product)) acc.needsSelection += 1;
     acc.minPrice = Math.min(acc.minPrice, price);
     acc.maxPrice = Math.max(acc.maxPrice, price);
     if (!acc.recommended || recommendationScore > acc.recommendedScore) {
@@ -196,7 +196,7 @@ export const buildCompareDecision = (products: Product[]): CompareDecision => {
   const needsSelection = metrics.needsSelection;
   const priceSpread = metrics.readyCount > 1 ? metrics.maxPrice - metrics.minPrice : 0;
   const recommended = metrics.recommended;
-  const recommendedNeedsSelection = recommended ? needsOptionSelection(recommended) : false;
+  const recommendedNeedsSelection = recommended ? hasPendingPurchaseChoice(recommended) : false;
   const recommendedLowStock = recommended?.stock !== undefined && recommended.stock > 0 && recommended.stock <= 5;
   return {
     readyCount: metrics.readyCount,

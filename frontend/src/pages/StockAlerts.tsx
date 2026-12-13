@@ -19,7 +19,7 @@ import {
   type StockAlertsUpdatedEventDetail,
 } from '../utils/stockAlerts';
 import { localizeProduct } from '../utils/localizedProduct';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem } from '../utils/safeStorage';
@@ -410,7 +410,7 @@ const StockAlerts: React.FC = () => {
       announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
       return false;
     }
-    if (needsOptionSelection(product)) {
+    if (hasPendingPurchaseChoice(product)) {
       navigate(`/products/${product.id}`);
       return false;
     }

@@ -10,7 +10,7 @@ import { useMarket } from '../hooks/useMarket';
 import { localizeProduct } from '../utils/localizedProduct';
 import { conversionConfig } from '../utils/conversionConfig';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { getApiErrorMessage } from '../utils/apiError';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
@@ -147,7 +147,7 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
         const localizedProducts = response.data
           .map((product) => localizeProduct(product, language))
           .filter((product) => product.status === undefined || product.status === 'ACTIVE')
-          .filter((product) => !needsOptionSelection(product))
+          .filter((product) => !hasPendingPurchaseChoice(product))
           .filter((product) => product.stock === undefined || product.stock > 0);
         addOnCandidateCache.set(cacheKey, {
           expiresAt: Date.now() + ADD_ON_CACHE_TTL_MS,
@@ -183,7 +183,7 @@ const AddOnAssistantContent: React.FC<AddOnAssistantProps> = ({ cartProductIds, 
     if (
       (product.status !== undefined && product.status !== 'ACTIVE')
       || (product.stock !== undefined && product.stock <= 0)
-      || needsOptionSelection(product)
+      || hasPendingPurchaseChoice(product)
     ) {
       announceAccessibleMessage(t('messages.addFailed'), 'warning');
       return;

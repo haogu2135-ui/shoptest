@@ -9,7 +9,7 @@ import { useMarket } from '../hooks/useMarket';
 import { usePetProfiles } from '../hooks/usePetProfiles';
 import { localizeProduct } from '../utils/localizedProduct';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { hasStoredValue } from '../utils/safeStorage';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -141,7 +141,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
     [products, variant],
   );
   const productMetrics = useMemo(() => products.reduce((summary, product) => {
-    if (!needsOptionSelection(product)) summary.quickAddReadyCount += 1;
+    if (!hasPendingPurchaseChoice(product)) summary.quickAddReadyCount += 1;
     if (isDealProduct(product)) summary.dealCount += 1;
     return summary;
   }, { quickAddReadyCount: 0, dealCount: 0 }), [products]);
@@ -160,7 +160,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
   const viewPetPicksActionLabel = `${t('pages.productList.viewPick')}: ${petRecommendationContextLabel}`;
 
   const handlePrimaryAction = async (product: Product) => {
-    if (needsOptionSelection(product) || !onAdd) {
+    if (hasPendingPurchaseChoice(product) || !onAdd) {
       navigate(`/products/${product.id}`);
       return;
     }
@@ -271,7 +271,7 @@ const PetPersonalizedAssistant: React.FC<PetPersonalizedAssistantProps> = ({
       <div className="pet-personalized-assistant__list">
         {displayProducts.map((product) => {
           const productName = (product.name || '').trim() || t('pages.profile.productFallback', { id: product.id });
-          const hasOptions = needsOptionSelection(product);
+          const hasOptions = hasPendingPurchaseChoice(product);
           const showDeal = isDealProduct(product);
           const price = Number(product.effectivePrice ?? product.price ?? 0);
           const rating = Number(product.averageRating || 0);

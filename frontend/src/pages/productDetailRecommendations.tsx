@@ -5,7 +5,7 @@ import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopButton from '../components/ShopButton';
 import ShopTag from '../components/ShopTag';
 import type { ProductPublic as Product } from '../types';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import {
   applyImageFallback,
@@ -44,7 +44,7 @@ export const ProductDetailFbtBundle: React.FC<ProductDetailFbtBundleProps> = ({
   const fbtLanguage = fbt.language || 'en';
   const selectedVariants = fbt.selectedVariants || {};
   const companionEntries = fbt.fbtItems.map((item) => {
-    const requiresOptions = needsOptionSelection(item);
+    const requiresOptions = hasPendingPurchaseChoice(item);
     const inlineChoices = requiresOptions ? getFbtInlineChoices(item, fbtLanguage) : [];
     const selectedChoice = requiresOptions
       ? resolveSelectedFbtChoice(item, selectedVariants[item.id], fbtLanguage)
@@ -397,7 +397,7 @@ export const ProductDetailCompleteSet: React.FC<ProductDetailCompleteSetProps> =
                     <div className="product-complete-set__items">
                       {completeSetItems.map((item) => {
                         const itemName = detailProductName(item);
-                        const needsOptions = needsOptionSelection(item);
+                        const needsOptions = hasPendingPurchaseChoice(item);
                         const addSetActionLabel = `${needsOptions ? t('pages.wishlist.selectOptions') : t('pages.productDetail.completeSetAdd')}: ${itemName}`;
                         const viewSetActionLabel = `${t('pages.productList.viewDetails')}: ${itemName}`;
                         const itemPath = `/products/${item.id}`;
@@ -482,7 +482,7 @@ export const ProductDetailRecommendations: React.FC<ProductDetailRecommendations
             >
               {relatedRecommendations.map((rec) => {
                 const recName = detailProductName(rec);
-                const needsOptions = needsOptionSelection(rec);
+                const needsOptions = hasPendingPurchaseChoice(rec);
                 const isRecommendationSoldOut = isRecommendationUnavailable(rec);
                 const recommendationReviewCount = Number(rec.reviewCount || 0);
                 const recommendationActionLabel = `${isRecommendationSoldOut

@@ -11,7 +11,7 @@ import { useMarket } from '../hooks/useMarket';
 import type { ProductPublic as Product } from '../types';
 import { localizeProduct } from '../utils/localizedProduct';
 import { addGuestCartItem } from '../utils/guestCart';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { getLocalStorageItem } from '../utils/safeStorage';
@@ -286,7 +286,7 @@ const BrowsingHistory: React.FC = () => {
       announceAccessibleMessage(t('pages.browsingHistory.unavailable'), 'warning');
       return;
     }
-    if (needsOptionSelection(product)) {
+    if (hasPendingPurchaseChoice(product)) {
       navigate(`/products/${product.id}`);
       return;
     }

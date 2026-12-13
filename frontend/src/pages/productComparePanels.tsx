@@ -6,7 +6,8 @@ import ShopSwitch from '../components/ShopSwitch';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import { Link } from 'react-router-dom';
 import type { ProductPublic as Product } from '../types';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
+import { getBundleInfo } from '../utils/bundle';
 import { formatProductSpecLabel } from '../utils/productSpecLabels';
 import { dispatchDomEvent } from '../utils/domEvents';
 import PageError from '../components/PageError';
@@ -26,6 +27,7 @@ import {
   getSpecValue,
   normalizeSpecValue,
   resolveCompareImage,
+  valuesDiffer,
   type CompareDecision,
   type CompareRow,
   type CompareTranslate,
@@ -177,6 +179,9 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
 
   const differenceSignals = buildCompareDifferenceSignals(products);
   const priceDifferent = differenceSignals.price;
+  const bundlePrices = new Map(products.map(product => [product.id, getBundleInfo(product)?.price]));
+  const hasBundles = products.some(product => bundlePrices.has(product.id) && bundlePrices.get(product.id) !== undefined);
+  const bundlePriceDifferent = valuesDiffer(products, product => bundlePrices.get(product.id));
   const ratingDifferent = differenceSignals.rating;
   const brandDifferent = differenceSignals.brand;
   const stockDifferent = differenceSignals.stock;
@@ -277,6 +282,15 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
         );
       },
     },
+    ...(hasBundles ? [{
+      key: 'bundle-price',
+      label: renderAttributeLabel(t('bundle.bundlePrice'), bundlePriceDifferent),
+      isDifferent: bundlePriceDifferent,
+      render: (product: Product) => {
+        const price = bundlePrices.get(product.id);
+        return price === undefined ? compareCopy.missing : <span className="commerce-money">{formatMoney(price)}</span>;
+      },
+    }] : []),
     {
       key: 'rating',
       label: renderAttributeLabel(t('pages.compare.rating'), ratingDifferent),
@@ -325,7 +339,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
       alwaysVisible: true,
       render: (product: Product) => {
         const isSoldOut = product.stock !== undefined && product.stock <= 0;
-        const needsSelection = needsOptionSelection(product);
+        const needsSelection = hasPendingPurchaseChoice(product);
         const productName = compareProductName(product);
         const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
         const isAddingProduct = addingProductIds.has(product.id);
@@ -426,7 +440,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
               title={compareAddAllActionLabel}
               onClick={addDirectReadyProductsToCart}
             >
-              {addingDirectReady ? t('pages.compare.addingAll') : t('pages.wishlist.addAllToCart')}
+              {addingDirectReady ? t('pages.compare.addingAll') : compareAddAllActionLabel}
             </ShopButton>
             <ShopButton
               className="product-compare__copyLinkButton"
@@ -624,7 +638,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                         const selectActionLabel = `${t('pages.wishlist.selectOptions')}: ${productName}`;
                         const addActionLabel = `${t('pages.compare.addRecommended')}: ${productName}`;
                         const addingRecommended = addingProductIds.has(recommended.id);
-                        return needsOptionSelection(recommended) ? (
+                        return hasPendingPurchaseChoice(recommended) ? (
                           <ShopButton type="primary" icon={<ShopIcon path={SI.settings} />} aria-label={selectActionLabel} title={selectActionLabel} disabled={compareActionsDisabled} onClick={() => navigate(`/products/${recommended.id}`)}>
                             {t('pages.wishlist.selectOptions')}
                           </ShopButton>
@@ -644,7 +658,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
                         disabled={compareActionsDisabled || addingDirectReady}
                         onClick={addDirectReadyProductsToCart}
                       >
-                        {addingDirectReady ? t('pages.compare.addingAll') : t('pages.wishlist.addAllToCart')}
+                        {addingDirectReady ? t('pages.compare.addingAll') : compareAddAllActionLabel}
                       </ShopButton>
                     ) : null}
                   </div>
@@ -653,7 +667,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
               <div className="product-compare__decisionGrid">
                 <div className="product-compare__decisionItem is-ok">
                   <ShopIcon path={SI.checkCircle} />
-                  <strong>{compareDecision.readyCount}</strong>
+                  <strong>{directReadyProducts.length}</strong>
                   <span>{t('pages.compare.readyToBuy')}</span>
                 </div>
                 <div className="product-compare__decisionItem is-warm">

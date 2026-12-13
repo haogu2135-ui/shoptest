@@ -1,6 +1,6 @@
 import type { ProductPublic as Product } from '../types';
 import type { StockAlertItem } from '../utils/stockAlerts';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 
 export type StockAlertsTranslate = (key: string, params?: Record<string, string | number>) => string;
@@ -54,7 +54,7 @@ export const deriveStockAlertInsights = (
       return acc;
     }
     acc.backInStockItems.push(item);
-    const needsSelection = needsOptionSelection(product);
+    const needsSelection = hasPendingPurchaseChoice(product);
     if (needsSelection) acc.optionItems.push(item);
     else acc.directAddItems.push(item);
     const stock = product.stock;

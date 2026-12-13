@@ -8,7 +8,7 @@ import type { ProductPublic as Product } from '../types';
 import { localizeProduct } from '../utils/localizedProduct';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl } from '../utils/mediaAssets';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { loadProductViewPreferences } from '../utils/productViewPreferences';
 import {
   applyImageFallback,
@@ -136,7 +136,7 @@ export const ProductDetailRecentlyViewed: React.FC<ProductDetailRecentlyViewedPr
       >
         {recentProducts.map((item) => {
           const itemName = detailProductName(item);
-          const needsOptions = needsOptionSelection(item);
+          const needsOptions = hasPendingPurchaseChoice(item);
           const isSoldOut = isRecommendationUnavailable(item);
           const viewLabel = `${t('pages.productDetail.recentlyViewedViewDetails')}: ${itemName}`;
           const actionLabel = `${isSoldOut

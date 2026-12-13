@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { BoughtTogetherProduct, ProductPublic as Product } from '../types';
 import { getLocalizedOptionLabel } from '../utils/localizedProductOptions';
+import { getBundleInfo } from '../utils/bundle';
 import { getProductOptionGroups, getProductVariants, needsOptionSelection } from '../utils/productOptions';
 
 export type FbtVariantChoice = {
@@ -28,7 +29,7 @@ export const getFbtInlineChoices = (
   item: BoughtTogetherProduct,
   language = 'en',
 ): FbtVariantChoice[] => {
-  if (!needsOptionSelection(item)) {
+  if (getBundleInfo(item) || !needsOptionSelection(item)) {
     return [];
   }
   const optionGroups = getProductOptionGroups(item);

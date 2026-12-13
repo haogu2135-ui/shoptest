@@ -9,7 +9,7 @@ import { hasAuthenticatedCartSession } from '../utils/cartSession';
 import type { CheckoutTranslationFn } from '../utils/checkoutHelpers';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { addGuestCartItem, getGuestCartItems } from '../utils/guestCart';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 
 const normalizeCartItems = (items: unknown): CartItem[] => (Array.isArray(items) ? items : []);
 
@@ -78,6 +78,9 @@ export const useCartRecoveryAdds = ({
     if (hasStaleCartData) {
       throw new Error(t('pages.cart.staleDataWarning'));
     }
+    if (hasPendingPurchaseChoice(product)) {
+      throw new Error(t('pages.wishlist.selectOptions'));
+    }
     const productId = normalizePositiveProductId(product.id);
     if (productId === null) {
       throw new Error(t('messages.addFailed'));
@@ -135,7 +138,7 @@ export const useCartRecoveryAdds = ({
   ]);
 
   const addRecentProduct = useCallback(async (product: Product) => {
-    if (needsOptionSelection(product)) {
+    if (hasPendingPurchaseChoice(product)) {
       navigate(`/products/${product.id}`);
       return;
     }

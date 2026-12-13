@@ -158,7 +158,7 @@ describe('ProductCompare action lifecycle guards', () => {
     expect(page).toContain("(product.status === undefined || product.status === 'ACTIVE')");
     expect(page).toContain("if (product.status !== undefined && product.status !== 'ACTIVE') {");
     expect(page).toContain("announceAccessibleMessage(t('pages.cart.unavailable'), 'warning');");
-    expect(page).toMatch(/if \(needsOptionSelection\(product\)\) \{\s*navigate\(`\/products\/\$\{product\.id\}`\);\s*return;\s*\}/);
+    expect(page).toMatch(/if \(hasPendingPurchaseChoice\(product\)\) \{\s*navigate\(`\/products\/\$\{product\.id\}`\);\s*return;\s*\}/);
   });
 
   it('hydrates and resets server stock alerts across auth session and cross-tab token transitions', () => {

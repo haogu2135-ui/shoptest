@@ -6,7 +6,7 @@ import ShopPopconfirm from '../components/ShopPopconfirm';
 import ShopTag from '../components/ShopTag';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import type { CartItem, ProductPublic as Product } from '../types';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import {
   cartImageFallback,
   resolveCartImage,
@@ -213,7 +213,8 @@ export const CartRecentRecoveryPanel: React.FC<CartRecentRecoveryPanelProps> = (
         {recentProducts.map((product) => {
           const productName = getCartProductName(product);
           const recentLinkLabel = `${t('pages.productList.viewPick')}: ${productName}`;
-          const recentActionText = needsOptionSelection(product) ? t('pages.wishlist.selectOptions') : t('pages.cart.recentAddToCart');
+          const needsChoice = hasPendingPurchaseChoice(product);
+          const recentActionText = needsChoice ? t('pages.wishlist.selectOptions') : t('pages.cart.recentAddToCart');
           const recentActionLabel = `${recentActionText}: ${productName}`;
           return (
             <article
@@ -241,8 +242,8 @@ export const CartRecentRecoveryPanel: React.FC<CartRecentRecoveryPanelProps> = (
               </button>
               <ShopButton
                 size="small"
-                type={needsOptionSelection(product) ? 'default' : 'primary'}
-                icon={<ShopIcon path={SI.cart} />}
+                type={needsChoice ? 'default' : 'primary'}
+                icon={<ShopIcon path={needsChoice ? SI.settings : SI.cart} />}
                 loading={addingRecentId === product.id}
                 disabled={hasStaleCartData}
                 aria-label={recentActionLabel}

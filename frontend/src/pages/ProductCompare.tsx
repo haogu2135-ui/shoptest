@@ -27,7 +27,7 @@ import {
   unsubscribeStockAlert,
   type StockAlertsUpdatedEventDetail,
 } from '../utils/stockAlerts';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/authEvents';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem } from '../utils/safeStorage';
@@ -362,7 +362,7 @@ const ProductCompare: React.FC = () => {
       if (
         (product.status === undefined || product.status === 'ACTIVE')
         && (product.stock === undefined || product.stock > 0)
-        && !needsOptionSelection(product)
+        && !hasPendingPurchaseChoice(product)
       ) {
         directReadyProducts.push(product);
       }
@@ -425,7 +425,7 @@ const ProductCompare: React.FC = () => {
       announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
       return;
     }
-    if (needsOptionSelection(product)) {
+    if (hasPendingPurchaseChoice(product)) {
       navigate(`/products/${product.id}`);
       return;
     }
@@ -592,7 +592,7 @@ const ProductCompare: React.FC = () => {
     }
   };
 
-  const compareAddAllActionLabel = `${t('pages.wishlist.addAllToCart')}: ${directReadyProducts.length}`;
+  const compareAddAllActionLabel = t('pages.compare.addReady', { count: directReadyProducts.length });
   const selectedCompareCount = compareLoadError && products.length === 0 ? compareLoadAttemptCount : comparedIds.length;
   const compareAddMoreActionLabel = `${t('pages.compare.addMore')}: ${selectedCompareCount}`;
   const compareClearActionLabel = `${t('pages.compare.clear')}: ${products.length}`;

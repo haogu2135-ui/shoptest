@@ -8,7 +8,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { getApiErrorMessage } from '../utils/apiError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { addGuestCartItem } from '../utils/guestCart';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { getLocalStorageItem } from '../utils/safeStorage';
 import {
   isRecommendationUnavailable,
@@ -76,7 +76,7 @@ export const useProductDetailRecommendationActions = ({
       announceAccessibleMessage(t('pages.productDetail.soldOut'), 'warning');
       return;
     }
-    if (needsOptionSelection(item as Product)) {
+    if (hasPendingPurchaseChoice(item as Product)) {
       announceAccessibleMessage(t('pages.wishlist.selectOptions'), 'info');
       navigate(`/products/${item.id}`);
       return;

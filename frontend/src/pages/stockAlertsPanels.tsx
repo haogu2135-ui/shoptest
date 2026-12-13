@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import ShopPopconfirm from '../components/ShopPopconfirm';
 import type { ProductPublic as Product } from '../types';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { dispatchDomEvent } from '../utils/domEvents';
 import PageError from '../components/PageError';
 import PageEmpty from '../components/PageEmpty';
@@ -389,7 +389,7 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
                 const productName = stockAlertProductName(item);
                 const ready = isBackInStock(product);
                 const addingProduct = isAddingProduct(item.productId);
-                const needsSelection = Boolean(product && needsOptionSelection(product));
+                const needsSelection = Boolean(product && hasPendingPurchaseChoice(product));
                 const lowStock = Boolean(ready && product?.stock !== undefined && product.stock > 0 && product.stock <= 5);
                 const {
                   addActionText,
@@ -456,7 +456,7 @@ export const StockAlertsMainPanels: React.FC<StockAlertsPanelsProps> = ({
                     <div className="stock-alerts__itemActions">
                       <ShopButton
                         type="primary"
-                        icon={<ShopIcon path={SI.cart} />}
+                        icon={<ShopIcon path={needsSelection ? SI.settings : SI.cart} />}
                         className={ready ? undefined : 'stock-alerts__soldoutButton'}
                         aria-label={addActionLabel}
                         title={addActionLabel}

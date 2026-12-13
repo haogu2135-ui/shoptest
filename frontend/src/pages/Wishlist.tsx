@@ -14,6 +14,7 @@ import { AUTH_SESSION_CHANGED_EVENT, AUTH_SESSION_STORAGE_KEYS } from '../utils/
 import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { getApiErrorMessage } from '../utils/apiError';
 import { localizeProduct } from '../utils/localizedProduct';
+import { getBundleInfo } from '../utils/bundle';
 import {
   getProductOptionGroups,
   getProductVariants,
@@ -312,7 +313,7 @@ const Wishlist: React.FC = () => {
       const localized = localizeProduct(response.data, language);
       const groups = getProductOptionGroups(localized);
       const variants = getProductVariants(localized);
-      if (groups.length === 0 && variants.length === 0) {
+      if (getBundleInfo(localized) || (groups.length === 0 && variants.length === 0)) {
         closeVariantPicker();
         navigate(`/products/${item.productId}`);
         return;
