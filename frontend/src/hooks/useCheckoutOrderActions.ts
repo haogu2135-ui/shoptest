@@ -422,7 +422,10 @@ export const useCheckoutOrderActions = ({
         clearCheckoutCartItemIds();
         removeSessionStorageItem('checkoutPaymentMethod');
         if (!hasToken) {
-          removeGuestCartItems(cartItems.map((item) => item.id));
+          const remaining = removeGuestCartItems(cartItems.map((item) => item.id));
+          if (remaining === null && mountedRef.current) {
+            showCheckoutMessage('warning', t('messages.guestCartCleanupFailed'));
+          }
         } else {
           dispatchDomEvent('shop:cart-updated');
         }
@@ -626,7 +629,14 @@ export const useCheckoutOrderActions = ({
     }
     if (!mountedRef.current) return false;
     let complete = true;
+    const currentLines = new Map(readGuestCartSnapshot().map(line => [line.id, line]));
     submittedCartItems.forEach((item) => {
+      // A failed post-order cleanup may have left the submitted row in storage.
+      const current = currentLines.get(item.id);
+      if (current && current.productId === item.productId && (current.selectedSpecs || '') === (item.selectedSpecs || '')) {
+        if (current.quantity < item.quantity) complete = false;
+        return;
+      }
       const latestProduct = latestProducts.get(item.productId);
       const restoreLine = buildGuestRestoreCartLine(item, latestProduct, checkoutCartItemName(item));
       const added = addGuestCartItem(restoreLine.product, restoreLine.quantity, restoreLine.selectedSpecs, restoreLine.restorePrice);

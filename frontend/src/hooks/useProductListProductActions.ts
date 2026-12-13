@@ -220,8 +220,9 @@ export const useProductListProductActions = ({
           await cartApi.addItem(0, quickAddProduct.id, 1, selectedSpecs);
           if (!mountedRef.current) return;
           dispatchDomEvent('shop:cart-updated');
-        } else if (snapshot) {
-          addGuestCartItem(snapshot, 1, selectedSpecs, bundleInfo.price);
+        } else if (!snapshot || !addGuestCartItem(snapshot, 1, selectedSpecs, bundleInfo.price)) {
+          announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
+          return;
         }
         if (!mountedRef.current) return;
         await openCartDrawerWithSnapshot({ authenticated: Boolean(token), signal: abortController.signal });
@@ -254,8 +255,9 @@ export const useProductListProductActions = ({
         await cartApi.addItem(0, quickAddProduct.id, 1, selectedSpecs);
         if (!mountedRef.current) return;
         dispatchDomEvent('shop:cart-updated');
-      } else if (snapshot) {
-        addGuestCartItem(snapshot, 1, selectedSpecs, selectedPrice);
+      } else if (!snapshot || !addGuestCartItem(snapshot, 1, selectedSpecs, selectedPrice)) {
+        announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
+        return;
       }
       if (!mountedRef.current) return;
       await openCartDrawerWithSnapshot({ authenticated: Boolean(token), signal: abortController.signal });

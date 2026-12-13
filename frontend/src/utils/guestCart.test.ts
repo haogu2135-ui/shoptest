@@ -131,8 +131,34 @@ describe('guestCart', () => {
 
     expect(addGuestCartItem({ id: 5, name: 'Mat', price: 18, stock: 1 }, 1)).toBeNull();
     expect(getGuestCartItems()).toEqual([]);
-    expect(listener).toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
     window.removeEventListener('shop:cart-updated', listener);
+  });
+
+  it('never reports an uncommitted quantity or removal as the new snapshot', () => {
+    const product = { id: 5, name: 'Mat', price: 18, stock: 4 };
+    const item = addGuestCartItem(product, 2)!;
+    Storage.prototype.setItem = jest.fn(() => { throw new Error('quota'); });
+    expect(updateGuestCartQuantity(item.id, 4)).toBeNull();
+    expect(removeGuestCartItem(item.id)).toBeNull();
+    expect(removeGuestCartItems([item.id])).toBeNull();
+    expect(addGuestCartItem(product, 1)).toBeNull();
+    expect(getGuestCartItems()).toMatchObject([{ id: item.id, quantity: 2 }]);
+    Storage.prototype.setItem = originalSetItem;
+    expect(updateGuestCartQuantity(item.id, 4)).toMatchObject([{ quantity: 4 }]);
+    expect(removeGuestCartItem(item.id)).toEqual([]);
+  });
+
+  it('rejects sold-out and no-op adds and never partially moves saved quantities', () => {
+    const product = { id: 5, name: 'Mat', price: 18, stock: 4 };
+    expect(addGuestCartItem({ ...product, stock: 0 })).toBeNull();
+    expect(addGuestCartItem(product, 3)).toMatchObject({ quantity: 3 });
+    expect(addGuestCartItem(product, 2, undefined, 18, { requireFullQuantity: true })).toBeNull();
+    expect(getGuestCartItems()[0].quantity).toBe(3);
+    expect(addGuestCartItem(product)).toMatchObject({ quantity: 4 });
+    expect(addGuestCartItem(product)).toBeNull();
+    expect(addGuestCartItem({ ...product, stock: 1 })).toBeNull();
+    expect(getGuestCartItems()[0].quantity).toBe(4);
   });
 
   it('drops corrupt stored cart rows and normalizes money fields', () => {

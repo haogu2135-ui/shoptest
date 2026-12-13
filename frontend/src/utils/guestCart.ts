@@ -156,7 +156,7 @@ const writeGuestCart = (items: CartItem[]) => {
   if (!persisted && hasLocalStorage()) {
     reportNonBlockingError('guestCart.writeGuestCart persistence failed', new Error('Unable to persist guest cart'));
   }
-  dispatchDomEvent('shop:cart-updated');
+  if (persisted) dispatchDomEvent('shop:cart-updated');
   return persisted;
 };
 
@@ -170,7 +170,7 @@ export const clearGuestCart = () => writeGuestCart([]);
 
 export const replaceGuestCartItems = (items: CartItem[]) => writeGuestCart(items);
 
-export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?: string, price?: number): CartItem | null => {
+export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?: string, price?: number, options?: { requireFullQuantity: boolean }): CartItem | null => {
   const productInput = toProductInput(product);
   const items = readGuestCart();
   const productId = normalizePositiveProductId(productInput.id);
@@ -180,9 +180,11 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
   }
   const normalizedSpecs = selectedSpecs ? String(selectedSpecs).trim().slice(0, 600) : undefined;
   const stockLimit = normalizeStockLimit(productInput.stock);
+  if (stockLimit === 0) return null;
   const productStock = normalizeOptionalStock(productInput.stock);
   const productPrice = normalizePrice(price ?? productInput.effectivePrice ?? productInput.price);
   const normalizedQuantity = normalizeGuestCartQuantity(quantity, stockLimit);
+  if (options?.requireFullQuantity && normalizedQuantity !== quantity) return null;
   let existingIndex = -1;
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
@@ -193,9 +195,11 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
   }
   if (existingIndex >= 0) {
     const existing = items[existingIndex];
+    const nextQuantity = normalizeGuestCartQuantity(existing.quantity + normalizedQuantity, stockLimit);
+    if (nextQuantity <= existing.quantity || (options?.requireFullQuantity && nextQuantity - existing.quantity !== quantity)) return null;
     const updatedExisting: CartItem = {
       ...existing,
-      quantity: normalizeGuestCartQuantity(existing.quantity + normalizedQuantity, stockLimit),
+      quantity: nextQuantity,
       price: productPrice,
       stock: productStock,
       productStatus: normalizeProductStatus(productInput.status),
@@ -230,11 +234,10 @@ export const updateGuestCartQuantity = (itemId: number, quantity: number) => {
     const item = items[index];
     if (item.id === itemId) {
       items[index] = { ...item, quantity: normalizeGuestCartQuantity(quantity, item.stock) };
-      break;
+      return writeGuestCart(items) ? items : null;
     }
   }
-  writeGuestCart(items);
-  return items;
+  return null;
 };
 
 export const removeGuestCartItem = (itemId: number) => {
@@ -243,8 +246,7 @@ export const removeGuestCartItem = (itemId: number) => {
   for (const item of storedItems) {
     if (item.id !== itemId) items.push(item);
   }
-  writeGuestCart(items);
-  return items;
+  return writeGuestCart(items) ? items : null;
 };
 
 export const removeGuestCartItems = (itemIds: number[]) => {
@@ -253,8 +255,7 @@ export const removeGuestCartItems = (itemIds: number[]) => {
   for (const item of readGuestCart()) {
     if (!targetIds.has(item.id)) items.push(item);
   }
-  writeGuestCart(items);
-  return items;
+  return writeGuestCart(items) ? items : null;
 };
 
 export type ReconcileGuestCartOptions = {

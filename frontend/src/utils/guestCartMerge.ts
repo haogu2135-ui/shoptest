@@ -24,6 +24,7 @@ export type GuestCartMergeResult = {
   mergedQuantity: number;
   failedItems: CartItem[];
   failureReasons: string[];
+  cleanupFailed?: boolean;
   items: CartItem[];
 };
 
@@ -61,6 +62,10 @@ const announceGuestCartMergeOutcome = (
   t?: GuestCartMergeTranslator,
 ) => {
   if (!t || result.outcome === 'empty') return;
+  if (result.cleanupFailed) {
+    announceAccessibleMessage(t('pages.auth.cartMergeCleanupFailed', { count: result.mergedQuantity }), 'warning');
+    return;
+  }
   const primaryReason = result.failureReasons[0] || '';
   if (result.outcome === 'merged') {
     announceAccessibleMessage(
@@ -146,19 +151,16 @@ const executeGuestCartMerge = async (
         ) {
           failedBatchIndices.add(failure.index);
         }
-        collectUniqueReason(failureReasons, failure.error);
       }
 
-      if (
-        failedBatchIndices.size === 0
-        && typeof data.failed === 'number'
-        && data.failed > 0
-        && Number(data.merged || 0) === 0
-      ) {
-        for (let index = 0; index < batch.length; index += 1) {
-          failedBatchIndices.add(index);
-        }
+      // Only discard local lines when every outcome can be tied to this batch.
+      if (data.requested !== batch.length || !Array.isArray(data.failures)
+        || failedBatchIndices.size !== batchFailures.length || data.failed !== failedBatchIndices.size
+        || data.merged !== batch.length - failedBatchIndices.size
+        || batchFailures.some(failure => failure.productId !== batch[failure.index].productId)) {
+        throw new Error('Inconsistent cart merge response');
       }
+      for (const failure of batchFailures) collectUniqueReason(failureReasons, failure.error);
 
       for (let index = 0; index < batch.length; index += 1) {
         const item = batch[index];
@@ -211,13 +213,13 @@ const executeGuestCartMerge = async (
       });
     }
   }
-  replaceGuestCartItems(remainingGuestItems);
+  const cleanupFailed = mergedQuantity > 0 && !replaceGuestCartItems(remainingGuestItems);
   if (mergedQuantity > 0) {
     clearCheckoutCartItemIds();
     dispatchDomEvent('shop:cart-updated', latestItems.length > 0 ? { items: latestItems } : undefined);
   }
 
-  const outcome: GuestCartMergeOutcome = mergedQuantity > 0 && failedItems.length === 0
+  const outcome: GuestCartMergeOutcome = mergedQuantity > 0 && failedItems.length === 0 && !cleanupFailed
     ? 'merged'
     : mergedQuantity > 0
       ? 'partial'
@@ -231,6 +233,7 @@ const executeGuestCartMerge = async (
     mergedQuantity,
     failedItems,
     failureReasons,
+    cleanupFailed,
     items: latestItems,
   };
 

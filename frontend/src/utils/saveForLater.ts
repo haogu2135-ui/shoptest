@@ -1,6 +1,7 @@
 import type { CartItem, SavedCartItem, SavedCartItemPayload } from '../types';
 import { createLocalId } from './localIds';
 import { dispatchDomEvent } from './domEvents';
+import { addGuestCartItem, getGuestCartItems, replaceGuestCartItems } from './guestCart';
 import { reportNonBlockingError } from './nonBlockingError';
 import { getLocalStorageItem, setLocalStorageItem } from './safeStorage';
 
@@ -243,8 +244,7 @@ export const removeSavedForLaterItem = (itemId: number) => {
   for (const item of storedItems) {
     if (item.id !== normalizedItemId) items.push(item);
   }
-  writeSavedItems(items, { source: 'local' });
-  return items;
+  return writeSavedItems(items, { source: 'local' }) ? items : storedItems;
 };
 
 export const removeSavedForLaterProduct = (productId: number, selectedSpecs?: string | null) => {
@@ -256,8 +256,24 @@ export const removeSavedForLaterProduct = (productId: number, selectedSpecs?: st
   for (const item of storedItems) {
     if (item.productId !== normalizedProductId || (item.selectedSpecs || '') !== normalizedSpecs) items.push(item);
   }
-  writeSavedItems(items, { source: 'local' });
-  return items;
+  return writeSavedItems(items, { source: 'local' }) ? items : storedItems;
+};
+
+export const moveGuestSavedItemToCart = (itemId: number, fallbackName?: string) => {
+  const saved = readSavedItems();
+  const item = saved.find(row => row.id === itemId);
+  if (!item) return false;
+  const previous = getGuestCartItems();
+  const added = addGuestCartItem({
+    ...item, id: item.productId, name: item.productName || fallbackName, status: item.productStatus,
+  }, item.quantity, item.selectedSpecs, item.price, { requireFullQuantity: true });
+  if (!added) return false;
+  // Commit both local lists before any async product refresh or navigation.
+  if (writeSavedItems(saved.filter(row => row.id !== itemId), { source: 'local' })) return true;
+  if (!replaceGuestCartItems(previous)) {
+    reportNonBlockingError('saveForLater.rollbackGuestCart', new Error('Guest cart rollback failed'));
+  }
+  return false;
 };
 
 export const clearSavedForLaterItems = () => {
@@ -419,8 +435,8 @@ export const moveSavedItemToCartAccountAware = async (
 ): Promise<{ moved: boolean; items: SavedForLaterItem[]; cartItems?: CartItem[] }> => {
   const token = ensureAuthCacheForCurrentToken();
   if (!token) {
-    const remaining = removeSavedForLaterItem(itemId);
-    return { moved: true, items: remaining };
+    const moved = moveGuestSavedItemToCart(itemId);
+    return { moved, items: readSavedItems(), cartItems: getGuestCartItems() };
   }
   const normalizedId = normalizePositiveInteger(itemId);
   if (normalizedId === null) {
@@ -464,8 +480,7 @@ export const clearSavedItemsAccountAware = async (
 ): Promise<SavedForLaterItem[]> => {
   const token = ensureAuthCacheForCurrentToken();
   if (!token) {
-    clearSavedForLaterItems();
-    return [];
+    return clearSavedForLaterItems() ? [] : readSavedItems();
   }
   const cartApi = await loadCartApi();
   await cartApi.clearSaved(options?.signal ? { signal: options.signal } : undefined);
@@ -490,8 +505,10 @@ export const moveAllSavedItemsToCartAccountAware = async (
   const token = ensureAuthCacheForCurrentToken();
   if (!token) {
     const items = readSavedItems();
-    clearSavedForLaterItems();
-    return { movedCount: items.length, skippedCount: 0, skippedItems: [], items: [] };
+    const skippedItems = items.filter(item => !moveGuestSavedItemToCart(item.id))
+      .map(({ id, productId, productName }) => ({ id, productId, productName }));
+    return { movedCount: items.length - skippedItems.length, skippedCount: skippedItems.length,
+      skippedItems, items: readSavedItems(), cartItems: getGuestCartItems() };
   }
   const cartApi = await loadCartApi();
   const response = await cartApi.moveAllSavedToCart(options?.signal ? { signal: options.signal } : undefined);

@@ -120,6 +120,30 @@ describe('useHomeProductActions lifecycle', () => {
     mockOpenCartWithSnapshot.mockResolvedValue(undefined);
   });
 
+  it('keeps the drawer closed when a guest add fails and allows retry', async () => {
+    mockAddGuestCartItem.mockReturnValueOnce(null).mockReturnValueOnce({ id: 4 });
+    const ref = React.createRef<HomeActions>();
+    render(<ActionProbe ref={ref} params={createParams({ isAuthenticated: false })} />);
+    await act(async () => { await ref.current?.handleQuickAddToCart(undefined, product); });
+    expect(mockOpenCartWithSnapshot).not.toHaveBeenCalled();
+    expect(mockAnnounce).toHaveBeenCalledWith('messages.guestCartAddFailed', 'error');
+    await act(async () => { await ref.current?.handleQuickAddToCart(undefined, product); });
+    expect(mockOpenCartWithSnapshot).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenLastCalledWith('messages.addCartSuccess', 'success');
+  });
+
+  it('counts only committed guest additions in a recommendation batch', async () => {
+    mockAddGuestCartItem.mockReturnValueOnce({ id: 4 }).mockReturnValueOnce(null);
+    const ref = React.createRef<HomeActions>();
+    const t = jest.fn((key: string) => key);
+    render(<ActionProbe ref={ref} params={createParams({ isAuthenticated: false, t,
+      personalizedReadyProducts: [product, { ...product, id: 42 }],
+    })} />);
+    await act(async () => { await ref.current?.addPersonalizedReadyProducts(); });
+    expect(t).toHaveBeenCalledWith('messages.cartBatchAdded', { added: 1, total: 2 });
+    expect(mockAnnounce).toHaveBeenCalledWith('messages.cartBatchAdded', 'warning');
+  });
+
   it('latches duplicate quick adds and opens the cart once after the add settles', async () => {
     const pending = deferred<unknown>();
     mockAddItem.mockReturnValueOnce(pending.promise);

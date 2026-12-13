@@ -288,10 +288,9 @@ export const useHomeProductActions = ({
         }
         if (!mountedRef.current) return;
         dispatchDomEvent('shop:cart-updated');
-      } else if (serializedSelectedSpecs) {
-        addGuestCartItem(product, 1, serializedSelectedSpecs);
-      } else {
-        addGuestCartItem(product, 1);
+      } else if (!addGuestCartItem(product, 1, serializedSelectedSpecs)) {
+        announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
+        return;
       }
       if (!mountedRef.current) return;
       await openCartWithSnapshot(abortController.signal);
@@ -349,28 +348,29 @@ export const useHomeProductActions = ({
     addingPersonalizedProductsRef.current = true;
     const abortController = createCartSnapshotAbortController();
     try {
+      let added = 0;
       if (isAuthenticated) {
         const results = await allSettledWithConcurrency(
           personalizedReadyProducts,
           (product) => cartApi.addItem(0, product.id, 1),
         );
         if (!mountedRef.current) return;
-        const added = results.filter((result) => result.status === 'fulfilled').length;
-        if (added === 0) {
-          announceAccessibleMessage(t('messages.addFailed'), 'error');
-          return;
-        }
-        dispatchDomEvent('shop:cart-updated');
-        await openCartWithSnapshot(abortController.signal);
-        if (!mountedRef.current || abortController.signal.aborted) return;
-        announceAccessibleMessage(t('pages.wishlist.addedAllToCart', { count: added }), 'success');
+        added = results.filter((result) => result.status === 'fulfilled').length;
+        if (added) dispatchDomEvent('shop:cart-updated');
       } else {
-        personalizedReadyProducts.forEach((product) => addGuestCartItem(product, 1));
-        if (!mountedRef.current) return;
-        await openCartWithSnapshot(abortController.signal);
-        if (!mountedRef.current || abortController.signal.aborted) return;
-        announceAccessibleMessage(t('pages.wishlist.addedAllToCart', { count: personalizedReadyProducts.length }), 'success');
+        for (const product of personalizedReadyProducts) {
+          if (addGuestCartItem(product, 1)) added += 1;
+        }
       }
+      if (!mountedRef.current) return;
+      if (!added) {
+        announceAccessibleMessage(t(isAuthenticated ? 'messages.addFailed' : 'messages.guestCartAddFailed'), 'error');
+        return;
+      }
+      await openCartWithSnapshot(abortController.signal);
+      if (!mountedRef.current || abortController.signal.aborted) return;
+      const total = personalizedReadyProducts.length;
+      announceAccessibleMessage(t('messages.cartBatchAdded', { added, total }), added === total ? 'success' : 'warning');
     } catch (error) {
       if (mountedRef.current && !abortController.signal.aborted) {
         announceAccessibleMessage(getApiErrorMessage(error, t('messages.addFailed'), language), 'error');

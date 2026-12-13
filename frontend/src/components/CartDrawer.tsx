@@ -26,7 +26,7 @@ import {
   getSavedForLaterItems,
   loadSavedForLaterItems,
   moveSavedItemToCartAccountAware,
-  removeSavedForLaterItem,
+  moveGuestSavedItemToCart,
   removeSavedItemAccountAware,
   replaceSavedForLaterItems,
   SAVE_FOR_LATER_STORAGE_KEY,
@@ -1197,7 +1197,13 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     const normalizedQuantity = normalizeCartQuantity(item, quantity);
     const authenticated = hasAuthenticatedCartSession();
     if (!authenticated) {
-      setItems(updateGuestCartQuantity(item.id, normalizedQuantity));
+      const nextItems = updateGuestCartQuantity(item.id, normalizedQuantity);
+      if (!nextItems) {
+        announceAccessibleMessage(t('messages.guestCartSaveFailed'), 'error');
+        return;
+      }
+      itemsRef.current = nextItems;
+      setItems(nextItems);
       return;
     }
 
@@ -1235,6 +1241,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         setItems(nextItems);
       } else {
         nextItems = removeGuestCartItem(item.id);
+        if (!nextItems) {
+          announceAccessibleMessage(t('messages.guestCartSaveFailed'), 'error');
+          return;
+        }
         itemsRef.current = nextItems;
         setItems(nextItems);
       }
@@ -1291,6 +1301,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         setItems(nextItems);
       } else {
         nextItems = removeGuestCartItem(item.id);
+        if (!nextItems) throw new Error(t('messages.guestCartSaveFailed'));
         itemsRef.current = nextItems;
         setItems(nextItems);
       }
@@ -1356,18 +1367,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
         setItems(nextCartItems);
         dispatchDomEvent('shop:cart-updated', { items: nextCartItems });
       } else {
-        addGuestCartItem(
-          {
-            ...savedItem,
-            id: savedItem.productId,
-            name: getCartItemName(savedItem),
-            status: savedItem.productStatus,
-          },
-          savedItem.quantity,
-          savedItem.selectedSpecs,
-          savedItem.price,
-        );
-        const remaining = removeSavedForLaterItem(savedItem.id);
+        if (!moveGuestSavedItemToCart(savedItem.id, getCartItemName(savedItem))) {
+          announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
+          return;
+        }
         let nextCartItems = getGuestCartItems();
         if (typeof reconcileGuestCartWithProducts === 'function') {
           try {
@@ -1378,6 +1381,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
           }
         }
         if (!mountedRef.current) return;
+        const remaining = getActiveSavedForLaterItems();
         setSavedForLaterItems(remaining);
         setSavedForLaterCount(remaining.length);
         itemsRef.current = nextCartItems;
@@ -1493,7 +1497,13 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       } else {
         const blockedIds: number[] = [];
         for (const item of blockedItems) blockedIds.push(item.id);
-        setItems(removeGuestCartItems(blockedIds));
+        const nextItems = removeGuestCartItems(blockedIds);
+        if (!nextItems) {
+          announceAccessibleMessage(t('messages.guestCartSaveFailed'), 'error');
+          return;
+        }
+        itemsRef.current = nextItems;
+        setItems(nextItems);
         announceAccessibleMessage(t('pages.cart.drawerClearedBlocked', { count: blockedItems.length }), 'success');
       }
     } catch (err: unknown) {

@@ -3,6 +3,8 @@ import { act, render } from '@testing-library/react';
 import type { Language } from '../i18n';
 import type { ProductPublic as Product } from '../types';
 import { useProductListProductActions } from './useProductListProductActions';
+import { addGuestCartItem } from '../utils/guestCart';
+import { getLocalStorageItem } from '../utils/safeStorage';
 
 const mockAddItem = jest.fn();
 const mockAnnounce = jest.fn();
@@ -71,7 +73,7 @@ jest.mock('../utils/authRedirect', () => ({
 }));
 
 jest.mock('../utils/safeStorage', () => ({
-  getLocalStorageItem: () => 'test-token',
+  getLocalStorageItem: jest.fn(() => 'test-token'),
 }));
 
 jest.mock('../utils/cartDrawer', () => ({
@@ -140,10 +142,25 @@ const ActionProbe = React.forwardRef<ProductListActions, { params: ProductListAc
 describe('useProductListProductActions lifecycle', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (getLocalStorageItem as jest.Mock).mockReturnValue('test-token');
     mockCreateApiAbortController.mockImplementation(() => new AbortController());
     mockGetBundleInfo.mockReturnValue(null);
     mockAddItem.mockResolvedValue({ data: {} });
     mockOpenCartDrawerWithSnapshot.mockResolvedValue(undefined);
+  });
+
+  it.each([false, true])('retains guest options when the cart cannot be saved (bundle=%s)', async bundle => {
+    (getLocalStorageItem as jest.Mock).mockReturnValueOnce(null);
+    (addGuestCartItem as jest.Mock).mockReturnValueOnce(null);
+    if (bundle) mockGetBundleInfo.mockReturnValue({ price: 8, title: 'Set', items: [] });
+    const params = createParams({ isAuthenticated: false });
+    const ref = React.createRef<ProductListActions>();
+    render(<ActionProbe ref={ref} params={params} />);
+    await act(async () => { await ref.current?.submitQuickAdd(); });
+    expect(mockAnnounce).toHaveBeenCalledWith('messages.guestCartAddFailed', 'error');
+    expect(mockOpenCartDrawerWithSnapshot).not.toHaveBeenCalled();
+    expect(params.setQuickAddProduct).not.toHaveBeenCalled();
+    expect(params.setQuickAddSubmitting).toHaveBeenLastCalledWith(false);
   });
 
   it('latches duplicate quick adds and announces success after the cart snapshot handoff', async () => {

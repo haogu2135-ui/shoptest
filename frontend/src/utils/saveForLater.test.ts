@@ -1,4 +1,5 @@
 import { cartApi } from '../api';
+import { addGuestCartItem, getGuestCartItems } from './guestCart';
 import {
   SAVE_FOR_LATER_UPDATED_EVENT,
   clearSavedForLaterItems,
@@ -156,6 +157,39 @@ describe('saveForLater', () => {
     const moved = await moveSavedItemToCartAccountAware(saved!.id);
     expect(moved.moved).toBe(true);
     expect(moved.items).toEqual([]);
+    expect(moved.cartItems).toMatchObject([{ productId: 7, quantity: 2 }]);
+    expect((await moveSavedItemToCartAccountAware(saved!.id)).moved).toBe(false);
+    expect(getGuestCartItems()).toMatchObject([{ productId: 7, quantity: 2 }]);
+  });
+
+  it('keeps saved guest lines that do not fit instead of losing or partially adding them', async () => {
+    const item = { id: 10, productId: 7, quantity: 2, productName: 'Brush', imageUrl: '', price: 120, stock: 3 };
+    addGuestCartItem({ id: 7, name: 'Brush', price: 120, stock: 3 }, 2);
+    saveCartItemForLater(item);
+    saveCartItemForLater({ ...item, id: 11, productId: 8, selectedSpecs: 'color=blue' });
+    const moved = await moveAllSavedItemsToCartAccountAware();
+    expect(moved).toMatchObject({ movedCount: 1, skippedCount: 1, skippedItems: [{ productId: 7 }] });
+    expect(getSavedForLaterItems()).toMatchObject([{ productId: 7, quantity: 2 }]);
+    expect(getGuestCartItems()).toMatchObject([{ productId: 7, quantity: 2 }, { productId: 8, quantity: 2, selectedSpecs: 'color=blue' }]);
+  });
+
+  it('restores the previous guest cart when the saved-list write fails', async () => {
+    const saved = saveCartItemForLater({ id: 10, productId: 7, quantity: 2, productName: 'Brush', imageUrl: '', price: 120 });
+    addGuestCartItem({ id: 7, name: 'Brush', price: 120 }, 1);
+    const original = Storage.prototype.setItem;
+    const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === 'shop-save-for-later') throw new Error('quota');
+      original.call(this, key, value);
+    });
+    try {
+      const result = await moveSavedItemToCartAccountAware(saved!.id);
+      expect(result.moved).toBe(false);
+      expect(getSavedForLaterItems()).toMatchObject([{ productId: 7, quantity: 2 }]);
+      expect(getGuestCartItems()).toMatchObject([{ productId: 7, quantity: 1 }]);
+      expect(removeSavedForLaterItem(saved!.id)).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('syncs, loads, saves, moves, and removes saved items via cartApi when authenticated', async () => {

@@ -66,6 +66,7 @@ describe('mergeGuestCartOnSignIn', () => {
       announcements.push(announcement);
     });
     (getGuestCartItems as jest.Mock).mockReturnValue([]);
+    (replaceGuestCartItems as jest.Mock).mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -81,6 +82,32 @@ describe('mergeGuestCartOnSignIn', () => {
     expect(replaceGuestCartItems).not.toHaveBeenCalled();
     expect(clearCheckoutCartItemIds).not.toHaveBeenCalled();
     expect(announcements).toHaveLength(0);
+  });
+
+  it.each([
+    {},
+    { requested: 2, merged: 1, failed: 1, failures: [] },
+    { requested: 2, merged: 1, failed: 1, failures: [{ index: 0, productId: 999 }] },
+    { requested: 2, merged: 0, failed: 2, failures: [{ index: 0, productId: 501 }, { index: 0, productId: 501 }] },
+  ])('retains an entire batch when the server response cannot identify successful rows: %j', async data => {
+    const items = [makeGuestItem(), makeGuestItem({ id: 1002, productId: 502 })];
+    (getGuestCartItems as jest.Mock).mockReturnValue(items);
+    (cartApi.merge as jest.Mock).mockResolvedValueOnce({ data });
+    const result = await mergeGuestCartOnSignIn({ t: translate });
+    expect(result.failedItems).toEqual(items);
+    expect(result.outcome).toBe('failed');
+    expect(replaceGuestCartItems).not.toHaveBeenCalled();
+    expect(clearCheckoutCartItemIds).not.toHaveBeenCalled();
+  });
+
+  it('warns when the server committed the merge but local cleanup failed', async () => {
+    (getGuestCartItems as jest.Mock).mockReturnValue([makeGuestItem()]);
+    (cartApi.merge as jest.Mock).mockResolvedValueOnce({ data: { requested: 1, merged: 1, failed: 0, failures: [] } });
+    (replaceGuestCartItems as jest.Mock).mockReturnValueOnce(false);
+    const result = await mergeGuestCartOnSignIn({ t: translate });
+    expect(result).toMatchObject({ outcome: 'partial', cleanupFailed: true, mergedQuantity: 1 });
+    expect(announcements[0]).toMatchObject({ type: 'warning', text: 'pages.auth.cartMergeCleanupFailed' });
+    expect(cartApi.merge).toHaveBeenCalledTimes(1);
   });
 
   it('merges all guest items in one atomic request and clears local guest cart', async () => {
@@ -172,7 +199,7 @@ describe('mergeGuestCartOnSignIn', () => {
     const result = await mergeGuestCartOnSignIn({ t: translate, reportContext: 'Test.merge' });
 
     expect(reportNonBlockingError).toHaveBeenCalledWith('Test.merge', networkError);
-    expect(replaceGuestCartItems).toHaveBeenCalledWith([onlyItem]);
+    expect(replaceGuestCartItems).not.toHaveBeenCalled();
     expect(clearCheckoutCartItemIds).not.toHaveBeenCalled();
     expect(result.outcome).toBe('failed');
     expect(result.failedItems).toEqual([onlyItem]);

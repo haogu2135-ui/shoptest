@@ -272,6 +272,7 @@ const Cart: React.FC = () => {
   });
 
   const { updateQuantity } = useCartQuantityActions({
+    t,
     hasPendingQuantityTimer,
     hasStaleCartData,
     invalidateCartSnapshotRequests,
@@ -777,6 +778,7 @@ const Cart: React.FC = () => {
             return;
           }
           const nextItems = removeGuestCartItems(savedIds);
+          if (!nextItems) throw new Error(t('messages.guestCartSaveFailed'));
           if (!mountedRef.current) return;
           cartItemsRef.current = nextItems;
           setCartItems(nextItems);
