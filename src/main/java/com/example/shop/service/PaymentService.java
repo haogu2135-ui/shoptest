@@ -907,8 +907,21 @@ public class PaymentService implements PaymentModule {
                                                  String refundReference,
                                                  String eventLabel,
                                                  BigDecimal refundedAmount) {
+        // Provider lookup can precede this transaction. Compare cumulative amounts under the row lock.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            Payment current = paymentRepository.findByIdForUpdate(payment.getId());
+            if (current == null || !Objects.equals(current.getOrderId(), payment.getOrderId())
+                    || !Objects.equals(current.getChannel(), payment.getChannel())) {
+                throw new IllegalStateException("Payment changed during refund reconciliation");
+            }
+            payment = current;
+        }
+        if (refundedAmount != null && (refundedAmount.signum() <= 0 || payment.getAmount() == null
+                || refundedAmount.compareTo(payment.getAmount()) > 0)) {
+            throw new IllegalArgumentException("Invalid cumulative provider refund amount");
+        }
         if (REFUNDED.equals(payment.getStatus())) {
-            finalizeOrderForExternalProviderRefund(payment, refundedAmount, refundReference, eventLabel);
+            finalizeOrderForExternalProviderRefund(payment, null, refundReference, eventLabel);
             return payment;
         }
         String combinedReference = appendRefundReference(payment.getRefundReference(), refundReference);
@@ -1206,7 +1219,7 @@ public class PaymentService implements PaymentModule {
                     readText(providerPayment, "status_detail"),
                     readText(providerPayment, "statusDetail"),
                     "").toLowerCase(Locale.ROOT);
-            BigDecimal mpRefundedAmt = parseOptionalDecimal(readText(providerPayment, "transaction_amount_refunded"));
+            BigDecimal mpRefundedAmt = mercadoPagoRefundAmount(payment, providerPayment, "partially_refunded".equals(statusDetail));
             boolean hasMercadoPagoPartialRefund = (mpRefundedAmt != null && mpRefundedAmt.compareTo(BigDecimal.ZERO) > 0)
                     || "partially_refunded".equals(statusDetail);
             if (isProviderPaidAlreadyAcknowledged(payment) || RECONCILE_REQUIRED.equals(payment.getStatus())) {
@@ -1262,12 +1275,10 @@ public class PaymentService implements PaymentModule {
         }
 
         if ("refunded".equals(status)) {
+            validateMercadoPagoPaidPayment(payment, providerPayment);
             String baseRef = firstNonBlank(providerReference, transactionId, "MP-REFUND-" + payment.getId());
-            BigDecimal refundedAmt = parseOptionalDecimal(readText(providerPayment, "transaction_amount_refunded"));
-            String refundRef = (refundedAmt != null
-                    && refundedAmt.compareTo(BigDecimal.ZERO) > 0
-                    && payment.getAmount() != null
-                    && refundedAmt.compareTo(payment.getAmount()) < 0)
+            BigDecimal refundedAmt = mercadoPagoRefundAmount(payment, providerPayment, true);
+            String refundRef = refundedAmt.compareTo(payment.getAmount()) < 0
                     ? baseRef + ":" + refundedAmt.setScale(2, RoundingMode.HALF_UP).toPlainString()
                     : baseRef;
             return recordExternalProviderRefund(payment, refundRef, sourceLabel + " refunded", refundedAmt);
@@ -3105,17 +3116,23 @@ public class PaymentService implements PaymentModule {
         return "payment-refresh-" + order.getId() + "-" + payment.getId() + "-" + channel.getCode() + "-" + paymentRevision;
     }
 
-    private BigDecimal parseOptionalDecimal(String value) {
-        String trimmed = trimToNull(value);
-        if (trimmed == null) {
+    private BigDecimal mercadoPagoRefundAmount(Payment payment, JsonNode payload, boolean required) {
+        // A null amount in recordExternalProviderRefund means a confirmed full refund.
+        // Never turn absent or malformed provider data into that instruction.
+        if (!required && !payload.hasNonNull("transaction_amount_refunded")) {
             return null;
         }
+        String raw = readText(payload, "transaction_amount_refunded");
+        if (raw == null) throw new IllegalArgumentException("Mercado Pago refund amount is missing");
         try {
-            BigDecimal parsed = new BigDecimal(trimmed);
-            return parsed.compareTo(BigDecimal.ZERO) > 0 ? parsed.setScale(2, RoundingMode.HALF_UP) : null;
-        } catch (NumberFormatException ex) {
-            log.debug("Ignoring unparseable decimal amount from provider payload: {}", trimmed);
-            return null;
+            BigDecimal parsed = new BigDecimal(raw);
+            if (!required && parsed.signum() == 0) return null;
+            if (parsed.signum() <= 0 || parsed.compareTo(payment.getAmount()) > 0) {
+                throw new IllegalArgumentException("Mercado Pago refund amount is out of range");
+            }
+            return parsed.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (NumberFormatException | ArithmeticException ex) {
+            throw new IllegalArgumentException("Mercado Pago refund amount is invalid", ex);
         }
     }
 
@@ -3325,7 +3342,7 @@ public class PaymentService implements PaymentModule {
             throw new IllegalArgumentException("Mercado Pago payment amount is missing");
         }
         try {
-            paidAmount = new BigDecimal(transactionAmount.asText()).setScale(2, RoundingMode.HALF_UP);
+            paidAmount = new BigDecimal(transactionAmount.asText()).setScale(2, RoundingMode.UNNECESSARY);
         } catch (Exception e) {
             throw new IllegalArgumentException("Mercado Pago payment amount is invalid", e);
         }

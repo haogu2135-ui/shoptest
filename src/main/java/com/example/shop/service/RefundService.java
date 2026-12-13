@@ -141,6 +141,14 @@ public class RefundService {
 
     private RefundClaim claimPaymentForRefund(Order order, BigDecimal requestedAmount) {
         Payment payment = findLatestRefundablePayment(order.getId());
+        if (payment != null && transactionManager != null) {
+            Payment current = paymentRepository.findByIdForUpdate(payment.getId());
+            if (current == null || !payment.getStatus().equals(current.getStatus())
+                    || !order.getId().equals(current.getOrderId())) {
+                throw new IllegalStateException("Payment changed during refund claim; refresh before retrying");
+            }
+            payment = current;
+        }
         if (payment == null) {
             Payment refunded = paymentRepository.findLatestRefundedByOrderId(order.getId());
             if (refunded != null) {
@@ -244,6 +252,17 @@ public class RefundService {
                     if (isBlank(normalizedManualReference)) {
                         throw new IllegalArgumentException(
                                 "Manual refund reference is required for non-integrated payment channel: " + payment.getChannel());
+                    }
+                    String previous = trimToNull(payment.getRefundReference());
+                    if (normalizedManualReference.contains(",")) {
+                        throw new IllegalArgumentException("Manual refund reference must not contain commas");
+                    }
+                    if (previous != null && containsRefundReference(previous, normalizedManualReference)) {
+                        throw new IllegalArgumentException("Manual refund reference already recorded for this payment");
+                    }
+                    // Dropping earlier bank references would make a later replay look like a new refund.
+                    if (previous != null && previous.length() + 1 + normalizedManualReference.length() > 128) {
+                        throw new IllegalArgumentException("Manual refund reference history exceeds 128 characters");
                     }
                     refundReference = normalizedManualReference;
                 }

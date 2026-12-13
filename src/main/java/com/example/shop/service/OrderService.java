@@ -4495,6 +4495,12 @@ public class OrderService implements OrderModule {
         boolean preShipment = ("PENDING_PAYMENT".equals(currentStatus) || "PENDING_SHIPMENT".equals(currentStatus))
                 && !hasShipmentOrReturnHistory;
 
+        // Replayed or out-of-order cumulative totals must not overwrite the reason,
+        // refund timestamp or loyalty history. Still finish an outstanding pre-shipment transition.
+        if (incrementalRefund.signum() == 0 && !(preShipment && fullRefund)) {
+            return true;
+        }
+
         if (preShipment) {
             if (fullRefund) {
                 int updated = orderRepository.markRefunded(order.getId(), currentStatus, cleanedReason);

@@ -9,6 +9,7 @@ import java.util.List;
 @Mapper
 public interface PaymentRepository {
     Payment findById(Long id);
+    Payment findByIdForUpdate(@Param("id") Long id);
     Payment findByOrderNoAndChannel(@Param("orderNo") String orderNo, @Param("channel") String channel);
     Payment findByTransactionId(String transactionId);
     Payment findByProviderReference(String providerReference);

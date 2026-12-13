@@ -25,6 +25,10 @@
         SELECT * FROM payments WHERE id = #{id}
     </select>
 
+    <select id="findByIdForUpdate" resultMap="paymentMap" useCache="false" flushCache="true">
+        SELECT * FROM payments WHERE id = #{id} FOR UPDATE
+    </select>
+
     <select id="findByOrderIdAndChannel" resultMap="paymentMap">
         SELECT * FROM payments WHERE order_id = #{orderId} AND channel = #{channel}
         ORDER BY id DESC
