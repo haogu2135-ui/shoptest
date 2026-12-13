@@ -299,6 +299,8 @@ async function checkRepricing(browser, width, height, language) {
   })), `Repricing dialog clipped at ${width}`);
   await dialog.getByRole('button', { name: copy.reviewCart, exact: true }).click();
   await page.waitForURL(`${origin}/cart`);
+  assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('checkoutGuestDraft'))?.shippingAddress), '88 Guest Road');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('checkoutPendingOrder')), null);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0].quantity), 2);
   assert.deepEqual(payments, []);
   assert.deepEqual(errors, []);
