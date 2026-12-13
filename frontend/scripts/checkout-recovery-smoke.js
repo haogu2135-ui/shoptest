@@ -138,6 +138,20 @@ async function checkOptionSwitch(page, language, width, output) {
   await submit.click();
   await modal.waitFor({ state: 'hidden', timeout: 4000 });
   assert.deepEqual(await readLine(), ['L', 2, 155]);
+
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('shop:open-cart')));
+  await page.locator('[data-cart-drawer-change-option]:visible').first().click({ timeout: 8000 });
+  const drawerModal = page.locator('.cart-drawer__optionModal');
+  const drawerOptions = drawerModal.locator('.cart-drawer__optionPill');
+  await drawerOptions.nth(2).waitFor({ timeout: 5000 });
+  assert.equal(await drawerOptions.nth(2).getAttribute('aria-pressed'), 'true');
+  await drawerOptions.first().click();
+  assert.match(await drawerModal.locator('.cart-option-summary__amount').innerText(), /250/);
+  assert.ok(await drawerModal.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1));
+  if (output) await page.screenshot({ path: path.join(output, `drawer-${width}.png`), animations: 'disabled' });
+  await drawerModal.locator('.shop-modal__footer .ant-btn-primary').click({ timeout: 4000 });
+  await drawerModal.waitFor({ state: 'hidden', timeout: 4000 });
+  assert.deepEqual(await readLine(), ['S', 2, 125]);
 }
 
 async function main() {

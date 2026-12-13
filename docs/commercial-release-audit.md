@@ -4,13 +4,13 @@
 
 ## 本轮核验
 
-基线 `4f18b401`，仅做本地验证，未发布到生产。以下是针对本次改动的回归，不代表仓库全量测试。
+基线 `4f18b401`，仅做本地验证，未发布到生产。前端 Jest 已分批全量执行；TypeScript 为变更文件检查，后端为专项测试。
 
 | 检查 | 结果 | 范围 |
 | --- | --- | --- |
-| 前端 Jest | 36 组、901 项通过 | 结账、订单追踪、个人中心、访客购物车、支付恢复、API、语言包和商用守卫。最后的窄屏 CSS 修正另用 Chromium 检查。 |
-| TypeScript | 26 个文件，0 项错误 | 对本轮改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
-| 后端 Maven | 2 组、19 项通过 | `OrderControllerGuestAccessTokenTest` 和 `OrderControllerGuestAfterSaleAccessTest`，含会员、访客待支付取消和已支付冲突；模拟服务层，不连接生产库。 |
+| 前端 Jest | 330 组、2663 项通过 | 工具、API、入口及语言包 88 组 1039 项，组件和 hooks 109 组 541 项，页面三批分别为 53 组 412 项、53 组 482 项和 27 组 189 项。 |
+| TypeScript | 42 个文件，0 项错误 | 对累计改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
+| 后端 Maven | 11 组、65 项通过，0 跳过 | 购物车、商品规格、稍后购买、金额、数量、事件及会员与访客待支付取消；不连接生产库。 |
 | 基础设施 | 3 个镜像校验、11 项 Nginx 测试通过 | 仅检查本机已有镜像和容器配置，不证明正式域名已切换。 |
 | 隔离生产构建 | 通过，入口 `main.05612d7f.js` | 包体积强制检查通过，初始 JS 142.8 KB gzip、CSS 18.9 KB gzip。Ant Design 引入策略、移动包比对脚本、浏览器检查脚本自测通过。 |
 | Chromium 本地交互 | 西语 320×568、英语 390×844、中文 1280×800 通过 | 修复西语撤销按钮文字宽 253 px、可用宽 217 px 的裁切问题后，直接加载最终压缩产物验证按钮文字、44 px 最小高度、无横向溢出、确认前不提交、仅一次撤销、恢复两件商品并清除快照。未做人工视觉评审。 |
@@ -19,8 +19,10 @@
 复验前后端时在仓库根目录串行运行：
 
 ```sh
-scripts/run-bounded-task.sh env CI=true npm --prefix frontend test -- --runInBand 'Checkout|api/index.test.ts|commercialPerformanceGuard|localesParity|commercialOpsGuard|commercialUxGuard|OrderTracking|Profile|guestCart|paymentRecovery|PaymentInstructions' --silent --no-color
-scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx450m -XX:ActiveProcessorCount=1' ./mvnw -o -q -Dsurefire.enableProcessChecker=none -Dmaven.test.redirectTestOutputToFile=true -Dtest=OrderControllerGuestAccessTokenTest,OrderControllerGuestAfterSaleAccessTest test
+for scope in 'src/(utils/|api/|locales/|[^/]+\.test\.)' 'src/(components|hooks)/' 'src/pages/[a-iA-I]' 'src/pages/[j-pJ-P]' 'src/pages/[q-zQ-Z]'; do
+  scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand "$scope" --silent --no-color || break
+done
+scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx450m -XX:ActiveProcessorCount=1' ./mvnw -o -q -Dsurefire.enableProcessChecker=none -Dmaven.test.redirectTestOutputToFile=true -Dtest=CartMockInterceptorContractTest,CartQuantityInputContractTest,CartGuestRemovalEventContractTest,CartControllerClearResponseTest,CartControllerTest,CartMoneyPrecisionContractTest,CartServiceTest,SavedCartItemServiceTest,ProductVariantServiceTest,OrderControllerGuestAccessTokenTest,OrderControllerGuestAfterSaleAccessTest test
 ```
 
 ## 必须先解决的外部条件
@@ -36,4 +38,6 @@ scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx450m -XX:ActiveProcessorCount=1'
 - 会员与访客结账撤销需先部署 `POST /api/orders/{id}/cancel-pending` 和 `POST /api/orders/guest/{id}/cancel-pending`。不要回退到允许发起退款的通用取消接口。后端检查订单归属，非待付款订单应拒绝；最终更新仍由服务层锁定订单并校验状态。
 - 支付渠道首次加载或重试时，不应出现支付故障提示或允许提交。手动重试应重新请求。创建支付后，已失效的链接不得继续打开，已付款、退款中、已退款及待核对状态不得重试支付。
 - 撤销确认前不发请求。成功后清除订单恢复快照；恢复商品部分失败应提示核对购物车，不要再次取消或重复加购。
+- 访客购物车写入失败时不得显示成功或丢失原商品。移回稍后购买商品要同时核对两份列表，登录合并响应缺失或失败行不完整时保留本地记录。
+- 更换规格前预览合并数量与小计，目标库存不足时禁止保存，不能以删除原商品或缩减数量代替更换规格。校验页面和抽屉两个入口。
 - 隔离浏览器测试使用模拟数据，数据库、真实支付供应商、移动真机及正式站点必须独立验收。容器检查仅核验机器上已有镜像，不证明已部署当前源码。
