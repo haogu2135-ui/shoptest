@@ -47,9 +47,12 @@ async function check(browser, width, language, override) {
     assert.equal(await page.locator('[data-store-policy] .shop-nav__announcementToggle').count(), 0);
     assert.ok(await ticker.evaluate(el => {
       const close = el.parentElement.querySelector('.shop-nav__announcementDismiss').getBoundingClientRect();
+      const bar = el.parentElement.getBoundingClientRect();
+      const right = close.width ? close.left : bar.right;
       return [...el.children].every(child => {
         const rect = child.getBoundingClientRect();
-        return rect.left >= 0 && rect.right <= close.left && rect.bottom <= el.parentElement.getBoundingClientRect().bottom + 1;
+        return !rect.width || (rect.left >= bar.left && rect.right <= right && rect.top >= bar.top
+          && rect.bottom <= bar.bottom + 1 && child.scrollWidth <= child.clientWidth + 1);
       });
     }), `Policy text clipped at ${width}px`);
   }
