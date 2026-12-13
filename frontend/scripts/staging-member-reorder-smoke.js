@@ -14,6 +14,7 @@ async function run(browser) {
   page.setDefaultTimeout(16000);
   const username = `stage${randomUUID().replaceAll('-', '').slice(0, 16)}`;
   const email = `${username}@example.invalid`;
+  const phone = `55000${String(Date.now()).slice(-5)}`;
   const password = `T9!${randomUUID()}`;
   let token;
   let order;
@@ -66,7 +67,7 @@ async function run(browser) {
     localStorage.setItem('currency', 'MXN');
     localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
   });
-  const account = await request('auth/register', 'POST', { username, email, password });
+  const account = await request('auth/register', 'POST', { username, email, password, phone });
   assert.ok(account.id > 0 && account.username === username);
   await page.goto(`${origin}/login?redirect=%2Fcart`, { waitUntil: 'domcontentloaded' });
   await page.locator('input[autocomplete=username]:visible').fill(username);
@@ -84,7 +85,7 @@ async function run(browser) {
     assert.equal(line.price, before.bundle.price);
     const checkout = {
       cartItemIds: [line.id], shippingAddress: 'Test only 100, Coyoacan, Ciudad de Mexico 04000, MX',
-      recipientName: 'Staging Reorder Test', recipientPhone: '5500000000', contactEmail: email,
+      recipientName: 'Staging Reorder Test', recipientPhone: phone, contactEmail: email,
       paymentMethod: 'MERCADO_PAGO', expectedTotalAmount: 349.8, autoSelectCoupon: false,
     };
     const key = { 'Idempotency-Key': `stage-reorder-${randomUUID()}` };
