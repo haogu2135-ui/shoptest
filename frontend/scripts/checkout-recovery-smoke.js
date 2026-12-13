@@ -47,18 +47,21 @@ async function checkRecovery(browser, width, height, language) {
   await page.goto(`${origin}/checkout`, { waitUntil: 'domcontentloaded' });
   const rollback = page.getByRole('button', { name: new RegExp(`^${label}`) });
   await rollback.waitFor({ timeout: 12000 });
+  await page.evaluate(() => document.fonts.ready);
+  const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
+  if (output) await page.screenshot({ path: path.join(output, `checkout-${width}.png`), animations: 'disabled' });
   const metrics = await page.locator('.checkout-page__resultExtra button').evaluateAll(buttons => buttons.map(button => {
     const label = button.querySelector('.shop-button__label');
     const { x, width, height } = button.getBoundingClientRect();
-    return { x, width, height, clipped: label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1 };
+    return { x, width, height, text: label.innerText, wrap: getComputedStyle(label).whiteSpace,
+      size: [label.scrollWidth, label.clientWidth, label.scrollHeight, label.clientHeight],
+      clipped: label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1 };
   }));
   assert.equal(metrics.length, 4);
   for (const button of metrics) {
     assert.ok(button.height >= 44 && button.x >= 0 && button.x + button.width <= width + 1 && !button.clipped, JSON.stringify(button));
   }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const output = process.env.SHOPTEST_CHECKOUT_SCREENSHOTS;
-  if (output) await page.screenshot({ path: path.join(output, `checkout-${width}.png`), animations: 'disabled' });
   await rollback.click({ timeout: 12000 });
   const dialog = page.getByRole('dialog');
   await dialog.waitFor({ timeout: 4000 });
@@ -67,6 +70,10 @@ async function checkRecovery(browser, width, height, language) {
   const confirm = dialog.getByRole('button', { name: label, exact: true });
   await confirm.scrollIntoViewIfNeeded();
   const rect = await confirm.boundingBox();
+  assert.ok(await confirm.evaluate(button => {
+    const label = button.querySelector('.shop-button__label') || button;
+    return label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1;
+  }), `Confirmation text clipped at ${width}`);
   assert.ok(rect && rect.height >= 44 && rect.x >= 0 && rect.x + rect.width <= width + 1, JSON.stringify(rect));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.ok(!mutations.includes('/api/orders/guest/91/cancel-pending'));
