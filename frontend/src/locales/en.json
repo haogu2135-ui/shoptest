@@ -3638,6 +3638,8 @@
       "restockRefundItems": "Return items to inventory",
       "paymentHistory": "Payment history",
       "refundReference": "Refund reference",
+      "transactionId": "Transaction ID",
+      "providerReference": "Provider reference",
       "refundPaymentEvidence": "Payment evidence",
       "refundProcessingHint": "A refund is already being processed for this order.",
       "refundReconcileRequiredHint": "This order has a provider-paid payment that needs review. Confirm the external receipt before issuing the refund.",

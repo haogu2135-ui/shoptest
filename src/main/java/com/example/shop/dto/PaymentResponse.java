@@ -5,6 +5,7 @@ import lombok.Data;
 
 @Data
 public class PaymentResponse extends PaymentCustomerResponse {
+    private String providerReference;
     private String refundReference;
 
     public static PaymentResponse from(Payment payment) {
@@ -14,6 +15,7 @@ public class PaymentResponse extends PaymentCustomerResponse {
     public static PaymentResponse from(Payment payment, String currency) {
         PaymentResponse response = new PaymentResponse();
         populateCustomerFields(payment, response, currency);
+        if (payment != null) response.setProviderReference(payment.getProviderReference());
         response.setRefundReference(isRefunded(payment) ? payment.getRefundReference() : null);
         return response;
     }

@@ -2275,6 +2275,8 @@
       "restockRefundItems": "Regresar artículos al inventario",
       "paymentHistory": "Historial de pagos",
       "refundReference": "Referencia de reembolso",
+      "transactionId": "ID de transacción",
+      "providerReference": "Referencia del proveedor",
       "refundPaymentEvidence": "Evidencia de pago",
       "refundProcessingHint": "Ya hay un reembolso en proceso para este pedido.",
       "refundReconcileRequiredHint": "Este pedido tiene un pago confirmado por la pasarela que requiere revisión. Confirma el cobro externo antes de reembolsar.",

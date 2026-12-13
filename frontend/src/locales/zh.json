@@ -3266,6 +3266,8 @@
       "restockRefundItems": "退款后回补库存",
       "paymentHistory": "支付记录",
       "refundReference": "退款凭证",
+      "transactionId": "交易号",
+      "providerReference": "供应商参考号",
       "refundPaymentEvidence": "支付凭证",
       "refundProcessingHint": "该订单已有退款正在处理中。",
       "refundReconcileRequiredHint": "该订单存在支付渠道已收款但本地需核对的付款。请确认外部实收后再执行退款。",

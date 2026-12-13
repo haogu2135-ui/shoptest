@@ -2789,6 +2789,20 @@ const OrderManagement: React.FC = () => {
                     render: (value: number) => <span className="commerce-money">{formatMoney(value)}</span>,
                   },
                   {
+                    title: t('pages.adminOrders.transactionId'),
+                    dataIndex: 'transactionId',
+                    key: 'transactionId',
+                    onCell: () => evidenceCell(t('pages.adminOrders.transactionId')),
+                    render: (value: string) => value || '-',
+                  },
+                  {
+                    title: t('pages.adminOrders.providerReference'),
+                    dataIndex: 'providerReference',
+                    key: 'providerReference',
+                    onCell: () => evidenceCell(t('pages.adminOrders.providerReference')),
+                    render: (value: string) => value || '-',
+                  },
+                  {
                     title: t('pages.adminOrders.refundReference'),
                     dataIndex: 'refundReference',
                     key: 'refundReference',

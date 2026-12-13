@@ -121,11 +121,13 @@ class AdminControllerPaymentResponseTest {
         Payment payment = refundedPayment();
         payment.setStatus("RECONCILE_REQUIRED");
         payment.setTransactionId("gateway-txn-visible");
+        payment.setProviderReference("gateway-ref-visible");
 
         PaymentResponse response = PaymentResponse.from(payment);
 
         assertEquals("RECONCILE_REQUIRED", response.getStatus());
         assertEquals("gateway-txn-visible", response.getTransactionId());
+        assertEquals("gateway-ref-visible", response.getProviderReference());
         assertNull(response.getPaymentUrl());
         assertNull(response.getRefundReference());
     }
