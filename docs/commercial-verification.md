@@ -70,6 +70,16 @@ scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_ALLOW_STAGING_ORDER=1 node
 
 浏览器在付款创建请求离开页面前返回模拟 503，其余下单、同一幂等键重试、查单及撤销均使用测试站实际接口。核对中文商品快照、最终金额、仅扣一次库存、撤销后恢复整套商品与库存。如进程被强制终止，须在测试后台核对本次 `Staging Test` 待付款订单，不能直接改库存。此项不验证支付供应商或退款。
 
+## 会员订单重购
+
+沿用上节隔离条件。每次会注册一个随机普通会员，保留一笔取消订单与相关审计记录。仅用 9101 号商品，要求至少 8 件库存，两套含运费合计 349.80 MXN。测试中不提交支付，结束时清空该独立会员的购物车。异常中断时请在测试后台核对 `Staging Reorder Test` 的待付款订单。
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_ALLOW_STAGING_ORDER=1 node frontend/scripts/staging-member-reorder-smoke.js
+```
+
+390px 西语浏览器登录，使用会员 API 下单、撤单并核对库存。预放单品使剩余库存仅可再购一套，在会员订单卡片上模拟预览 503 及错误小计，确认均未写入购物车。随后使用真实预览，核对可加数量、价格、确认按钮和确认后实际新增数量。可设置 `SHOPTEST_CHECKOUT_BUILD` 为候选构建绝对路径。此检查不验证已付款订单、支付回调或退款。
+
 ## 仓库内门禁
 
 在隔离 CI 工作副本的项目根目录执行。`build:commercial` 会同步并删除 `frontend/build` 中的旧文件，还会调整文件归属；不要在正被 Nginx 使用的工作副本直接执行。线上双核主机只允许在独立副本内串行运行限额任务，不启动开发服务器。低内存构建跳过独立类型检查，CI 须另行执行 TypeScript 检查。

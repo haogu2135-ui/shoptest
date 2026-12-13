@@ -17,7 +17,7 @@ async function run(browser) {
   const password = `T9!${randomUUID()}`;
   let token;
   let order;
-  let offline = true;
+  let mode = 'offline';
   let writes = 0;
   const request = async (endpoint, method = 'GET', data, headers = {}) => {
     const response = await page.request.fetch(`${origin}/api/${endpoint}`, {
@@ -38,7 +38,7 @@ async function run(browser) {
   const add = (quantity, specs) => request(`cart/me/add?${new URLSearchParams({
     productId, quantity, ...(specs ? { selectedSpecs: JSON.stringify(specs) } : {}),
   })}`, 'POST');
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
@@ -47,7 +47,13 @@ async function run(browser) {
     if (build && /^\/static\/(js|css)\/[\w.-]+\.(js|css)$/.test(file)) return route.fulfill({ path: path.join(build, file) });
     if (req.method() === 'GET' || file === '/api/auth/login') return route.continue();
     if (order && file === `/api/orders/${order.id}/reorder-preview`) {
-      return offline ? route.fulfill({ status: 503, json: {} }) : route.continue();
+      if (mode === 'offline') return route.fulfill({ status: 503, json: {} });
+      if (mode === 'wrong-total') {
+        const response = await route.fetch({ maxRedirects: 0 });
+        const preview = await response.json();
+        return route.fulfill({ response, json: { ...preview, currentSubtotal: 0 } });
+      }
+      return route.continue();
     }
     if (order && file === `/api/orders/${order.id}/reorder`) {
       writes++;
@@ -92,7 +98,7 @@ async function run(browser) {
       // Recover the pending order even if the checkout response was lost.
       if (!order?.id) {
         const mine = await request('orders/me');
-        order = mine.find(item => item.status === 'PENDING_PAYMENT');
+        order = mine.items.find(item => item.status === 'PENDING_PAYMENT');
       }
       if (order?.id) {
         await request(`orders/${order.id}/cancel-pending`, 'POST');
@@ -108,10 +114,14 @@ async function run(browser) {
     };
     await page.goto(`${origin}/profile?tab=orders`, { waitUntil: 'domcontentloaded' });
     const buy = page.locator('.profile-order-card__buyAgainBtn');
-    await buy.click();
-    await page.getByText(profile.reorderPreviewFailed, { exact: true }).first().waitFor();
-    await unchanged();
-    offline = false;
+    const failure = page.locator('[data-shell-toast="error"]').filter({ hasText: profile.reorderPreviewFailed });
+    for (mode of ['offline', 'wrong-total']) {
+      await buy.click();
+      await failure.first().waitFor();
+      await unchanged();
+      await failure.first().waitFor({ state: 'hidden' });
+    }
+    mode = 'live';
     const [response] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/reorder-preview`)), buy.click(),
     ]);
