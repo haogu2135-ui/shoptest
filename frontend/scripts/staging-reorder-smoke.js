@@ -31,16 +31,17 @@ async function checkReorder(browser, lang, width) {
     }));
   }, lang);
   let offline = true;
-  let writes = 0;
+  const writes = [];
   await page.route(`${origin}/**`, async route => {
     const request = route.request();
     const file = new URL(request.url()).pathname;
     if (build && request.resourceType() === 'document') return route.fulfill({ path: path.join(build, 'index.html') });
     if (build && /^\/static\/(js|css)\/[\w.-]+\.(js|css)$/.test(file)) return route.fulfill({ path: path.join(build, file) });
     if (file === '/api/orders/track') return route.fulfill({ json: { order, items: [item], detailsRestricted: false } });
+    if (file === `/api/orders/guest/${order.id}/timeline`) return route.fulfill({ json: [] });
     if (offline && file === '/api/products/by-ids') return route.fulfill({ status: 503, json: {} });
     if (file.startsWith('/api/') && request.method() !== 'GET') {
-      if (/^\/api\/(orders|payments|cart)\b/.test(file)) writes++;
+      if (/^\/api\/(orders|payments|cart)\b/.test(file)) writes.push(file);
       return route.abort();
     }
     return route.continue();
@@ -58,7 +59,7 @@ async function checkReorder(browser, lang, width) {
   const failed = page.waitForResponse(r => r.url().startsWith(`${origin}/api/products/by-ids`) && r.status() === 503);
   await reorder.click();
   await failed;
-  await page.waitForFunction(() => !document.querySelector('.order-tracking-page__detailsGrid button[aria-busy=true]'));
+  await page.locator('[data-shell-toast="error"]').first().waitFor();
   assert.deepEqual(await cart(), [seed]);
   offline = false;
   await reorder.click();
@@ -75,7 +76,7 @@ async function checkReorder(browser, lang, width) {
     .replace('{addedQty}', '1').replace('{requestedQty}', '3'));
   assert.ok((await page.locator('[data-profile-reorder-price-changes] li').innerText()).includes(line.price.toFixed(2)));
   assert.ok(await adjusted.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-  assert.equal(writes, 0);
+  assert.deepEqual(writes, []);
   console.log(`PASS ${lang} ${width}px: ${await adjusted.innerText()} @ ${line.price}`);
   await page.close();
 }
