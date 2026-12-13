@@ -6,6 +6,7 @@ import ShopButton from './ShopButton';
 import ShopPopconfirm from './ShopPopconfirm';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { cartApi, couponApi, createApiAbortController, paymentApi, productApi } from '../api';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import type { CartItem, CartSummaryResponse, PaymentChannel, ProductPublic as Product, ProductVariant, UserCoupon } from '../types';
 import { useLanguage } from '../i18n';
 import { useMarket } from '../hooks/useMarket';
@@ -1529,6 +1530,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
   };
 
   const addSuggestedProduct = async (product: Product) => {
+    if (hasPendingPurchaseChoice(product)) throw new Error(t('pages.wishlist.selectOptions'));
     if (hasStaleCartData) {
       announceAccessibleMessage(t('pages.cart.staleDataWarning'), 'warning');
       return;

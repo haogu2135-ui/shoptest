@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { cartApi, productApi, wishlistApi } from '../api';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -503,6 +503,25 @@ describe('Wishlist Round 8 concurrent mutations, filters, sort & variant picker'
       .filter((el) => el.classList.contains('wishlist-page__name'))
       .map((el) => el.textContent);
     expect(cardNames).toEqual(['Sold Out Treat', 'Cheap Low Stock Bed', 'Expensive Ready Collar']);
+  });
+
+  it('routes bundles to the full purchase selector even if a variant is available', async () => {
+    (wishlistApi.getByUser as jest.Mock).mockResolvedValue({ data: [{
+      id: 1, productId: 301, productName: 'Walking Set', productPrice: 45,
+      stock: 5, productStatus: 'ACTIVE', requiresSelection: true,
+    }] });
+    (productApi.getById as jest.Mock).mockResolvedValue({ data: {
+      id: 301, name: 'Walking Set', price: 45, stock: 5,
+      variants: [{ sku: 'S', options: { Size: 'S' }, price: 45, stock: 5 }],
+      bundle: { enabled: true, price: 40, items: [{ name: 'Harness', quantity: 2 }] },
+    } });
+    render(<MemoryRouter><Routes>
+      <Route path="/" element={<Wishlist />} />
+      <Route path="/products/301" element={<div>Full purchase selector</div>} />
+    </Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'pages.wishlist.selectOptions: Walking Set' }));
+    expect(await screen.findByText('Full purchase selector')).toBeInTheDocument();
+    expect(cartApi.addItem).not.toHaveBeenCalled();
   });
 
   it('opens compact variant picker modal for requiresSelection items and adds selected variant to cart', async () => {

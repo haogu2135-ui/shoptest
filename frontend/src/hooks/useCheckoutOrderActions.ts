@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { cartApi, clearStoredAuthSession, createApiAbortController, orderApi, paymentApi, productApi } from '../api';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { addressApi } from '../api';
 import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, PaymentCustomer, ProductPublic as Product, UserAddress } from '../types';
 import {
@@ -222,6 +223,7 @@ export const useCheckoutOrderActions = ({
   });
 
   const addSuggestedProduct = async (product: Product) => {
+    if (hasPendingPurchaseChoice(product)) throw new Error(t('pages.wishlist.selectOptions'));
     if (cartItems.length >= CHECKOUT_LINE_LIMIT) {
       throw new Error(t('pages.cart.checkoutLineLimit', { max: CHECKOUT_LINE_LIMIT }));
     }

@@ -84,6 +84,20 @@ describe('ProductCompare shareable URL sync and copy link', () => {
     (copyTextWithFallback as jest.Mock).mockResolvedValue(true);
   });
 
+  it('shows bundle pricing and adds only the directly purchasable item in a mixed comparison', async () => {
+    (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [sampleProducts[0], {
+      ...sampleProducts[1], bundle: { enabled: true, price: 32, items: [{ name: 'Mat', quantity: 2 }] },
+    }] });
+    render(<MemoryRouter initialEntries={['/compare?ids=11,22']}><ProductCompare /></MemoryRouter>);
+    expect(await screen.findByText('$32.00')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'pages.productList.addToCart: Cooling Cat Mat' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'pages.wishlist.selectOptions: Cooling Cat Mat' }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'pages.compare.addReady:{"count":1}' }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('shop-guest-cart') || '[]')).toEqual([
+      expect.objectContaining({ productId: 11, quantity: 1 }),
+    ]));
+  });
+
   it('hydrates compared products from ?ids= URL query params and syncs storage', async () => {
     render(
       <MemoryRouter initialEntries={['/compare?ids=11,22']}>

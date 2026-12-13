@@ -180,7 +180,7 @@ export const ProductCompareMainPanels: React.FC<ProductComparePanelsProps> = ({
   const differenceSignals = buildCompareDifferenceSignals(products);
   const priceDifferent = differenceSignals.price;
   const bundlePrices = new Map(products.map(product => [product.id, getBundleInfo(product)?.price]));
-  const hasBundles = products.some(product => bundlePrices.has(product.id) && bundlePrices.get(product.id) !== undefined);
+  const hasBundles = products.some(product => bundlePrices.get(product.id) !== undefined);
   const bundlePriceDifferent = valuesDiffer(products, product => bundlePrices.get(product.id));
   const ratingDifferent = differenceSignals.rating;
   const brandDifferent = differenceSignals.brand;
