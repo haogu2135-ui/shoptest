@@ -888,7 +888,7 @@ describe('Checkout payment availability', () => {
     expect(lifecycle).toContain(paidCleanup);
     expect(source).toContain('useCheckoutPaymentLifecycle({');
     expect(source).toContain('const paymentStatus = payment?.status;');
-    expect(lifecycle).toContain("if (recoveryStatus === 'PAID' || recoveryStatus === 'REFUNDED') {");
+    expect(lifecycle).toContain("['PAID', 'REFUNDING', 'REFUNDED', 'CANCELLED'].includes(recoveryStatus)");
     expect(lifecycle).toContain('clearCheckoutIdempotencyKey();');
   });
 

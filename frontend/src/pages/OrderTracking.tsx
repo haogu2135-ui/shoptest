@@ -20,7 +20,8 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { addGuestCartItem } from '../utils/guestCart';
-import { buildGuestRestoreCartLine } from '../utils/checkoutHelpers';
+import { buildGuestRestoreCartLine, clearCancelledCheckout } from '../utils/checkoutHelpers';
+import { allSettledWithConcurrency } from '../utils/asyncBatch';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { getLocalStorageItem, hasStoredValue } from '../utils/safeStorage';
@@ -75,6 +76,7 @@ const OrderTracking: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [paying, setPaying] = useState(false);
   const [canceling, setCanceling] = useState(false);
+  const rollbackInFlight = useRef(false);
   const [rollbackConfirmOpen, setRollbackConfirmOpen] = useState(false);
   const [receiptConfirmOpen, setReceiptConfirmOpen] = useState(false);
   const [confirmingReceipt, setConfirmingReceipt] = useState(false);
@@ -473,6 +475,7 @@ const OrderTracking: React.FC = () => {
   }, [autoRefreshEnabled, refreshTrackedOrder]);
 
   const continuePayment = async () => {
+    if (rollbackInFlight.current) return;
     if (!order || order.status !== 'PENDING_PAYMENT' || !canOperateTrackedOrder) return;
     if (payingRef.current) return;
     payingRef.current = true;
@@ -554,7 +557,7 @@ const OrderTracking: React.FC = () => {
     const restoredCartItems: CartItem[] = [];
 
     if (hasStoredValue('token')) {
-      const results = await Promise.allSettled(items.map((item) => cartApi.addItem(0, item.productId, item.quantity, item.selectedSpecs)));
+      const results = await allSettledWithConcurrency(items, item => cartApi.addItem(0, item.productId, item.quantity, item.selectedSpecs));
       let restored = 0;
       results.forEach((result, index) => {
         if (result.status === 'fulfilled') {
@@ -833,16 +836,26 @@ const OrderTracking: React.FC = () => {
 
   const handleRollbackConfirm = async () => {
     if (!order || order.status !== 'PENDING_PAYMENT' || !canOperateTrackedOrder) return;
+    if (rollbackInFlight.current || payingRef.current || reorderingRef.current) return;
+    const requestSeq = trackRequestSeqRef.current;
+    const isCurrent = () => mountedRef.current && requestSeq === trackRequestSeqRef.current;
+    rollbackInFlight.current = true;
     setCanceling(true);
     try {
-      await orderApi.cancel(order.id, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      await orderApi.cancelPending(order.id, canUseGuestActions ? trackedEmail : undefined, canUseGuestActions ? order.orderNo : undefined);
+      clearCancelledCheckout(order.id);
+      if (!isCurrent()) return;
       if (!canUseGuestActions && hasStoredValue('token')) {
         dispatchDomEvent('shop:coupons-updated');
         dispatchDomEvent('shop:loyalty-updated');
       }
-      const restoreResult = await restoreTrackedItemsToCart();
       setOrder({ ...order, status: 'CANCELLED' });
       setRollbackConfirmOpen(false);
+      const restoreResult = await restoreTrackedItemsToCart().catch((error: unknown) => {
+        reportNonBlockingError('OrderTracking.restoreAfterCancel', error);
+        return { failed: items.length };
+      });
+      if (!isCurrent()) return;
       if (restoreResult.failed > 0) {
         announceAccessibleMessage(t('pages.checkout.rollbackPaymentCartRestorePartial', { count: restoreResult.failed }), 'warning');
         return;
@@ -850,9 +863,10 @@ const OrderTracking: React.FC = () => {
       announceAccessibleMessage(t('pages.checkout.rollbackPaymentSuccess'), 'success');
       navigate('/cart');
     } catch (error: unknown) {
-      announceAccessibleMessage(getApiErrorMessage(error, t('pages.checkout.rollbackPaymentFailed'), language), 'error');
+      if (isCurrent()) announceAccessibleMessage(getApiErrorMessage(error, t('pages.checkout.rollbackPaymentFailed'), language), 'error');
     } finally {
-      setCanceling(false);
+      rollbackInFlight.current = false;
+      if (mountedRef.current) setCanceling(false);
     }
   };
 

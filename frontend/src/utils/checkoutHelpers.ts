@@ -636,6 +636,12 @@ export const clearCheckoutPendingOrder = () => {
   removeSessionStorageItem(CHECKOUT_PENDING_ORDER_KEY);
 };
 
+export const clearCancelledCheckout = (orderId: number) => {
+  if (readCheckoutPendingOrder()?.order.id !== orderId) return;
+  clearCheckoutPendingOrder();
+  clearCheckoutIdempotencyKey();
+};
+
 export const readCheckoutPaymentPollResult = (orderId: number) => {
   const result = parseCheckoutPaymentPollResult(getLocalStorageItem(checkoutPaymentPollResultKey(orderId)));
   if (!result || result.orderId !== orderId || Date.now() - result.updatedAt > CHECKOUT_PAYMENT_POLL_RESULT_MAX_MS) {

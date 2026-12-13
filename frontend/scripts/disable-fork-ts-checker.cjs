@@ -25,6 +25,20 @@ function createNoopPlugin() {
 }
 
 Module.prototype.require = function patchedRequire(id) {
+  // Keep minification in-process and avoid retaining a second copy of the
+  // compilation for webpack's disk cache on the memory-limited release host.
+  if (id === '../config/webpack.config' && this.filename.endsWith('/react-scripts/scripts/build.js')) {
+    const createConfig = originalRequire.apply(this, arguments);
+    return environment => {
+      const config = createConfig(environment);
+      config.cache = false;
+      config.parallelism = 4;
+      for (const plugin of config.optimization.minimizer) {
+        if (plugin?.options && 'parallel' in plugin.options) plugin.options.parallel = false;
+      }
+      return config;
+    };
+  }
   if (
     id === 'fork-ts-checker-webpack-plugin'
     || id === 'react-dev-utils/ForkTsCheckerWebpackPlugin'

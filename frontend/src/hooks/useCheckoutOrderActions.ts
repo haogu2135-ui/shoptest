@@ -631,12 +631,14 @@ export const useCheckoutOrderActions = ({
       }
     }
     if (!mountedRef.current) return false;
+    let complete = true;
     submittedCartItems.forEach((item) => {
       const latestProduct = latestProducts.get(item.productId);
       const restoreLine = buildGuestRestoreCartLine(item, latestProduct, checkoutCartItemName(item));
-      addGuestCartItem(restoreLine.product, restoreLine.quantity, restoreLine.selectedSpecs, restoreLine.restorePrice);
+      const added = addGuestCartItem(restoreLine.product, restoreLine.quantity, restoreLine.selectedSpecs, restoreLine.restorePrice);
+      if (!added || added.quantity < item.quantity) complete = false;
     });
-    return true;
+    return complete;
   };
 
   const rollbackPendingPayment = () => {

@@ -15,6 +15,7 @@ import {
   normalizeReturnTrackingNumber,
 } from '../utils/returnFlow';
 import { getLocalStorageItem } from '../utils/safeStorage';
+import { clearCancelledCheckout } from '../utils/checkoutHelpers';
 
 const LOYALTY_UPDATED_EVENT = 'shop:loyalty-updated';
 
@@ -223,7 +224,8 @@ export const useProfileOrderActions = ({
     if (!mountedRef.current || cancelingOrderIdsRef.current.has(orderId)) return;
     cancelingOrderIdsRef.current.add(orderId);
     try {
-      await orderApi.cancel(orderId);
+      await orderApi.cancelPending(orderId);
+      clearCancelledCheckout(orderId);
       dispatchDomEvent('shop:coupons-updated');
       dispatchDomEvent(LOYALTY_UPDATED_EVENT);
       if (!mountedRef.current) return;

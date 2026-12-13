@@ -23,7 +23,7 @@ unset CI || true
 SHOPTEST_LOW_MEMORY_BUILD="${SHOPTEST_LOW_MEMORY_BUILD:-true}"
 if [[ -z "${NODE_OPTIONS:-}" ]]; then
   if [[ "${SHOPTEST_LOW_MEMORY_BUILD}" == "true" ]]; then
-    export NODE_OPTIONS="--max-old-space-size=768"
+    export NODE_OPTIONS="--max-old-space-size=560"
   else
     export NODE_OPTIONS="--max-old-space-size=1536"
   fi
@@ -43,7 +43,7 @@ node scripts/generate-mobile-version.js
 echo "[safe-commercial-build] building into ${STAGING}"
 rm -rf "$STAGING"
 # Call react-scripts directly to avoid recursive package-script loops.
-BUILD_PATH="$STAGING" npx --no-install react-scripts build
+BUILD_PATH="$STAGING" node node_modules/react-scripts/scripts/build.js
 
 if [[ ! -f "$STAGING/index.html" || ! -d "$STAGING/static" ]]; then
   echo "[safe-commercial-build] staging build incomplete" >&2

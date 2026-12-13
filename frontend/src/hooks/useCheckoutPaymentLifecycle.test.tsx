@@ -37,4 +37,8 @@ test('keeps order recovery for unresolved payment states and clears it after pay
   expect(clearCheckoutPendingOrder).not.toHaveBeenCalled();
   rerender({ status: 'PAID' });
   expect(clearCheckoutPendingOrder).toHaveBeenCalledTimes(1);
+  rerender({ status: 'REFUNDING' });
+  rerender({ status: 'REFUNDED' });
+  rerender({ status: 'CANCELLED' });
+  expect(clearCheckoutPendingOrder).toHaveBeenCalledTimes(4);
 });

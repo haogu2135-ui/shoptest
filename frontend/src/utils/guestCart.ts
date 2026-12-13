@@ -203,8 +203,7 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
       freeShippingThreshold: normalizeOptionalNonNegativeMoney(productInput.freeShippingThreshold),
     };
     items[existingIndex] = updatedExisting;
-    writeGuestCart(items);
-    return updatedExisting;
+    return writeGuestCart(items) ? updatedExisting : null;
   }
 
   const existingIds = new Set<number>();
@@ -222,8 +221,7 @@ export const addGuestCartItem = (product: unknown, quantity = 1, selectedSpecs?:
     freeShippingThreshold: normalizeOptionalNonNegativeMoney(productInput.freeShippingThreshold),
     selectedSpecs: normalizedSpecs,
   };
-  writeGuestCart([...items, item]);
-  return item;
+  return writeGuestCart([...items, item]) ? item : null;
 };
 
 export const updateGuestCartQuantity = (itemId: number, quantity: number) => {
