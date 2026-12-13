@@ -3025,7 +3025,7 @@ public class PaymentService implements PaymentModule {
     }
 
     private String resolveCurrency(PaymentChannelConfig.Channel channel) {
-        return firstNonBlank(channel.getCurrency(), paymentChannelConfig.getDefaultCurrency(), "MXN").toUpperCase(Locale.ROOT);
+        return PaymentChannelConfig.settlementCurrency(channel, paymentChannelConfig.getDefaultCurrency());
     }
 
     private String firstNonBlank(String... values) {

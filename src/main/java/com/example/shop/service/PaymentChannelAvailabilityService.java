@@ -32,6 +32,11 @@ public class PaymentChannelAvailabilityService {
         if (channelConfig == null || !channelConfig.isEnabled()) {
             return false;
         }
+        // Gateways receive the original order total. Storefront FX rates are display-only.
+        if (!PaymentChannelConfig.ORDER_CURRENCY.equals(PaymentChannelConfig.settlementCurrency(
+                channelConfig, paymentChannelConfig.getDefaultCurrency()))) {
+            return false;
+        }
         if (channelConfig.isStripeProvider()) {
             if (isBlank(stripeSecretKey())) {
                 return false;

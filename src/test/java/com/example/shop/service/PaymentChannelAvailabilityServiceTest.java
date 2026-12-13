@@ -1,5 +1,7 @@
 package com.example.shop.service;
 
+import com.example.shop.config.PaymentChannelConfig;
+import com.example.shop.dto.AppConfigResponse;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -7,8 +9,37 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PaymentChannelAvailabilityServiceTest {
+    @Test
+    void checkoutNeverRelabelsBaseAmountsAsForeignCurrency() {
+        assertEquals(AppConfigResponse.DEFAULT_BASE_CURRENCY, PaymentChannelConfig.ORDER_CURRENCY);
+        PaymentChannelConfig config = new PaymentChannelConfig();
+        config.setCheckoutBaseUrl("https://gateway.example.com/checkout");
+        RuntimeConfigService runtime = mock(RuntimeConfigService.class);
+        PaymentChannelAvailabilityService availability = new PaymentChannelAvailabilityService(config, runtime);
+        for (String mode : new String[]{"production", "dev"}) {
+            when(runtime.getString("app.runtime-mode", "production")).thenReturn(mode);
+            assertThrows(IllegalStateException.class, () -> availability.requireAvailableForCheckout("ALIPAY"));
+            PaymentChannelConfig.Channel channel = availability.requireAvailableForCheckout("SPEI");
+            config.setDefaultCurrency("USD");
+            channel.setCurrency(" ");
+            assertFalse(availability.isChannelAvailableForCheckout(channel));
+            channel.setCurrency(" mxn ");
+            assertTrue(availability.isChannelAvailableForCheckout(channel));
+            assertEquals("MXN", PaymentChannelConfig.settlementCurrency(channel, config.getDefaultCurrency()));
+            channel.setCurrency("CNY");
+            channel.setProvider("GENERIC_API");
+            channel.setCreateUrl("https://gateway.example.com/create");
+            assertFalse(availability.isChannelAvailableForCheckout(channel));
+        }
+    }
+
     private static final Path SOURCE = Path.of("src/main/java/com/example/shop/service/PaymentChannelAvailabilityService.java");
 
     @Test

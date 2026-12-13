@@ -23,9 +23,16 @@ public class PaymentChannelConfig {
 
     private String supportedChannels = "STRIPE,SHOP_PAY,PAYPAL,APPLE_PAY,GOOGLE_PAY,VISA,MX_LOCAL_CARD,SPEI,OXXO,ALIPAY,WECHAT_PAY,UNIONPAY,CODI,MERCADO_PAGO";
     private String checkoutBaseUrl = "https://petsanything.com/payment";
-    private String defaultCurrency = "MXN";
+    public static final String ORDER_CURRENCY = "MXN";
+    private String defaultCurrency = ORDER_CURRENCY;
     private List<Channel> channels = new ArrayList<>();
     private Geo geo = new Geo();
+
+    public static String settlementCurrency(Channel channel, String fallback) {
+        String currency = channel.getCurrency();
+        if (currency == null || currency.isBlank()) currency = fallback;
+        return currency == null || currency.isBlank() ? ORDER_CURRENCY : currency.trim().toUpperCase(Locale.ROOT);
+    }
 
     public List<Channel> configuredChannels() {
         if (channels == null || channels.isEmpty()) {
