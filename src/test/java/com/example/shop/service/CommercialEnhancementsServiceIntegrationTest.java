@@ -39,6 +39,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
@@ -51,6 +52,8 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -190,6 +193,43 @@ class CommercialEnhancementsServiceIntegrationTest {
 
         assertEquals(1, page.getTotalElements());
         assertEquals(smartFeeder.getId(), page.getContent().get(0).getId());
+    }
+
+    @Test
+    void localizedSearchLabelsMatchCatalogFacetsAndStayIsolatedAcrossLanguages() {
+        String categoryName = "\u5582\u98df\u5957\u88c5";
+        String productName = "\u667a\u80fd\u98df\u76c6";
+        feedersCategory.setLocalizedContentMap(Map.of("zh", Map.of("name", categoryName),
+                "es", Map.of("name", "Comederos")));
+        smartFeeder.setSpecificationsMap(Map.of("i18n.zh.name", productName,
+                "i18n.es.name", "Alimentacion inteligente", "i18n.es.brand", "Mascota"));
+        productRepository.flush();
+        when(runtimeConfig.getLong("product.search-cache-ttl-ms", 30000)).thenReturn(30000L);
+        var previous = LocaleContextHolder.getLocaleContext();
+        try {
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            SearchSuggestResponse suggestions = productService.suggest(categoryName, 8);
+            assertEquals(categoryName, suggestions.getCategories().get(0).getName());
+            assertEquals(2, suggestions.getProducts().size());
+            assertTrue(suggestions.getProducts().stream().anyMatch(p -> productName.equals(p.getName())));
+            assertTrue(suggestions.getProducts().stream().anyMatch(p -> "Compact Feeder".equals(p.getName())));
+            assertTrue(productService.suggest(productName.substring(0, 2), 8).getKeywords().contains(productName));
+            assertTrue(productService.getTrendingSearch(8).getKeywords().contains(categoryName));
+            ProductListQuery query = new ProductListQuery();
+            query.setKeyword(categoryName);
+            assertEquals(2L, productService.findPublicProductPage(query).getTotalElements());
+            assertEquals(2L, productService.getPublicProductFacets(query).getTotalMatching());
+
+            LocaleContextHolder.setLocale(Locale.forLanguageTag("es-MX"));
+            SearchSuggestResponse spanish = productService.suggest("comederos", 8);
+            assertTrue(spanish.getProducts().stream().anyMatch(p -> "Mascota".equals(p.getBrand())));
+            assertTrue(productService.getTrendingSearch(8).getKeywords().contains("Comederos"));
+            LocaleContextHolder.setLocale(Locale.ENGLISH);
+            assertTrue(productService.getTrendingSearch(8).getKeywords().contains("Smart Feeders"));
+            assertEquals("Smart Feeders", productService.suggest(categoryName, 8).getCategories().get(0).getName());
+        } finally {
+            LocaleContextHolder.setLocaleContext(previous);
+        }
     }
 
     @Test

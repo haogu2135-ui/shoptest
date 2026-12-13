@@ -43,6 +43,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
@@ -2616,8 +2617,15 @@ public class ProductServiceImpl implements ProductService {
         productQuery.setPage(0);
         productQuery.setSize(safeLimit);
         List<Product> matchedProducts = findPublicProductPage(productQuery).getContent();
+        String language = searchLanguage();
         List<SearchSuggestResponse.ProductSuggestion> productSuggestions = matchedProducts.stream()
-                .map(SearchSuggestResponse.ProductSuggestion::from)
+                .map(product -> {
+                    SearchSuggestResponse.ProductSuggestion item = SearchSuggestResponse.ProductSuggestion.from(product);
+                    Map<String, Map<String, String>> translations = product.getI18nMap();
+                    item.setName(searchLabel(translations, language, "name", product.getName()));
+                    item.setBrand(searchLabel(translations, language, "brand", product.getBrand()));
+                    return item;
+                })
                 .collect(Collectors.toList());
 
         int categoryLimit = Math.min(5, safeLimit);
@@ -2644,11 +2652,15 @@ public class ProductServiceImpl implements ProductService {
         List<SearchSuggestResponse.CategorySuggestion> categorySuggestions = matchedCategories == null
                 ? List.of()
                 : matchedCategories.stream()
-                        .map(cat -> SearchSuggestResponse.CategorySuggestion.from(
-                                cat, categoryProductCounts.getOrDefault(cat.getId(), 0L)))
+                        .map(cat -> {
+                            SearchSuggestResponse.CategorySuggestion item = SearchSuggestResponse.CategorySuggestion.from(
+                                    cat, categoryProductCounts.getOrDefault(cat.getId(), 0L));
+                            item.setName(searchLabel(cat.getLocalizedContentMap(), language, "name", cat.getName()));
+                            return item;
+                        })
                         .collect(Collectors.toList());
 
-        List<String> keywords = buildSuggestedKeywords(normalized, matchedCategories, matchedProducts, safeLimit);
+        List<String> keywords = buildSuggestedKeywords(normalized, categorySuggestions, productSuggestions, matchedProducts, safeLimit);
         return new SearchSuggestResponse(keywords, categorySuggestions, productSuggestions);
     }
 
@@ -2656,11 +2668,28 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(rollbackFor = Exception.class, readOnly = true)
     public SearchTrendingResponse getTrendingSearch(int limit) {
         int safeLimit = Math.max(1, Math.min(limit <= 0 ? 8 : limit, 12));
-        String cacheKey = "public:trending:limit=" + safeLimit;
-        return getCachedTrendingSearch(cacheKey, () -> computeTrendingSearch(safeLimit));
+        String language = searchLanguage();
+        String cacheKey = "public:trending:limit=" + safeLimit + ":lang=" + language;
+        return getCachedTrendingSearch(cacheKey, () -> computeTrendingSearch(safeLimit, language));
     }
 
-    private SearchTrendingResponse computeTrendingSearch(int safeLimit) {
+    private String searchLanguage() {
+        String language = LocaleContextHolder.getLocale().getLanguage();
+        return "es".equals(language) || "zh".equals(language) ? language : "en";
+    }
+
+    private String searchLabel(Map<String, Map<String, String>> translations, String language, String field, String fallback) {
+        if (translations != null) {
+            for (String key : List.of(language, "en")) {
+                Map<String, String> fields = translations.get(key);
+                String text = fields == null ? null : fields.get(field);
+                if (text != null && !text.isBlank()) return text.trim();
+            }
+        }
+        return fallback;
+    }
+
+    private SearchTrendingResponse computeTrendingSearch(int safeLimit, String language) {
         List<Product> candidateRows = productRepository.findPublicSellableCandidateWindow(PageRequest.of(0, 40));
         List<Product> sellable = candidateRows == null ? List.of() : candidateRows.stream()
                 .filter(this::isPublicCatalogProduct)
@@ -2697,8 +2726,12 @@ public class ProductServiceImpl implements ProductService {
                                 .thenComparing(Category::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                         .filter(cat -> categoryCounts.isEmpty() || categoryCounts.getOrDefault(cat.getId(), 0L) > 0L)
                         .limit(categoryLimit)
-                        .map(cat -> SearchTrendingResponse.CategoryTrendItem.from(
-                                cat, categoryCounts.getOrDefault(cat.getId(), 0L)))
+                        .map(cat -> {
+                            SearchTrendingResponse.CategoryTrendItem item = SearchTrendingResponse.CategoryTrendItem.from(
+                                    cat, categoryCounts.getOrDefault(cat.getId(), 0L));
+                            item.setName(searchLabel(cat.getLocalizedContentMap(), language, "name", cat.getName()));
+                            return item;
+                        })
                         .collect(Collectors.toList());
 
         List<String> keywords = new ArrayList<>(safeLimit);
@@ -2710,7 +2743,7 @@ public class ProductServiceImpl implements ProductService {
             if (keywords.size() >= safeLimit) {
                 break;
             }
-            appendTrendingKeyword(product.getBrand(), safeLimit, seenLower, keywords);
+            appendTrendingKeyword(searchLabel(product.getI18nMap(), language, "brand", product.getBrand()), safeLimit, seenLower, keywords);
         }
         for (Product product : sellable) {
             if (keywords.size() >= safeLimit) {
@@ -2730,7 +2763,7 @@ public class ProductServiceImpl implements ProductService {
             if (keywords.size() >= safeLimit) {
                 break;
             }
-            appendTrendingKeyword(product.getName(), safeLimit, seenLower, keywords);
+            appendTrendingKeyword(searchLabel(product.getI18nMap(), language, "name", product.getName()), safeLimit, seenLower, keywords);
         }
         return new SearchTrendingResponse(keywords, categories);
     }
@@ -2753,7 +2786,8 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private List<String> buildSuggestedKeywords(String normalizedQuery,
-                                                List<Category> matchedCategories,
+                                                List<SearchSuggestResponse.CategorySuggestion> matchedCategories,
+                                                List<SearchSuggestResponse.ProductSuggestion> suggestions,
                                                 List<Product> matchedProducts,
                                                 int limit) {
         List<String> prefixMatches = new ArrayList<>();
@@ -2761,14 +2795,15 @@ public class ProductServiceImpl implements ProductService {
         Set<String> seenLower = new HashSet<>();
 
         if (matchedCategories != null) {
-            for (Category category : matchedCategories) {
+            for (SearchSuggestResponse.CategorySuggestion category : matchedCategories) {
                 collectKeywordCandidate(category.getName(), normalizedQuery, seenLower, prefixMatches, containsMatches);
             }
         }
         if (matchedProducts != null) {
-            for (Product product : matchedProducts) {
+            for (int i = 0; i < matchedProducts.size(); i++) {
+                SearchSuggestResponse.ProductSuggestion product = suggestions.get(i);
                 collectKeywordCandidate(product.getBrand(), normalizedQuery, seenLower, prefixMatches, containsMatches);
-                collectKeywordCandidate(product.getTag(), normalizedQuery, seenLower, prefixMatches, containsMatches);
+                collectKeywordCandidate(matchedProducts.get(i).getTag(), normalizedQuery, seenLower, prefixMatches, containsMatches);
                 collectKeywordCandidate(product.getName(), normalizedQuery, seenLower, prefixMatches, containsMatches);
             }
         }
@@ -2801,7 +2836,8 @@ public class ProductServiceImpl implements ProductService {
         if (candidate.isEmpty()) {
             return;
         }
-        String lower = candidate.toLowerCase(Locale.ROOT);
+        String lower = foldAccents(normalizeSearchText(candidate));
+        normalizedQuery = foldAccents(normalizedQuery);
         if (!lower.contains(normalizedQuery) || !seenLower.add(lower)) {
             return;
         }
