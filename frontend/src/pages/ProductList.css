@@ -1104,6 +1104,26 @@
   padding: 0;
 }
 
+.product-list__quickAddContent,
+.product-list__quickAddSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.product-list__quickAddSummary {
+  border-top: 1px solid #d6e4dc;
+  padding-top: 12px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-list__quickAddContent .shop-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .product-list__quickAddModal .shop-modal__footer .ant-btn-primary:disabled {
   border-color: #d6e4dc;
   background: #eef5f0;

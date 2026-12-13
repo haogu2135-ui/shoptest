@@ -177,7 +177,7 @@ describe('Home Seckill Flash-Sale Showcase', () => {
 
   it('previews discounted products and passes structured variant choices to the guest cart', async () => {
     const options = { Size: 'Large' };
-    const product = { ...sampleProduct, originalPrice: 90, variants: [{ sku: 'BED-L', options, stock: 3, price: 62, imageUrl: '/large.jpg' }] };
+    const product = { ...sampleProduct, originalPrice: 90, variants: [{ sku: 'BED-L', options, stock: 3, price: 62, imageUrl: '/uploads/large.jpg' }] };
     (seckillApi.getCampaigns as jest.Mock).mockResolvedValue({ data: [] });
     (productApi.getAll as jest.Mock).mockResolvedValue({ data: [product] });
     (productApi.getFeatured as jest.Mock).mockResolvedValue({ data: [product] });
@@ -187,7 +187,7 @@ describe('Home Seckill Flash-Sale Showcase', () => {
     fireEvent.click(dialog.getByRole('button', { name: /select variant.*large/i }));
     fireEvent.click(dialog.getByRole('button', { name: /quick add/i }));
     expect(addGuestCartItem).toHaveBeenCalledWith(expect.objectContaining({
-      id: product.id, price: 62, effectivePrice: 62, stock: 3, imageUrl: '/large.jpg',
+      id: product.id, price: 62, effectivePrice: 62, stock: 3, imageUrl: '/uploads/large.jpg',
     }), 1, JSON.stringify({ ...options, _variantSku: 'BED-L' }));
   });
 

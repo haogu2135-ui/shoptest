@@ -858,7 +858,7 @@ export const ProductListResultsGrid: React.FC<{
   handleStockAlert: (event: React.MouseEvent, product: Product, stockAlerted: boolean) => void;
   handleWishlistToggle: (event: React.MouseEvent, product: Product) => void;
   openProductPreview: (event: React.MouseEvent, product: Product) => void;
-  openQuickAdd: (event: React.MouseEvent, product: Product) => void;
+  openQuickAdd: (event: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => void;
   pageSize: number;
   paginatedProducts: Product[];
   prefetchProduct: (productId: number) => void;

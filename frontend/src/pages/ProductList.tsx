@@ -70,7 +70,7 @@ import {
   ProductListFilterPanel,
   type ProductListDiscoveryAction,
 } from './productListPanels';
-import { consumePreselectedQuickAddOptions, ProductListActivePetContext } from './productListCard';
+import { ProductListActivePetContext } from './productListCard';
 import {
   ProductListMainShell,
   type ProductListMainShellProps,
@@ -537,14 +537,6 @@ const ProductList: React.FC = () => {
     setQuickAddSubmitting,
     setPreviewProduct,
   });
-
-  const openQuickAddWithVariant = useCallback((event: React.MouseEvent, targetProduct: Product, initialOptions?: Record<string, string>) => {
-    const preselectedOptions = consumePreselectedQuickAddOptions(targetProduct);
-    const resolvedOptions = initialOptions && Object.keys(initialOptions).length > 0
-      ? initialOptions
-      : preselectedOptions || undefined;
-    openQuickAdd(event, targetProduct, resolvedOptions);
-  }, [openQuickAdd]);
 
   const productCountLabel = loading
     ? t('common.loading')
@@ -1282,7 +1274,7 @@ const ProductList: React.FC = () => {
     mobileSecondaryActionLabel,
     shopBestDealsActionLabel,
     shopQuickAddActionLabel,
-    openQuickAdd: openQuickAddWithVariant,
+    openQuickAdd,
     usingCatalogSnapshot,
     refreshCatalogActionLabel,
     fetchProducts,

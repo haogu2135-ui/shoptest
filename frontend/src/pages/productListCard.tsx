@@ -16,6 +16,7 @@ import {
   getVisibleVariantSwatches,
   resolveVariantSwatchColor,
   resolveVariantSwatchLabel,
+  variantDiscountPercent,
 } from '../utils/variantSwatches';
 import {
   type ProductListCardProps,
@@ -34,22 +35,12 @@ import {
   resolveProductPrimaryImage,
 } from './productListHelpers';
 
-const preselectedQuickAddOptionsByProduct = new WeakMap<Product, Record<string, string>>();
-
 export const ProductListActivePetContext = React.createContext<PetProfile | null>(null);
 
 export const doesProductFitPet = (product: Product, pet?: PetProfile | null): boolean => {
   const petName = String(pet?.name || '').trim();
   if (!pet || !petName) return false;
   return assessProductForPet(product, pet).fits;
-};
-
-export const consumePreselectedQuickAddOptions = (product: Product): Record<string, string> | null => {
-  const options = preselectedQuickAddOptionsByProduct.get(product) || null;
-  if (options) {
-    preselectedQuickAddOptionsByProduct.delete(product);
-  }
-  return options;
 };
 
 export const ProductListConfidenceStrip: React.FC<{
@@ -185,21 +176,8 @@ export const ProductListCard = React.memo(({
   const quickAddActionLabel = `${quickAddLabel}: ${productName}`;
   const stockAlertActionLabel = `${stockAlerted ? t('pages.stockAlerts.remove') : t('pages.stockAlerts.notifyMe')}: ${productName}`;
 
-  const handleCardQuickAdd = (event: React.MouseEvent) => {
-    if (!selectedVariant) {
-      onQuickAdd(event, product);
-      return;
-    }
-    const variantTarget: Product = {
-      ...product,
-      price: selectedVariant.price,
-      effectivePrice: selectedVariant.price,
-      stock: selectedVariant.stock ?? product.stock,
-      imageUrl: selectedVariant.imageUrl || product.imageUrl,
-    };
-    preselectedQuickAddOptionsByProduct.set(variantTarget, { ...selectedVariant.options });
-    onQuickAdd(event, variantTarget);
-  };
+  const discount = variantDiscountPercent(product.originalPrice, displayedPrice);
+  const badgeProduct = selectedVariant ? { ...product, discount, effectiveDiscountPercent: discount } : product;
 
   return (
     <div className="product-list__gridItem">
@@ -254,7 +232,7 @@ export const ProductListCard = React.memo(({
                 />
               ) : null}
               <span className="product-list__badges" aria-label={t('pages.productList.productBadges')}>
-                {buildProductListBadges(product, t).slice(0, 3).map((badge) => <ShopTag key={badge.label} color={badge.color}>{badge.label}</ShopTag>)}
+                {buildProductListBadges(badgeProduct, t).slice(0, 3).map((badge) => <ShopTag key={badge.label} color={badge.color}>{badge.label}</ShopTag>)}
               </span>
               {soldOut && (
                 <span className="product-list__soldOut">
@@ -345,7 +323,7 @@ export const ProductListCard = React.memo(({
                 ) : null}
               </div>
             ) : null}
-            {isBestValueProduct(product) && effectiveSavingsAmount > 0 ? (
+            {isBestValueProduct(badgeProduct) && effectiveSavingsAmount > 0 ? (
               <div className="product-list__valueLine">
                 <span className="product-list__text product-list__text--success">
                   {renderSavingsText(effectiveSavingsAmount)}
@@ -397,7 +375,7 @@ export const ProductListCard = React.memo(({
                 className="product-list__actionButton"
                 aria-label={quickAddActionLabel}
                 title={quickAddActionLabel}
-                onClick={handleCardQuickAdd}
+                onClick={(event) => onQuickAdd(event, product, selectedVariant?.options)}
               >
                 <span className="product-list__actionLabel">
                   {quickAddLabel}

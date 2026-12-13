@@ -118,7 +118,17 @@ export const getProductOptionGroups = (product?: ProductOptionInput | null): Pro
   const fallback: ProductOptionGroup[] = [];
   if (Array.isArray(product.sizes) && product.sizes.length > 0) fallback.push({ name: 'Size', values: normalizeOptionValues(product.sizes) });
   if (Array.isArray(product.colors) && product.colors.length > 0) fallback.push({ name: 'Color', values: normalizeOptionValues(product.colors) });
-  return fallback;
+  if (fallback.length) return fallback;
+
+  // Some catalog snapshots carry only SKU rows, without separate option groups.
+  const inferred = new Map<string, Set<string>>();
+  for (const variant of getProductVariants(product)) {
+    for (const [name, value] of Object.entries(variant.options)) {
+      if (!inferred.has(name)) inferred.set(name, new Set());
+      inferred.get(name)!.add(value);
+    }
+  }
+  return Array.from(inferred, ([name, values]) => ({ name, values: Array.from(values) }));
 };
 
 export const getProductVariants = (product?: ProductOptionInput | null): ProductVariant[] => {

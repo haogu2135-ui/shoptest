@@ -1166,6 +1166,9 @@ describe('ProductList active result context', () => {
       expect(within(quickAddDialog).getByRole('button', { name: 'Color: Comfort Harness' })).toHaveTextContent('Blue');
       expect(within(quickAddDialog).getByText('Selection ready.')).toBeInTheDocument();
       expect(within(quickAddDialog).getByText('$145.00')).toBeInTheDocument();
+      fireEvent.click(within(quickAddDialog).getByRole('button', { name: /Reset: Comfort Harness/i }));
+      expect(within(quickAddDialog).getByText('$120.00')).toBeInTheDocument();
+      expect(within(quickAddDialog).getByRole('button', { name: /^Add to cart: Comfort Harness/i })).toBeDisabled();
     } finally {
       mockMarketCurrency = 'USD';
       mockMarketRateFromMxn = undefined;

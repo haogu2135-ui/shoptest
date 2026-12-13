@@ -40,7 +40,7 @@ jest.mock('../utils/guestCart', () => ({
 
 jest.mock('../utils/bundle', () => ({
   getBundleStock: jest.requireActual('../utils/bundle').getBundleStock,
-  buildBundleSpecs: jest.fn(),
+  buildBundleSpecs: jest.requireActual('../utils/bundle').buildBundleSpecs,
   getBundleInfo: (value?: Product) => mockGetBundleInfo(value),
 }));
 
@@ -157,11 +157,24 @@ describe('useProductListProductActions lifecycle', () => {
     const params = createParams({ isAuthenticated: false });
     const ref = React.createRef<ProductListActions>();
     render(<ActionProbe ref={ref} params={params} />);
-    await act(async () => { await ref.current?.submitQuickAdd(); });
+    await act(async () => { await ref.current?.submitQuickAdd(bundle ? 'bundle' : 'once'); });
     expect(mockAnnounce).toHaveBeenCalledWith('messages.guestCartAddFailed', 'error');
     expect(mockOpenCartDrawerWithSnapshot).not.toHaveBeenCalled();
     expect(params.setQuickAddProduct).not.toHaveBeenCalled();
     expect(params.setQuickAddSubmitting).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each(['once', 'bundle'] as const)('writes only the confirmed %s mode to the guest cart', async mode => {
+    (getLocalStorageItem as jest.Mock).mockReturnValueOnce(null);
+    (addGuestCartItem as jest.Mock).mockReturnValueOnce({ id: 1 });
+    const bundle = { enabled: true, price: 20, title: 'Pair', items: [{ name: 'Bowl', quantity: 2 }] };
+    mockGetBundleInfo.mockReturnValue(bundle);
+    const params = createParams({ isAuthenticated: false, quickAddProduct: { ...product, bundle } });
+    const ref = React.createRef<ProductListActions>();
+    render(<ActionProbe ref={ref} params={params} />);
+    await act(async () => { await ref.current?.submitQuickAdd(mode); });
+    expect(addGuestCartItem).toHaveBeenCalledWith(expect.objectContaining({ stock: mode === 'bundle' ? 3 : 6 }),
+      1, mode === 'bundle' ? expect.stringContaining('"_purchaseMode":"bundle"') : undefined, mode === 'bundle' ? 20 : 12);
   });
 
   it('blocks quick add when remaining units cannot fill a bundle', async () => {

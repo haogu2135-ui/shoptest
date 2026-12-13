@@ -1,5 +1,8 @@
 import type { ProductPublic, ProductVariant } from '../types';
 
+export const variantDiscountPercent = (original: number | undefined, price: number) =>
+  original && original > price ? Math.floor((original - price) * 100 / original) : 0;
+
 export const buildVariantCartProduct = (product: ProductPublic, variant: ProductVariant): ProductPublic => ({
   ...product,
   price: variant.price,

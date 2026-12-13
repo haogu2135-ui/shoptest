@@ -22,11 +22,11 @@ import {
   getVisibleVariantSwatches,
   resolveVariantSwatchColor,
   resolveVariantSwatchLabel,
+  variantDiscountPercent,
 } from '../utils/variantSwatches';
 import {
   getDiscountPercent,
   getPrice,
-  getSavingsAmount,
   hasReviewSignal,
   isProductSoldOut,
   isQuickAddReady,
@@ -156,6 +156,11 @@ export const ProductListQuickAddModal: React.FC<ProductListQuickAddModalProps> =
   variants,
 }) => {
   const submitActionLabel = `${t('pages.productList.addToCart')}: ${productName || t('pages.productList.quickAdd')}`;
+  const [mode, setMode] = useState<'once' | 'bundle'>('once');
+  const bundle = mode === 'bundle' ? bundleInfo : null;
+  const units = selectedVariant?.stock ?? product?.stock;
+  const stock = product && bundle ? getBundleStock(product, units) : units;
+  const unavailable = invalidSelection || (stock !== undefined && stock <= 0);
   const resetActionLabel = `${t('common.reset')}: ${productName || t('pages.productList.quickAdd')}`;
   const title = product
     ? t('pages.productList.quickAddTitle', { name: productName })
@@ -169,11 +174,11 @@ export const ProductListQuickAddModal: React.FC<ProductListQuickAddModalProps> =
         if (submitting) return;
         onClose();
       }}
-      onOk={onOk}
+      onOk={() => onOk(bundle ? 'bundle' : 'once')}
       okText={t('pages.productList.addToCart')}
       cancelText={t('common.cancel')}
       okButtonProps={{
-        disabled: submitDisabled || submitting,
+        disabled: submitDisabled || unavailable || submitting,
         loading: submitting,
         'aria-label': submitActionLabel,
         title: submitActionLabel,
@@ -189,35 +194,31 @@ export const ProductListQuickAddModal: React.FC<ProductListQuickAddModalProps> =
       ariaLabel={title}
     >
       <div className="product-list__quickAddContent">
-        {bundleInfo ? (
+        {bundleInfo && (
+          <ShopSegmented
+            block
+            ariaLabel={t('pages.productDetail.purchaseMode')}
+            value={mode}
+            onChange={(value) => setMode(value === 'bundle' ? 'bundle' : 'once')}
+            options={[
+              { value: 'once', label: t('pages.productDetail.oneTimePurchase'), disabled: submitting },
+              { value: 'bundle', label: t('bundle.bundleDeal'), disabled: submitting },
+            ]}
+          />
+        )}
+        {bundle && (
           <>
-            {optionGroups.length > 0 ? (
-              <ProductListQuickAddOptions
-                language={language}
-                onResetOptions={onResetOptions}
-                onSelectOption={onSelectOption}
-                optionGroups={optionGroups}
-                options={options}
-                productName={productName}
-                resetActionLabel={resetActionLabel}
-                t={t}
-                variants={variants}
-              />
-            ) : null}
             <span className="product-list__text product-list__text--secondary">{t('bundle.includes')}</span>
             <div className="product-list__chipRow">
-              {bundleInfo.items.map((item) => (
-                <ShopTag key={item.name} className="commerce-atomic">
+              {bundle.items.map((item, index) => (
+                <ShopTag key={`${index}-${item.name}`}>
                   {item.name} <span className="commerce-quantity">x{item.quantity || 1}</span>
                 </ShopTag>
               ))}
             </div>
-            <span className="product-list__text">
-              {t('pages.productList.quickAddPrice')}: <span className="commerce-money">{formatMoney(bundleInfo.price)}</span>
-            </span>
           </>
-        ) : optionGroups.length > 0 ? (
-          <>
+        )}
+        {optionGroups.length > 0 && (
             <ProductListQuickAddOptions
               language={language}
               onResetOptions={onResetOptions}
@@ -229,35 +230,32 @@ export const ProductListQuickAddModal: React.FC<ProductListQuickAddModalProps> =
               t={t}
               variants={variants}
             />
+        )}
+        <div role="status" className="product-list__quickAddSummary">
             {missingOption ? (
               <span className="product-list__text product-list__text--secondary">
                 {t('pages.productList.quickAddCompleteOptions', {
                   option: getLocalizedOptionLabel(missingOption.name, language),
                 })}
               </span>
-            ) : invalidSelection ? (
+            ) : unavailable ? (
               <span className="product-list__text product-list__text--danger">
-                {t('pages.productList.quickAddUnavailable')}
+                {t(invalidSelection ? 'pages.productList.quickAddUnavailable' : 'pages.productDetail.insufficientStock')}
               </span>
             ) : (
               <span className="product-list__text product-list__text--success">
-                {t('pages.productList.quickAddSelectionReady')}
+                {t(optionGroups.length ? 'pages.productList.quickAddSelectionReady' : 'pages.productList.quickAddNoOptions')}
               </span>
             )}
             <span className="product-list__text">
-              {t('pages.productList.quickAddPrice')}: <span className="commerce-money">{formatMoney(price)}</span>
+              {t('pages.productList.quickAddPrice')}: <strong className="commerce-money">{formatMoney(bundle?.price ?? price)}</strong>
             </span>
-            {selectedVariant?.stock !== undefined && (
+            {!missingOption && !invalidSelection && stock !== undefined && (
               <span className="product-list__text product-list__text--secondary">
-                {t('pages.productDetail.stock')}: {selectedVariant.stock}
+                {t('pages.productDetail.stock')}: {stock}
               </span>
             )}
-          </>
-        ) : (
-          <span className="product-list__text product-list__text--secondary">
-            {t('pages.productList.quickAddNoOptions')}
-          </span>
-        )}
+        </div>
       </div>
     </ShopModal>
   );
@@ -336,9 +334,10 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
   const effectiveSoldOut = effectiveStock !== undefined
     ? effectiveStock <= 0
     : (product ? isProductSoldOut(product) : false);
-  const effectiveSavings = product?.originalPrice && product.originalPrice > effectivePrice
-    ? Math.max(0, product.originalPrice - effectivePrice)
-    : (product ? getSavingsAmount(product) : 0);
+  const effectiveSavings = Math.max(0, (product?.originalPrice ?? 0) - effectivePrice);
+  const discount = selectedVariant
+    ? variantDiscountPercent(product?.originalPrice, effectivePrice)
+    : (product ? getDiscountPercent(product) : 0);
   const selectedVariantLabel = selectedVariant && selectedVariantIndex !== null
     ? resolveVariantSwatchLabel(selectedVariant, selectedVariantIndex)
     : '';
@@ -395,9 +394,9 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
                   }
                 }}
               />
-              {getDiscountPercent(product) > 0 ? (
+              {discount > 0 ? (
                 <span className="product-list__previewDiscount">
-                  -{getDiscountPercent(product)}%
+                  -{discount}%
                 </span>
               ) : null}
               {previewImages.length > 1 ? (
@@ -450,7 +449,7 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
           </div>
           <div className="product-list__previewBody">
             <div className="product-list__previewBadges">
-              {renderBadges(product).slice(0, 4).map((badge) => (
+              {renderBadges(selectedVariant ? { ...product, discount, effectiveDiscountPercent: discount } : product).slice(0, 4).map((badge) => (
                 <ShopTag key={badge.label} color={badge.color}>{badge.label}</ShopTag>
               ))}
             </div>
@@ -685,7 +684,7 @@ export const deriveProductListQuickAddState = (
       Object.entries(variant.options || {}).every(([key, value]) => options[key] === value),
     )
     : undefined;
-  const price = bundleInfo?.price ?? selectedVariant?.price ?? (product ? getPrice(product) : 0);
+  const price = selectedVariant?.price ?? (product ? getPrice(product) : 0);
   const missingOption = optionGroups.find((group) => !options[group.name]);
   const invalidSelection = variants.length > 0 && !missingOption && !selectedVariant;
   return {

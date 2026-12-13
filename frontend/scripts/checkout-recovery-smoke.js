@@ -239,6 +239,46 @@ async function checkOptionSwitch(page, language, width, output) {
   assert.deepEqual(await readLine(), ['S', 2, 125]);
 }
 
+async function checkListPurchase(page, width, language, output) {
+  await page.goto(`${origin}/products`, { waitUntil: 'domcontentloaded' });
+  const card = page.locator('.product-list__card').first();
+  const copy = require(`../src/locales/${language}.json`);
+  const modal = page.locator('.product-list__quickAddModal');
+  const submit = modal.locator('.shop-modal__footer .ant-btn-primary');
+  const summary = modal.locator('.product-list__quickAddSummary');
+  for (const size of ['M', 'L']) {
+    await card.locator(`[data-card-variant-swatch="${size}"]`).click();
+    await card.locator('.product-list__actionButton.ant-btn-primary').click();
+    await modal.waitFor();
+    assert.equal(await modal.getByRole('radio', { name: copy.pages.productDetail.oneTimePurchase }).getAttribute('aria-checked'), 'true');
+    assert.match(await summary.innerText(), size === 'M' ? /140/ : /155/);
+    assert.ok(await submit.isEnabled());
+    await modal.getByRole('radio', { name: copy.bundle.bundleDeal }).click();
+    assert.match(await summary.innerText(), /210/);
+    if (size === 'M') {
+      assert.ok(await submit.isDisabled());
+      await modal.locator('.shop-modal__close').click();
+      await modal.waitFor({ state: 'hidden' });
+      continue;
+    }
+    assert.ok(await submit.isEnabled());
+    await page.evaluate(() => document.fonts.ready);
+    if (output) await page.screenshot({ path: path.join(output, `list-bundle-${width}.png`), animations: 'disabled' });
+    assert.ok(await modal.evaluate(el => [el, ...el.querySelectorAll('[role=radio], .shop-button__label, .product-list__quickAddSummary')].every(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+    })), `Quick add clipped at ${width}`);
+    await submit.click();
+    await modal.waitFor({ state: 'hidden' });
+  }
+  const lines = await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart')));
+  const [line] = lines.filter(row => row.productId === product.id);
+  assert.deepEqual([line.quantity, line.price, line.stock], [1, 210, 1]);
+  const specs = JSON.parse(line.selectedSpecs);
+  assert.deepEqual([specs.Size, specs._variantSku, specs._purchaseMode], ['L', 'L1', 'bundle']);
+  console.log(`PASS product list single and bundle ${width} ${language}`);
+}
+
 async function checkRepricing(browser, width, height, language) {
   const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
@@ -253,7 +293,9 @@ async function checkRepricing(browser, width, height, language) {
     if (url.origin !== origin) return route.abort();
     const { pathname } = url;
     if (pathname.startsWith('/api/')) {
-      if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item] });
+      if (pathname === '/api/products') return route.fulfill({ json: [product] });
+      if (pathname === '/api/products/12') return route.fulfill({ json: product });
+      if (pathname === '/api/products/by-ids') return route.fulfill({ json: [item, product] });
       if (pathname === '/api/app/config') return route.fulfill({ json: { freeShippingThreshold: -1, defaultShippingFee: 30 } });
       if (pathname === '/api/payments/channels') return route.fulfill({ json: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }] });
       if (pathname.startsWith('/api/payments/')) payments.push(pathname);
@@ -269,6 +311,10 @@ async function checkRepricing(browser, width, height, language) {
   });
   await page.addInitScript(({ language, item, guestPaymentEmail }) => {
     localStorage.setItem('shop-language', language);
+    if (location.pathname === '/products') {
+      localStorage.setItem('currency', 'MXN');
+      return;
+    }
     localStorage.setItem('currency', language === 'en' ? 'USD' : 'MXN');
     localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
     localStorage.setItem('shop-guest-cart', JSON.stringify([{ id: 1, productId: item.id, productName: item.name,
@@ -302,6 +348,7 @@ async function checkRepricing(browser, width, height, language) {
   assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('checkoutGuestDraft'))?.shippingAddress), '88 Guest Road');
   assert.equal(await page.evaluate(() => sessionStorage.getItem('checkoutPendingOrder')), null);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0].quantity), 2);
+  await checkListPurchase(page, width, language, output);
   assert.deepEqual(payments, []);
   assert.deepEqual(errors, []);
   await page.close();

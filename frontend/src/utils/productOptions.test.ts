@@ -36,6 +36,13 @@ describe('productOptions', () => {
     ]);
   });
 
+  it('recovers missing option groups from SKU rows without duplicating choices', () => {
+    expect(getProductOptionGroups({ variants: [
+      { options: { Size: 'S', Color: 'Blue' }, price: 12 },
+      { options: { Size: 'S', Color: 'Red' }, price: 15 },
+    ] })).toEqual([{ name: 'Size', values: ['S'] }, { name: 'Color', values: ['Blue', 'Red'] }]);
+  });
+
   it('drops object-valued variant options and clamps negative stock', () => {
     const product = {
       variants: JSON.stringify([
