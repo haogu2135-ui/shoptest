@@ -1780,6 +1780,10 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
   color: #1c3a2f;
 }
 
+.order-management-page__modalEvidenceTable td {
+  overflow-wrap: anywhere;
+}
+
 .order-management-page__refundedSummary {
   padding: 8px 12px;
   border: 1px solid #d9e6df;
