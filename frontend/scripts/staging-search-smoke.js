@@ -4,8 +4,9 @@ const { chromium } = require('playwright');
 const origin = 'https://shoptest.petsanything.com';
 const locales = { zh: 'zh-CN', es: 'es-MX', en: 'en-US' };
 
-async function checkSearch(browser, language, query, name, category) {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 844 } });
+async function checkSearch(browser, language, query, name, category, width = 1366) {
+  const mobile = width < 768;
+  const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: mobile, hasTouch: mobile });
   page.setDefaultTimeout(15000);
   await page.addInitScript(lang => {
     localStorage.setItem('shop-language', lang);
@@ -30,14 +31,20 @@ async function checkSearch(browser, language, query, name, category) {
   }
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   const input = page.locator('.shop-nav__search input:visible').first();
-  await input.click();
+  if (mobile) await input.tap();
+  else await input.click();
   await page.locator('.shop-nav__suggestChip').filter({ hasText: category }).first().waitFor();
   await input.fill(query);
   await page.locator('.shop-nav__suggestOptionText').filter({ hasText: name }).first().waitFor();
-  await page.locator('.shop-nav__suggestProduct').filter({ hasText: name }).click();
+  const result = page.locator('.shop-nav__suggestProduct').filter({ hasText: name });
+  await result.waitFor();
+  const bounds = await result.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, 'Search result within viewport');
+  if (mobile) await result.tap();
+  else await result.click();
   await page.waitForURL(`${origin}/products/9101`);
   await page.getByText(name, { exact: true }).filter({ visible: true }).first().waitFor();
-  console.log(`PASS ${language}: ${query} -> ${name}`);
+  console.log(`PASS ${language} ${width}px: ${query} -> ${name}`);
   await page.close();
 }
 
@@ -47,6 +54,8 @@ async function checkSearch(browser, language, query, name, category) {
     await checkSearch(browser, 'zh', '智能喂食', '智能喂食入门套装', '喂食套装');
     await checkSearch(browser, 'es', 'alimentación', 'Paquete inicial de alimentacion inteligente', 'Paquetes de alimentacion');
     await checkSearch(browser, 'en', 'Smart Feeding', 'Smart Feeding Starter Bundle', 'Feeding Bundles');
+    await checkSearch(browser, 'es', 'alimentación', 'Paquete inicial de alimentacion inteligente', 'Paquetes de alimentacion', 320);
+    await checkSearch(browser, 'zh', '智能喂食', '智能喂食入门套装', '喂食套装', 390);
   } finally {
     await browser.close();
   }

@@ -26,7 +26,7 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-home-
 scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-search-smoke.js
 ```
 
-使用上述样例数据，在桌面浏览器依次检查中文、西语、英文热搜、关键词联想和商品跳转，包含带重音的西语输入。另核对中文分类“美容清洁套装”命中 9104 号商品，且列表总数与筛选计数一致。只读，不下单。
+使用上述样例数据，在桌面浏览器依次检查中文、西语、英文热搜、关键词联想和商品跳转，包含带重音的西语输入。另用 320 像素西语和 390 像素中文的模拟触摸视口检查联想项宽度及点按跳转。核对中文分类“美容清洁套装”命中 9104 号商品，且列表总数与筛选计数一致。只读，不下单。
 
 ## 测试站退货文案
 
