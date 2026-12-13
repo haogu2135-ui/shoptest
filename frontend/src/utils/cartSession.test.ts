@@ -18,6 +18,12 @@ describe('cartSession', () => {
     expect(readCheckoutCartItemIds()).toEqual([3, 4, -2]);
   });
 
+  it.each(['', 'not-json', '{}', '[0, null]'])('distinguishes broken selection %s from direct entry', raw => {
+    expect(readCheckoutCartItemIds()).toEqual([]);
+    sessionStorage.setItem('checkoutCartItemIds:guest', raw);
+    expect(readCheckoutCartItemIds()).toBeNull();
+  });
+
   it('clears the legacy checkout key when syncing current scoped ids', () => {
     sessionStorage.setItem('checkoutCartItemIds', JSON.stringify([9]));
 

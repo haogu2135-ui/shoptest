@@ -778,6 +778,7 @@
       "checkoutSyncFailed": "No se pudo continuar al pago porque las cantidades del carrito no se sincronizaron. Revisa el mensaje e inténtalo de nuevo.",
       "checkoutLineLimit": "Selecciona hasta {max} líneas del carrito por pedido. Compra el resto por separado.",
       "selectionSaveFailed": "No se pudo guardar tu selección. Permite el almacenamiento del sitio en tu navegador e inténtalo de nuevo.",
+      "selectionInvalid": "No se pudo leer tu selección. Vuelve al carrito y selecciona los artículos de nuevo.",
       "reviewAddedItems": "Se agregó al carrito. Revisa los artículos y las cantidades antes de pagar. No necesitas volver a agregarlos.",
       "increaseQuantity": "Aumentar cantidad",
       "decreaseQuantity": "Reducir cantidad",

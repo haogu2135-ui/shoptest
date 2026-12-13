@@ -1061,6 +1061,7 @@
       "checkoutSyncFailed": "购物车数量未同步，暂时无法继续结算。请查看提示后重试。",
       "checkoutLineLimit": "每单最多选择 {max} 行商品，请分批结算。",
       "selectionSaveFailed": "无法保存已选商品。请允许本站使用浏览器存储空间后重试。",
+      "selectionInvalid": "无法读取已选商品，请返回购物车重新选择。",
       "reviewAddedItems": "已加入购物车。请核对商品和数量后再结算，不必重复添加。",
       "increaseQuantity": "增加数量",
       "decreaseQuantity": "减少数量",

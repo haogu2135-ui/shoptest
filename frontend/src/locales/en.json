@@ -1157,6 +1157,7 @@
       "checkoutSyncFailed": "Checkout could not continue because cart quantities did not sync. Review the message and try again.",
       "checkoutLineLimit": "Select up to {max} cart lines per order. Check out the rest separately.",
       "selectionSaveFailed": "Could not save your selection. Allow browser storage for this site and try again.",
+      "selectionInvalid": "Could not read your selection. Return to your cart and select the items again.",
       "reviewAddedItems": "Added to your cart. Review the items and quantities before checkout. No need to add them again.",
       "increaseQuantity": "Increase quantity",
       "decreaseQuantity": "Decrease quantity",

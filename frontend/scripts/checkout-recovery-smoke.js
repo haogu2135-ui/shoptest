@@ -313,7 +313,7 @@ async function checkRepricing(browser, width, height, language) {
   });
   await page.addInitScript(({ language, item, guestPaymentEmail }) => {
     localStorage.setItem('shop-language', language);
-    if (location.pathname.startsWith('/products')) {
+    if (location.pathname.startsWith('/products') || sessionStorage.getItem('checkoutCartItemIds:guest') === 'broken') {
       localStorage.setItem('currency', 'MXN');
       return;
     }
@@ -374,6 +374,14 @@ async function checkRepricing(browser, width, height, language) {
   await buyNow();
   await page.waitForURL(`${origin}/cart`);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart')).find(line => line.productId === 78).quantity), 2);
+  await page.evaluate(() => sessionStorage.setItem('checkoutCartItemIds:guest', 'broken'));
+  await page.goto(`${origin}/checkout`, { waitUntil: 'domcontentloaded' });
+  const recovery = page.locator('[data-checkout-load-recovery]');
+  const cartCopy = require(`../src/locales/${language}.json`).pages.cart;
+  await recovery.getByText(cartCopy.selectionInvalid, { exact: true }).waitFor();
+  assert.equal(await page.locator('.checkout-page__submitButton').count(), 0);
+  await recovery.getByRole('button', { name: cartCopy.title, exact: true }).click();
+  await page.waitForURL(`${origin}/cart`);
   assert.equal(attempts.length, 2);
   console.log(`PASS guest buy now selection and merge ${width} ${language}`);
   assert.deepEqual(payments, []);

@@ -105,6 +105,12 @@ export const useCheckoutCartBootstrap = ({
 }: UseCheckoutCartBootstrapParams) => {
   useEffect(() => {
     const selectedCartItemIds = readCheckoutCartItemIds();
+    if (selectedCartItemIds === null) {
+      setCartItems([]);
+      setCartLoadError(t('pages.cart.selectionInvalid'));
+      setLoading(false);
+      return;
+    }
     const hasToken = hasAuthenticatedCartSession();
     let disposed = false;
     if (!hasToken) {

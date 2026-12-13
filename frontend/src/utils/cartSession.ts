@@ -60,14 +60,16 @@ export const readCheckoutCartItemIds = () => {
     const currentKey = getCheckoutCartItemIdsKey(token);
     const legacyTokenKey = token ? getTokenScopedCheckoutCartItemIdsKey(token) : null;
     const raw = getSessionStorageItem(currentKey)
-      || (legacyTokenKey && legacyTokenKey !== currentKey ? getSessionStorageItem(legacyTokenKey) : null)
-      || getSessionStorageItem(CHECKOUT_CART_ITEM_IDS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return [];
-    return normalizeCheckoutCartItemIds(parsed, !token);
+      ?? (legacyTokenKey && legacyTokenKey !== currentKey ? getSessionStorageItem(legacyTokenKey) : null)
+      ?? getSessionStorageItem(CHECKOUT_CART_ITEM_IDS_KEY);
+    if (raw === null) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const ids = normalizeCheckoutCartItemIds(parsed, !token);
+    return parsed.length && !ids.length ? null : ids;
   } catch (error) {
     reportNonBlockingError('cartSession.readCheckoutCartItemIds', error);
-    return [];
+    return null;
   }
 };
 
