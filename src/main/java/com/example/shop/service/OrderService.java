@@ -4387,7 +4387,10 @@ public class OrderService implements OrderModule {
             ));
             return refundedPayment;
         }
-        int updated = orderRepository.markRefunded(order.getId(), finalizeFromStatus, cleanedReason);
+        // A late capture may have used an earlier quote. Record the actual payment, not the revised order total.
+        int updated = reconciliationRefund && refundedPayment != null && refundedPayment.getAmount() != null
+                ? orderRepository.recordPartialRefund(order.getId(), finalizeFromStatus, "REFUNDED", cleanedReason, refundedPayment.getAmount())
+                : orderRepository.markRefunded(order.getId(), finalizeFromStatus, cleanedReason);
         if (updated == 0) {
             Order latest = orderRepository.findById(order.getId());
             if (latest != null && ("REFUNDED".equals(latest.getStatus()) || "RETURNED".equals(latest.getStatus()))) {

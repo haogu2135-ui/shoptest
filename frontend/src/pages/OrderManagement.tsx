@@ -1008,8 +1008,8 @@ const OrderManagement: React.FC = () => {
 
   const canRefundOrder = (order: Order) => {
     const status = normalizeStatusCode(order.status);
-    return (DIRECT_REFUND_ORDER_STATUSES.has(status) || RECONCILIATION_REFUND_ORDER_STATUSES.has(status))
-      && !isOrderRefunded(order);
+    return RECONCILIATION_REFUND_ORDER_STATUSES.has(status)
+      || (DIRECT_REFUND_ORDER_STATUSES.has(status) && !isOrderRefunded(order));
   };
 
   const openRefundModal = async (order: Order) => {
@@ -1156,7 +1156,7 @@ const OrderManagement: React.FC = () => {
   const candidates = refundPayments.filter(payment => ['PAID', 'RECONCILE_REQUIRED', 'REFUNDING'].includes(normalizeStatusCode(payment.status)));
   const settlement = reconciliationOrder && candidates.length === 1 ? candidates[0] : undefined;
   const verifiedSettlement = settlement && settlement.orderId === refundOrder?.id
-    && settlement.orderNo === refundOrder?.orderNo && (!settlement.currency || settlement.currency === BASE_CURRENCY)
+    && settlement.orderNo === refundOrder?.orderNo && settlement.currency === BASE_CURRENCY
     && ['RECONCILE_REQUIRED', 'REFUNDING'].includes(normalizeStatusCode(settlement.status))
     && Number.isFinite(settlement.amount) && settlement.amount > 0
     && Number.isFinite(settlement.refundedAmount) && Number(settlement.refundedAmount) >= 0

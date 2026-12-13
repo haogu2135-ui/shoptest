@@ -162,6 +162,38 @@ async function verify(browser, width, height, language) {
   assert.deepEqual(sent, [{ amount: 75.25, reason: order.returnReason, manualRefundReference: 'BANK-2', restock: true }]);
   assert.deepEqual(errors, []);
   console.log(`${width} ${language}: invalid amounts, duplicate reference, confirmation, layout and partial refund passed`);
+  const capture = { ...payment, orderNo: order.orderNo, status: 'RECONCILE_REQUIRED', currency: 'MXN',
+    amount: 180, transactionId: 'TX' + '7'.repeat(62), providerReference: 'REF' + '8'.repeat(125) };
+  fixtures['/api/admin/orders/page'].items = [{ ...order, status: 'CANCELLED' }];
+  const reopen = async payments => {
+    fixtures['/api/admin/orders/101/payments'] = payments;
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', action).first().click();
+    await modal.getByText(capture.transactionId, { exact: true }).first().waitFor();
+  };
+  await reopen([capture, { ...payment, id: 502 }]);
+  await modal.getByText(copy.refundVerifySettlement, { exact: true }).waitFor();
+  assert(await ack.isDisabled() && await submit.isDisabled());
+  await reopen([capture]);
+  const evidence = modal.getByText(capture.providerReference, { exact: true });
+  await evidence.scrollIntoViewIfNeeded();
+  assert.ok(await evidence.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 2));
+  const amounts = await modal.locator('[data-refund-settlement]').innerText();
+  assert.match(amounts, /199\.50/);
+  assert.match(amounts, /180\.00/);
+  assert.equal(await input.getAttribute('placeholder'), '130.00 MXN');
+  await input.fill('130.01');
+  assert(await ack.isDisabled() && await submit.isDisabled());
+  await input.fill('');
+  assert.match(await ack.getAttribute('aria-label'), /130\.00/);
+  await ack.check();
+  await submit.click();
+  await modal.waitFor({ state: 'hidden' });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].amount, 130);
+  assert.equal(sent[1].restock, false);
+  assert.deepEqual(errors, []);
+  console.log(`${width} ${language}: reconciliation identifiers, multiple captures and captured balance passed`);
   await page.close();
 }
 

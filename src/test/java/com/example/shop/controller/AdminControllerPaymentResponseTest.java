@@ -74,6 +74,9 @@ class AdminControllerPaymentResponseTest {
         Order order = new Order();
         order.setId(42L);
         Payment payment = refundedPayment();
+        payment.setProviderReference("ref-42");
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "paymentChannelConfig",
+                new com.example.shop.config.PaymentChannelConfig());
         Authentication authentication = adminAuthentication();
 
         when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_PAYMENT_PERMISSION)).thenReturn(true);
@@ -88,6 +91,8 @@ class AdminControllerPaymentResponseTest {
         assertEquals(200, response.getStatusCodeValue());
         assertNotNull(response.getBody());
         PaymentResponse body = response.getBody().get(0);
+        assertEquals("ref-42", body.getProviderReference());
+        assertEquals("MXN", body.getCurrency());
         assertEquals(payment.getId(), body.getId());
         assertEquals(payment.getRefundReference(), body.getRefundReference());
         assertNull(body.getPaymentUrl());
@@ -127,7 +132,7 @@ class AdminControllerPaymentResponseTest {
 
         assertEquals("RECONCILE_REQUIRED", response.getStatus());
         assertEquals("gateway-txn-visible", response.getTransactionId());
-        assertEquals("gateway-ref-visible", response.getProviderReference());
+        assertNull(response.getProviderReference());
         assertNull(response.getPaymentUrl());
         assertNull(response.getRefundReference());
     }

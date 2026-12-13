@@ -17,6 +17,7 @@ import com.example.shop.dto.CouponAdminSummaryResponse;
 import com.example.shop.dto.CouponUpsertRequest;
 import com.example.shop.dto.PetBirthdayCouponConfigRequest;
 import com.example.shop.dto.PaymentResponse;
+import com.example.shop.config.PaymentChannelConfig;
 import com.example.shop.dto.ProductAdminPageResponse;
 import com.example.shop.dto.ProductImportHistoryEntry;
 import com.example.shop.dto.ProductQuestionAdminSummaryResponse;
@@ -2248,6 +2249,9 @@ public class AdminController {
         return preview == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(preview);
     }
 
+    @Autowired(required = false)
+    private PaymentChannelConfig paymentChannelConfig;
+
     @GetMapping("/orders/{id}/payments")
     public ResponseEntity<List<PaymentResponse>> getOrderPayments(@PathVariable Long id,
                                                                   Authentication authentication,
@@ -2340,7 +2344,7 @@ public class AdminController {
             Payment payment = paymentService.syncPayment(paymentId);
             auditLogService.record("PAYMENT_SYNC", "SUCCESS", authentication, "PAYMENT", paymentId, request,
                     "Admin payment state synced", payment == null ? null : payment.getOrderNo());
-            return ResponseEntity.ok(PaymentResponse.from(payment));
+            return ResponseEntity.ok(paymentEvidence(payment));
         } catch (IllegalArgumentException | IllegalStateException e) {
             auditLogService.record("PAYMENT_SYNC", "FAILURE", authentication, "PAYMENT", paymentId, request,
                     e.getMessage(), existing.getOrderNo());
@@ -4518,7 +4522,17 @@ public class AdminController {
     }
 
     private List<PaymentResponse> paymentResponses(List<Payment> payments) {
-        return payments.stream().map(PaymentResponse::from).collect(Collectors.toList());
+        return payments.stream().map(this::paymentEvidence).collect(Collectors.toList());
+    }
+
+    private PaymentResponse paymentEvidence(Payment payment) {
+        String currency = paymentChannelConfig == null ? null : paymentChannelConfig.findConfigured(payment.getChannel())
+                .map(channel -> PaymentChannelConfig.settlementCurrency(channel, paymentChannelConfig.getDefaultCurrency()))
+                .orElse(null);
+        PaymentResponse response = PaymentResponse.from(payment, currency);
+        response.setProviderReference(payment.getProviderReference());
+        response.setRefundReference(payment.getRefundReference());
+        return response;
     }
 
     private String paymentMetadata(Payment payment) {

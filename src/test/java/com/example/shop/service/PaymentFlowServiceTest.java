@@ -2398,6 +2398,7 @@ class PaymentFlowServiceTest {
         order.setId(42L);
         order.setOrderNo("SO202605180001");
         order.setStatus("CANCELLED");
+        order.setTotalAmount(new BigDecimal("95.00"));
         Payment reconcilePayment = new Payment();
         reconcilePayment.setId(9L);
         reconcilePayment.setOrderId(42L);
@@ -2416,7 +2417,7 @@ class PaymentFlowServiceTest {
         when(runtimeConfig.getInt("order.return-reason-max-chars", 500)).thenReturn(500);
         when(orderRepository.findById(42L)).thenReturn(order);
         when(paymentRepository.findLatestReconcileRequiredByOrderId(42L)).thenReturn(reconcilePayment);
-        when(orderRepository.markRefunded(42L, "CANCELLED", "provider paid after local cancellation")).thenReturn(1);
+        when(orderRepository.recordPartialRefund(42L, "CANCELLED", "REFUNDED", "provider paid after local cancellation", new BigDecimal("88.00"))).thenReturn(1);
         when(refundService.refundPaidPayment(order, "provider paid after local cancellation", "BANK-REF-20260518")).thenReturn(refundedPayment);
 
         OrderService service = new OrderService();
@@ -2431,7 +2432,7 @@ class PaymentFlowServiceTest {
         assertEquals("REFUNDED", result.getStatus());
         InOrder inOrder = inOrder(orderRepository, refundService);
         inOrder.verify(refundService).refundPaidPayment(order, "provider paid after local cancellation", "BANK-REF-20260518");
-        inOrder.verify(orderRepository).markRefunded(42L, "CANCELLED", "provider paid after local cancellation");
+        inOrder.verify(orderRepository).recordPartialRefund(42L, "CANCELLED", "REFUNDED", "provider paid after local cancellation", new BigDecimal("88.00"));
     }
 
     @Test
