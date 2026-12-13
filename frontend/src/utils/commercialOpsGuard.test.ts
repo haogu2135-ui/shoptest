@@ -210,7 +210,7 @@ describe('commercial ops contracts', () => {
     expect(helpers).toContain('export const isPurchasable');
     expect(helpers).toContain('export const isFinalCheckoutOrderError');
     expect(helpers).toContain('export const mergeHydratableCheckoutFields');
-    expect(helpers).toContain('export const resolveGuestRestorePrice');
+    expect(helpers).toContain('export const restoreGuestCartLine');
     expect(helpers).toContain('export const parseCheckoutPendingOrderSnapshot');
     expect(helpers).toContain('export const parseCheckoutPaymentPollResult');
     expect(helpers).toContain('export const PAYMENT_STATUS_LABEL_KEYS');
@@ -227,7 +227,7 @@ describe('commercial ops contracts', () => {
     expect(helpers).toContain('export const normalizeCheckoutValidationMessage');
     expect(checkout).toContain('buildCheckoutValidationAnnouncement');
     expect(checkout).not.toContain('const buildCheckoutValidationAnnouncement = (');
-    expect(checkout).toContain('resolveGuestRestorePrice');
+    expect(helpers).toContain('const restorePrice = live.price');
     expect(checkout).toContain('parseCheckoutPendingOrderSnapshot');
     expect(checkout).not.toContain('const resolveGuestRestorePrice = (item: CartItem, product');
     expect(checkout).not.toContain('const parseCheckoutPendingOrderSnapshot = (raw: string | null)');

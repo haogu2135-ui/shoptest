@@ -20,7 +20,7 @@ jest.mock('../utils/cartSession', () => ({
   syncCheckoutCartItemIds: () => true,
 }));
 jest.mock('../utils/domEvents', () => ({ dispatchDomEvent: jest.fn() }));
-jest.mock('../utils/guestCart', () => ({ addGuestCartItem: jest.fn(), removeGuestCartItems: jest.fn() }));
+jest.mock('../utils/guestCart', () => ({ ...jest.requireActual('../utils/guestCart'), addGuestCartItem: jest.fn(), removeGuestCartItems: jest.fn() }));
 jest.mock('../utils/paymentRecovery', () => ({ navigateToCommercialPaymentUrl: jest.fn() }));
 jest.mock('../utils/checkoutHelpers', () => ({
   ...jest.requireActual('../utils/checkoutHelpers'),
@@ -68,13 +68,27 @@ test('does not double a submitted guest line that survived a failed storage clea
   const line = { ...params.cartItems[0], quantity: 2, selectedSpecs: 'Size=M' };
   params.submittedCartItemsRef.current = [line];
   params.readGuestCartSnapshot = () => [{ ...line }];
-  (productApi.getByIds as jest.Mock).mockResolvedValueOnce({ data: [{ id: line.productId, stock: 8 }] });
+  (productApi.getByIds as jest.Mock).mockResolvedValueOnce({ data: [{ id: line.productId, stock: 8, price: 10 }] });
   const { result } = renderHook(() => useCheckoutOrderActions(params));
   await act(async () => result.current.handleRollbackConfirm());
   expect(orderApi.cancelPending).toHaveBeenCalledWith(42, 'guest@example.com', 'SO-42');
   expect(addGuestCartItem).not.toHaveBeenCalled();
   expect(cartApi.addItem).not.toHaveBeenCalled();
   expect(params.showCheckoutMessage).toHaveBeenCalledWith('success', 'pages.checkout.rollbackPaymentSuccess');
+});
+
+test('does not restore a partial catalog when the second request fails', async () => {
+  const params = makeParams();
+  params.createdOrder = { id: 42, status: 'PENDING_PAYMENT' } as NonNullable<typeof params.createdOrder>;
+  params.submittedCartAuthenticated = false;
+  params.submittedCartItemsRef.current = Array.from({ length: 41 }, (_, i) => ({ ...params.cartItems[0], id: i + 1, productId: i + 1 }));
+  (productApi.getByIds as jest.Mock).mockResolvedValueOnce({ data: [{ id: 1, stock: 8, price: 10 }] })
+    .mockRejectedValueOnce(new Error('catalog offline'));
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await act(async () => result.current.handleRollbackConfirm());
+  expect(productApi.getByIds).toHaveBeenLastCalledWith([41], expect.objectContaining({ bypassCache: true }));
+  expect(addGuestCartItem).not.toHaveBeenCalled();
+  expect(params.showCheckoutMessage).toHaveBeenCalledWith('warning', 'pages.checkout.rollbackRestoreIncomplete');
 });
 
 test('never restores unrelated current cart items for an order without a snapshot', async () => {

@@ -255,6 +255,7 @@ jest.mock('../utils/paymentRecovery', () => ({
 }));
 
 jest.mock('../utils/guestCart', () => ({
+  ...jest.requireActual('../utils/guestCart'),
   addGuestCartItem: jest.fn(() => true),
 }));
 
@@ -601,7 +602,7 @@ describe('OrderTracking auto refresh', () => {
     expect(orderTrackingSource).toContain("t('common.subtotal')");
     expect(orderTrackingSource).toContain("t('pages.checkout.coupon')");
     expect(orderTrackingSource).toContain('buildGuestRestoreCartLine(');
-    expect(orderTrackingSource).toContain('productApi.getByIds(uniqueProductIds');
+    expect(orderTrackingSource).toContain('await loadGuestCartProducts(items.map(item => item.productId), { bypassCache: true })');
     expect(orderTrackingSource).toContain('onReorderTrackedItems');
     expect(orderTrackingSource).toContain("t('pages.profile.reorder')");
   });
