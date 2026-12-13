@@ -590,6 +590,7 @@ class PaymentFlowServiceTest {
         OrderService orderService = new OrderService();
         ReflectionTestUtils.setField(orderService, "orderRepository", orderRepository);
         ReflectionTestUtils.setField(orderService, "orderItemRepository", orderItemRepository);
+        ReflectionTestUtils.setField(orderService, "paymentRepository", paymentRepository);
         ReflectionTestUtils.setField(orderService, "couponService", couponService);
 
         PaymentService service = new PaymentService();
@@ -599,6 +600,7 @@ class PaymentFlowServiceTest {
         service.expireSinglePendingPayment(9L);
 
         InOrder inOrder = inOrder(orderRepository, paymentRepository);
+        inOrder.verify(paymentRepository).findCancellationBlockerForUpdate(42L);
         inOrder.verify(orderRepository).updateStatusIfCurrent(42L, "PENDING_PAYMENT", "CANCELLED");
         inOrder.verify(paymentRepository).markExpired(9L);
         inOrder.verify(paymentRepository).markPendingCancelledByOrderId(42L);
