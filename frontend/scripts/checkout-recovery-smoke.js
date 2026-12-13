@@ -278,7 +278,7 @@ async function checkRepricing(browser, width, height, language) {
   }, { language, item, guestPaymentEmail });
   const copy = require(`../src/locales/${language}.json`).pages.checkout;
   await page.goto(`${origin}/checkout`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.checkout-page__submitButton:enabled').first().click();
+  await page.locator('.checkout-page__mobilePayBar > button:visible:enabled, .checkout-page__submitButton:visible:enabled').first().click();
   const dialog = page.getByRole('dialog').filter({ hasText: copy.totalChanged });
   await dialog.waitFor();
   assert.equal(attempts.length, 1);

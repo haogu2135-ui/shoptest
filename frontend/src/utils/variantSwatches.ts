@@ -1,4 +1,12 @@
-import type { ProductVariant } from '../types';
+import type { ProductPublic, ProductVariant } from '../types';
+
+export const buildVariantCartProduct = (product: ProductPublic, variant: ProductVariant): ProductPublic => ({
+  ...product,
+  price: variant.price,
+  effectivePrice: variant.price,
+  stock: variant.stock ?? product.stock,
+  imageUrl: variant.imageUrl || product.imageUrl,
+});
 
 export const MAX_CARD_VARIANT_SWATCHES = 4;
 

@@ -189,7 +189,7 @@ export const useProductListProductActions = ({
     prefetchProduct(product.id);
   }, [prefetchProduct, setPreviewProduct]);
 
-  const submitQuickAdd = useCallback(async () => {
+  const submitQuickAdd = useCallback(async (mode: 'once' | 'bundle' = 'once') => {
     if (!mountedRef.current || !quickAddProduct) return;
     if (quickAddSubmitting || quickAddSubmittingRef.current) return;
     const missingOption = quickAddOptionGroups.find((group) => !quickAddOptions[group.name]);
@@ -201,7 +201,11 @@ export const useProductListProductActions = ({
       announceAccessibleMessage(t('pages.productDetail.variantUnavailable'), 'warning');
       return;
     }
-    const bundleInfo = getBundleInfo(quickAddProduct);
+    const bundleInfo = mode === 'bundle' ? getBundleInfo(quickAddProduct) : null;
+    if (mode === 'bundle' && !bundleInfo) {
+      announceAccessibleMessage(t('pages.productList.quickAddUnavailable'), 'warning');
+      return;
+    }
     const unitStock = quickAddVariant?.stock ?? quickAddProduct.stock;
     const selectedStock = bundleInfo ? getBundleStock(quickAddProduct, unitStock) : unitStock;
     if (selectedStock !== undefined && selectedStock <= 0) {

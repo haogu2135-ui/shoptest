@@ -9,6 +9,7 @@ const mockTranslate = (key: string, params?: Record<string, string | number>) =>
 
 const sampleProduct: ProductPublic = {
   id: 42,
+  categoryId: 1,
   name: 'Orthopedic Pet Bed',
   description: 'Supportive memory foam bed.',
   price: 59.99,
@@ -81,6 +82,6 @@ describe('ProductListPreviewModal', () => {
 
     const primaryBtn = screen.getByRole('button', { name: /pages\.productList\.quickAdd/i });
     fireEvent.click(primaryBtn);
-    expect(onPrimary).toHaveBeenCalledWith(expect.anything(), sampleProduct, { Size: 'L' });
+    expect(onPrimary).toHaveBeenCalledWith(expect.anything(), sampleProduct, sampleProduct.variants![1]);
   });
 });

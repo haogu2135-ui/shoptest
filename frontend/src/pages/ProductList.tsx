@@ -442,8 +442,8 @@ const ProductList: React.FC = () => {
     );
   }, [quickAddOptions, quickAddVariants]);
   const quickAddPrice = useMemo(
-    () => quickAddBundleInfo?.price ?? quickAddVariant?.price ?? (quickAddProduct ? getPrice(quickAddProduct) : 0),
-    [quickAddBundleInfo, quickAddProduct, quickAddVariant],
+    () => quickAddVariant?.price ?? (quickAddProduct ? getPrice(quickAddProduct) : 0),
+    [quickAddProduct, quickAddVariant],
   );
   const quickAddMissingOption = useMemo(
     () => quickAddOptionGroups.find((group) => !quickAddOptions[group.name]),

@@ -169,7 +169,7 @@ describe('useProductListProductActions lifecycle', () => {
     const params = createParams({ quickAddProduct: { ...product, bundle: { enabled: true, stockUnits: 7 } } });
     const ref = React.createRef<ProductListActions>();
     render(<ActionProbe ref={ref} params={params} />);
-    await act(async () => { await ref.current?.submitQuickAdd(); });
+    await act(async () => { await ref.current?.submitQuickAdd('bundle'); });
     expect(mockAnnounce).toHaveBeenCalledWith('pages.productDetail.insufficientStock', 'error');
     expect(mockAddItem).not.toHaveBeenCalled();
     expect(addGuestCartItem).not.toHaveBeenCalled();

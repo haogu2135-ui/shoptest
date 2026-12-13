@@ -3,11 +3,12 @@ import ShopButton from '../components/ShopButton';
 import ShopModal from '../components/ShopModal';
 import ShopRate from '../components/ShopRate';
 import ShopSelect from '../components/ShopSelect';
+import ShopSegmented from '../components/ShopSegmented';
 import ShopTag from '../components/ShopTag';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import type { ProductPublic as Product, ProductVariant } from '../types';
 import type { Language } from '../i18n';
-import { getBundleInfo } from '../utils/bundle';
+import { getBundleInfo, getBundleStock } from '../utils/bundle';
 import { getLocalizedOptionLabel } from '../utils/localizedProductOptions';
 import {
   getProductOptionGroups,
@@ -38,7 +39,7 @@ export type ProductListQuickAddModalProps = {
   formatMoney: (value?: number | null) => string;
   language: Language | string;
   onClose: () => void;
-  onOk: () => void | Promise<void>;
+  onOk: (mode: 'once' | 'bundle') => void | Promise<void>;
   onResetOptions: () => void;
   onSelectOption: (groupName: string, value: string) => void;
   options: Record<string, string>;
@@ -59,7 +60,7 @@ export type ProductListQuickAddModalProps = {
 export type ProductListPreviewModalProps = {
   formatMoney: (value?: number | null) => string;
   onClose: () => void;
-  onPrimary: (event: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => void;
+  onPrimary: (event: React.MouseEvent, product: Product, variant?: ProductVariant) => void;
   onStockAlert: (event: React.MouseEvent, product: Product, stockAlerted: boolean) => void;
   onViewDetails: (productId: number) => void;
   onWishlistToggle: (event: React.MouseEvent, product: Product) => void;
@@ -564,7 +565,7 @@ export const ProductListPreviewModal: React.FC<ProductListPreviewModalProps> = (
                   icon={<ShopIcon path={SI.cart} />}
                   aria-label={primaryActionLabel}
                   title={primaryActionLabel}
-                  onClick={(event) => onPrimary(event, product, selectedVariant?.options)}
+                  onClick={(event) => onPrimary(event, product, selectedVariant ?? undefined)}
                 >
                   {primaryLabel}
                 </ShopButton>
@@ -599,7 +600,7 @@ export type ProductListModalsProps = {
   onClosePreview: () => void;
   onCloseQuickAdd: () => void;
   onPreviewPrimary: (event: React.MouseEvent, product: Product, initialOptions?: Record<string, string>) => void;
-  onQuickAddOk: () => void | Promise<void>;
+  onQuickAddOk: ProductListQuickAddModalProps['onOk'];
   onResetQuickAddOptions: () => void;
   onSelectQuickAddOption: (groupName: string, value: string) => void;
   onStockAlert: (event: React.MouseEvent, product: Product, stockAlerted: boolean) => void;
@@ -631,6 +632,7 @@ export type ProductListModalsProps = {
 export const ProductListModals: React.FC<ProductListModalsProps> = (props) => (
   <>
     <ProductListQuickAddModal
+      key={props.quickAddProduct?.id ?? 'closed'}
       bundleInfo={props.quickAddBundleInfo}
       formatMoney={props.formatMoney}
       invalidSelection={props.quickAddInvalidSelection}
@@ -654,7 +656,7 @@ export const ProductListModals: React.FC<ProductListModalsProps> = (props) => (
     <ProductListPreviewModal
       formatMoney={props.formatMoney}
       onClose={props.onClosePreview}
-      onPrimary={props.onPreviewPrimary}
+      onPrimary={(event, product, variant) => props.onPreviewPrimary(event, product, variant?.options)}
       onStockAlert={props.onStockAlert}
       onViewDetails={props.onViewDetails}
       onWishlistToggle={props.onWishlistToggle}

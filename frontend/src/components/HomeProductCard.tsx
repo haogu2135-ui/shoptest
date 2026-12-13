@@ -9,6 +9,7 @@ import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
   MAX_CARD_VARIANT_SWATCHES,
   buildVariantQueryParam,
+  buildVariantCartProduct,
   buildVariantSelectedSpecs,
   getVisibleVariantSwatches,
   resolveVariantSwatchColor,
@@ -200,13 +201,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
   const previewActionLabel = `${t('pages.productList.quickPreview')}: ${card.productName}`;
   const compareActionLabel = `${isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}: ${card.productName}`;
   const quickAddProductTarget: Product = selectedVariant
-    ? {
-        ...product,
-        price: selectedVariant.price,
-        effectivePrice: selectedVariant.price,
-        stock: selectedVariant.stock ?? product.stock,
-        imageUrl: selectedVariant.imageUrl || product.imageUrl,
-      }
+    ? buildVariantCartProduct(product, selectedVariant)
     : product;
   const quickAddOptions: HomeQuickAddOptions | undefined = selectedVariant
     ? {

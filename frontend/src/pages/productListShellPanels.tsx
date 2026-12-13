@@ -149,7 +149,7 @@ export type ProductListMainShellProps = {
   handleBackToTop: () => void;
   setPreviewProduct: React.Dispatch<React.SetStateAction<Product | null>>;
   setQuickAddProduct: React.Dispatch<React.SetStateAction<Product | null>>;
-  submitQuickAdd: () => void | Promise<void>;
+  submitQuickAdd: ProductListModalsProps['onQuickAddOk'];
   setQuickAddOptions: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   selectQuickAddOption: (groupName: string, value: string) => void;
   previewProductName: string;

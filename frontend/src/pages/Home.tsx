@@ -7,6 +7,8 @@ import { getCategoryPath, getDisplayCategoryRoots } from '../utils/categoryTree'
 import { buildProductListBadges } from './productListHelpers';
 import { clearProductViewHistory, loadProductViewPreferences } from '../utils/productViewPreferences';
 import { needsOptionSelection } from '../utils/productOptions';
+import { buildVariantCartProduct, buildVariantSelectedSpecs } from '../utils/variantSwatches';
+import type { ProductVariant } from '../types';
 import { buildLoginUrl, buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
 import { loadGuestSupportContext } from '../utils/guestSupportContext';
@@ -397,10 +399,11 @@ const Home: React.FC = () => {
   const handlePreviewPrimary = useCallback((
     event: React.MouseEvent,
     product: Product,
-    initialOptions?: Record<string, string>,
+    variant?: ProductVariant,
   ) => {
     setPreviewProduct(null);
-    void handleQuickAddToCart(event, product, { selectedSpecs: initialOptions });
+    void handleQuickAddToCart(event, variant ? buildVariantCartProduct(product, variant) : product,
+      variant ? { selectedSpecs: buildVariantSelectedSpecs(variant) } : undefined);
   }, [handleQuickAddToCart]);
 
 
