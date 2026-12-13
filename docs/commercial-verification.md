@@ -20,6 +20,14 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-home-
 
 首页主推商品须为上述样例套装。使用 320、390、768、1366 像素视口检查三语标题、首屏文案与按钮尺寸。点击推荐区的规格选择按钮后，核对详情页商品名称和套装状态，确认未直接将单品加入访客购物车。
 
+## 套装购买方式
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-choice-smoke.js
+```
+
+使用有库存的 9101 和 9102 号样例商品。中文桌面与西语手机模拟视口各检查比价、浏览历史、空购物车推荐和到货提醒。脚本在临时访客会话中预置浏览记录及本地提醒，不创建账户或订单。检查套装比价、差异筛选、批量加购禁用，以及跳转后切换套装和单品的价格与购物车状态。发布前可设置 `SHOPTEST_CHOICE_BUILD` 指向候选构建的绝对路径，让浏览器使用本地 HTML、JS、CSS 和真实测试站 API；发布后需去掉该变量复测。
+
 ## 测试站搜索
 
 ```sh
