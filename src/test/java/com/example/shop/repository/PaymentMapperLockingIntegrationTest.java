@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class PaymentMapperLockingIntegrationTest {
     @Test
@@ -32,7 +33,9 @@ class PaymentMapperLockingIntegrationTest {
             statement.execute("INSERT INTO payments (id, order_id, status, expires_at) VALUES "
                     + "(1, 42, 'PENDING', DATEADD('MINUTE', 10, CURRENT_TIMESTAMP)), "
                     + "(2, 42, 'PENDING', DATEADD('MINUTE', -10, CURRENT_TIMESTAMP)), "
-                    + "(3, 42, 'PENDING', NULL), (4, 42, 'PAID', NULL), (5, 43, 'PENDING', NULL)");
+                    + "(3, 42, 'PENDING', NULL), (4, 42, 'PAID', NULL), (5, 43, 'PENDING', NULL), "
+                    + "(6, 44, 'RECONCILE_REQUIRED', NULL), (7, 45, 'REFUNDING', NULL), (8, 46, 'REFUNDED', NULL), "
+                    + "(9, 43, 'FAILED', NULL), (10, 43, 'EXPIRED', NULL), (11, 42, 'CANCELLED', NULL)");
         }
         Environment environment = new Environment("test", new JdbcTransactionFactory(), dataSource);
         Configuration configuration = new Configuration(environment);
@@ -45,6 +48,12 @@ class PaymentMapperLockingIntegrationTest {
             List<Long> ids = session.getMapper(PaymentRepository.class).findActivePendingByOrderIdForUpdate(42L)
                     .stream().map(Payment::getId).sorted().collect(Collectors.toList());
             assertEquals(List.of(1L, 3L), ids);
+            PaymentRepository payments = session.getMapper(PaymentRepository.class);
+            assertEquals("PAID", payments.findCancellationBlockerForUpdate(42L));
+            assertNull(payments.findCancellationBlockerForUpdate(43L));
+            assertEquals("RECONCILE_REQUIRED", payments.findCancellationBlockerForUpdate(44L));
+            assertEquals("REFUNDING", payments.findCancellationBlockerForUpdate(45L));
+            assertEquals("REFUNDED", payments.findCancellationBlockerForUpdate(46L));
             session.rollback();
         }
     }

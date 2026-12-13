@@ -842,10 +842,13 @@ public class OrderService implements OrderModule {
                 ? 1
                 : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, selectedSpecs));
         int variantQuantity = quantity;
-        Integer variantStockBefore = (product.getStock() == null && productVariantService != null)
-                ? productVariantService.resolveStock(product, selectedSpecs)
-                : null;
-        quantity = quantity * unitsPerQuantity;
+        // Ledger entries are per product in physical units, including loose units left over from bundles.
+        Integer variantStockBefore = product.getStock() == null
+                ? ProductVariantService.resolveTotalSellableStock(product) : null;
+        if (quantity > Integer.MAX_VALUE / unitsPerQuantity) {
+            throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
+        }
+        quantity *= unitsPerQuantity;
         if (product.getStock() != null) {
             int currentStock = product.getStock();
             if (currentStock < quantity) {
@@ -872,11 +875,11 @@ public class OrderService implements OrderModule {
             throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
         }
         if (product.getStock() == null && reservedVariantStock) {
-            int stockBefore = variantStockBefore != null ? variantStockBefore : variantQuantity;
-            int stockAfter = Math.max(0, stockBefore - variantQuantity);
+            int stockBefore = variantStockBefore != null ? variantStockBefore : quantity;
+            int stockAfter = Math.max(0, stockBefore - quantity);
             bufferOrRecordOrderReserveMovement(
                     product.getId(),
-                    -variantQuantity,
+                    -quantity,
                     stockBefore,
                     stockAfter,
                     "Order variant stock reservation");
@@ -4799,7 +4802,9 @@ public class OrderService implements OrderModule {
                 logMissingStockRestorationItems(entry.getValue());
                 continue;
             }
-            int stockBefore = product.getStock() == null ? 0 : product.getStock();
+            Integer available = product.getStock() == null
+                    ? ProductVariantService.resolveTotalSellableStock(product) : product.getStock();
+            int stockBefore = available == null ? 0 : available;
             int totalScalarUnits = 0;
             for (OrderItem item : entry.getValue()) {
                 boolean restoredVariantStock = productVariantService.increaseVariantStock(
@@ -4810,17 +4815,17 @@ public class OrderService implements OrderModule {
                 int unitsPerQuantity = productVariantService == null
                         ? 1
                         : Math.max(1, productVariantService.resolveStockUnitsPerQuantity(product, item.getSelectedSpecs()));
-                int scalarUnits = item.getQuantity() * unitsPerQuantity;
-                totalScalarUnits += scalarUnits;
+                int scalarUnits = Math.multiplyExact(item.getQuantity(), unitsPerQuantity);
+                totalScalarUnits = Math.addExact(totalScalarUnits, scalarUnits);
                 if (product.getStock() != null) {
-                    product.setStock(product.getStock() + scalarUnits);
+                    product.setStock(Math.addExact(product.getStock(), scalarUnits));
                 } else if (!restoredVariantStock) {
                     product.setStock(scalarUnits);
                 }
             }
             productRepository.save(product);
             if (totalScalarUnits > 0) {
-                int stockAfter = product.getStock() == null ? stockBefore + totalScalarUnits : product.getStock();
+                int stockAfter = product.getStock() == null ? Math.addExact(stockBefore, totalScalarUnits) : product.getStock();
                 if (stockBefore <= 0 && stockAfter > 0) {
                     recordRestockedFromZeroProductId(product.getId());
                 }

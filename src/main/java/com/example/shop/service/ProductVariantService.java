@@ -282,7 +282,7 @@ public class ProductVariantService {
         if (!selected.isPresent()) {
             return false;
         }
-        int unitsToDeduct = quantity * resolveStockUnitsPerQuantity(product, selectedSpecs);
+        int unitsToDeduct = Math.multiplyExact(quantity, resolveStockUnitsPerQuantity(product, selectedSpecs));
         Map<String, Object> variant = selected.get();
         Integer stock = integerValue(variant.get("stock"));
         if (stock == null || stock < unitsToDeduct) {
@@ -302,10 +302,10 @@ public class ProductVariantService {
         if (!selected.isPresent()) {
             return false;
         }
-        int unitsToRestore = quantity * resolveStockUnitsPerQuantity(product, selectedSpecs);
+        int unitsToRestore = Math.multiplyExact(quantity, resolveStockUnitsPerQuantity(product, selectedSpecs));
         Map<String, Object> variant = selected.get();
         Integer stock = integerValue(variant.get("stock"));
-        variant.put("stock", (stock == null ? 0 : stock) + unitsToRestore);
+        variant.put("stock", Math.addExact(stock == null ? 0 : stock, unitsToRestore));
         writeVariants(product, variants);
         return true;
     }

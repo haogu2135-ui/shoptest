@@ -311,6 +311,42 @@ class Round8CommerceCoreHardeningTest {
                 argThat(o -> o != null && Long.valueOf(931L).equals(o.getId())), isNull(), eq("ext-re_ext_931"));
     }
 
+    @Test
+    void variantBundleLedgerBalancesPhysicalUnitsAcrossReservationAndRestock() {
+        ProductRepository products = mock(ProductRepository.class);
+        InventoryStockLedgerService ledger = mock(InventoryStockLedgerService.class);
+        StockAlertService alerts = mock(StockAlertService.class);
+        OrderService orders = new OrderService();
+        ReflectionTestUtils.setField(orders, "productRepository", products);
+        ReflectionTestUtils.setField(orders, "productVariantService", new ProductVariantService());
+        ReflectionTestUtils.setField(orders, "inventoryStockLedgerService", ledger);
+        ReflectionTestUtils.setField(orders, "stockAlertService", alerts);
+        Product product = new Product();
+        product.setId(602L);
+        product.setStock(null);
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.stockUnits", "3"));
+        product.setVariantsList(List.of(
+                Map.of("options", Map.of("Size", "M"), "stock", 7),
+                Map.of("options", Map.of("Size", "L"), "stock", 2)));
+        when(products.findByIdForUpdate(602L)).thenReturn(product);
+        String specs = "{\"Size\":\"M\",\"_purchaseMode\":\"bundle\"}";
+        ReflectionTestUtils.invokeMethod(orders, "reserveProductStock", product, specs, 2);
+        assertEquals(3, ProductVariantService.resolveTotalSellableStock(product));
+        verify(ledger).recordMovement(eq(602L), eq("ORDER_RESERVE"), eq(-6), eq(9), eq(3),
+                eq("ORDER"), isNull(), eq("CHECKOUT"), anyString());
+
+        OrderItem item = new OrderItem();
+        item.setOrderId(7777L);
+        item.setProductId(602L);
+        item.setQuantity(2);
+        item.setSelectedSpecs(specs);
+        ReflectionTestUtils.invokeMethod(orders, "restoreStock", List.of(item));
+        assertEquals(9, ProductVariantService.resolveTotalSellableStock(product));
+        verify(ledger).recordMovement(eq(602L), eq("ORDER_RESTOCK"), eq(6), eq(3), eq(9),
+                eq("ORDER"), eq("7777"), eq("SYSTEM"), anyString());
+        verify(alerts, never()).notifyRestockedProducts(any());
+    }
+
     // --- #328.4 / #329.3 / #330.3: Buffered ORDER_RESERVE with orderId, findStockById + stockAlertService, SECKILL ledger & inline variants ---
 
     @Test
@@ -351,6 +387,7 @@ class Round8CommerceCoreHardeningTest {
         variantOnlyProduct.setName("Collar");
         variantOnlyProduct.setStatus("ACTIVE");
         variantOnlyProduct.setStock(null);
+        variantOnlyProduct.setVariantsList(List.of(Map.of("options", Map.of("Size", "M"), "stock", 4)));
         variantOnlyProduct.setPrice(new BigDecimal("80.00"));
 
         CartItem item1 = new CartItem();

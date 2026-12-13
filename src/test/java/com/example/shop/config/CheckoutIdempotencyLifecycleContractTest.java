@@ -30,6 +30,18 @@ class CheckoutIdempotencyLifecycleContractTest {
     }
 
     @Test
+    void retryClearsKeyOnlyAfterCreatingPaymentForExistingOrder() throws IOException {
+        String source = Files.readString(CHECKOUT_ACTIONS_SOURCE);
+        int start = source.indexOf("const retryCreatePayment = async () => {");
+        int end = source.indexOf("\n  };", start);
+        assertTrue(start >= 0 && end > start);
+        String retry = source.substring(start, end);
+        int create = retry.indexOf("await paymentApi.create(createdOrder.id,");
+        int clear = retry.indexOf("clearCheckoutIdempotencyKey();");
+        assertTrue(create >= 0 && clear > create && clear < retry.indexOf("} catch"));
+    }
+
+    @Test
     void checkoutPersistsPendingOrderBeforeClearingCartSelection() throws IOException {
         String actionsSource = Files.readString(CHECKOUT_ACTIONS_SOURCE);
         int persistIndex = pendingOrderPersistIndex(actionsSource);
