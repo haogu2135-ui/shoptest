@@ -1,5 +1,4 @@
 import type { CartItem, ProductPublic, ProductVariant } from '../types';
-import { productApi } from '../api';
 import { createLocalId } from './localIds';
 import { dispatchDomEvent } from './domEvents';
 import { getLocalStorageItem, setLocalStorageItem } from './safeStorage';
@@ -429,6 +428,8 @@ export const reconcileGuestCartWithProducts = async (
     return initialItems;
   }
 
+  // Local cart operations also run during auth cleanup, before the API is initialized.
+  const { productApi } = await import('../api');
   const productById = new Map<number, ProductPublic>();
   for (let start = 0; start < uniqueProductIds.length; start += PRODUCT_RECONCILE_BATCH_SIZE) {
     if (options?.signal?.aborted) {

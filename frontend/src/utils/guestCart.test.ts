@@ -424,12 +424,16 @@ describe('guestCart', () => {
       const second = addGuestCartItem({ id: 402, name: 'Toy B', price: 12, stock: 5 }, 1);
       if (!first || !second) throw new Error('Expected guest cart items');
 
-      let resolveFetch: (value: { data: unknown[] }) => void = () => undefined;
+      let resolveFetch!: (value: { data: unknown[] }) => void;
+      let markStarted!: () => void;
+      const started = new Promise<void>(resolve => { markStarted = resolve; });
       (productApi.getByIds as jest.Mock).mockImplementationOnce(() => new Promise<{ data: unknown[] }>((resolve) => {
         resolveFetch = resolve;
+        markStarted();
       }));
 
       const promise = reconcileGuestCartWithProducts();
+      await started;
       removeGuestCartItem(first.id);
       resolveFetch({
         data: [
