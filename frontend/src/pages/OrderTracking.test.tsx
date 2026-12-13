@@ -294,6 +294,11 @@ const makeTrackResponse = (order: Record<string, unknown>) => ({
 });
 
 describe('OrderTracking mobile next-action layout', () => {
+  it.each(['zh', 'es', 'en'])('distinguishes browsing from adding an old order to the cart in %s', language => {
+    const { orderTracking, profile } = require(`../locales/${language}.json`).pages;
+    expect(orderTracking.shopAgain.trim()).not.toEqual(profile.reorder.trim());
+  });
+
   it('uses localized return-request modal copy instead of stale ReturnManagement literals', () => {
     const orderTrackingSource = readOrderTrackingSource();
     const profileSource = readProfileSource();

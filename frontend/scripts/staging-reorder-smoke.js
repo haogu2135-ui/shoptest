@@ -51,7 +51,7 @@ async function checkReorder(browser, lang, width) {
   await form.locator('input[inputmode=text]').fill(order.orderNo);
   await form.locator('input[inputmode=email]').fill('reorder@example.invalid');
   await form.locator('button[type=submit]').click();
-  const reorder = page.getByRole('button', { name: labels.reorder }).first();
+  const reorder = page.getByRole('button', { name: labels.reorder });
   await reorder.waitFor();
   const seed = { ...item, id: -1, quantity: packs - 1, stock: packs, productStatus: 'ACTIVE' };
   await page.evaluate(seed => localStorage.setItem('shop-guest-cart', JSON.stringify([seed])), seed);
