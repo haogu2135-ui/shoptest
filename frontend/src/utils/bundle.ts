@@ -2,6 +2,16 @@ import type { ProductBundleItem, ProductPublic } from '../types';
 
 const MAX_BUNDLE_ITEM_QUANTITY = 99;
 
+export const previewBundleInventory = (
+  items: Array<{ name?: unknown; quantity?: unknown }>, override: number | null | undefined, stocks: number[],
+) => {
+  const automatic = items.reduce((sum, row) => String(row?.name || '').trim()
+    ? sum + normalizeBundleQuantity(row.quantity) : sum, 0);
+  const units = override ?? automatic;
+  const available = units > 0 ? stocks.reduce((sum, stock) => sum + Math.floor(Math.max(0, stock) / units), 0) : 0;
+  return { automatic, units, available };
+};
+
 export const getBundleStock = (product: ProductPublic, stock?: number) => {
   if (stock == null) return undefined;
   const configured = Number(product.bundle?.stockUnits ?? product.specifications?.['bundle.stockUnits']);

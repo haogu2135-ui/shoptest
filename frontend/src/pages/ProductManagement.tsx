@@ -38,6 +38,7 @@ import ProductRichDetailEditor from '../components/ProductRichDetailEditor';
 import ProductRichDetail, { isHttpMediaUrl } from '../components/ProductRichDetail';
 import { useMarket } from '../hooks/useMarket';
 import { BASE_CURRENCY } from '../utils/market';
+import { previewBundleInventory } from '../utils/bundle';
 import { useDebounce } from '../hooks/useDebounce';
 import { productImageFallback, resolveProductImage } from '../utils/productMedia';
 import { csvRow } from '../utils/csvExport';
@@ -157,6 +158,7 @@ type ProductFormValues = Partial<Omit<
   bundleEnabled?: boolean;
   bundleTitle?: unknown;
   bundlePrice?: unknown;
+  bundleStockUnits?: number | null;
   bundleItems?: ProductBundleItemFormRow[];
   limitedTimeRange?: [Dayjs | null | undefined, Dayjs | null | undefined];
   tag?: string | string[] | null;
@@ -296,6 +298,7 @@ const getProductAdminSpecs = (product: Product) => {
     specs['bundle.enabled'] = 'true';
     if (bundle.title) specs['bundle.title'] = String(bundle.title);
     if (bundle.price) specs['bundle.price'] = String(bundle.price);
+    if (bundle.stockUnits && !bundle.stockUnitsAutomatic) specs['bundle.stockUnits'] = String(bundle.stockUnits);
     if (Array.isArray(bundle.items) && bundle.items.length > 0) specs['bundle.items'] = JSON.stringify(bundle.items);
   }
   return specs;
@@ -855,6 +858,8 @@ const ProductManagement: React.FC = () => {
   const previewFreeShipping = Form.useWatch('freeShipping', form);
   const previewVariants = Form.useWatch('variants', form);
   const bundleEnabledWatch = Boolean(Form.useWatch('bundleEnabled', form));
+  const previewBundleItems = Form.useWatch('bundleItems', form);
+  const previewBundleUnits = Form.useWatch('bundleStockUnits', form);
   const previewLimitedTimePrice = Form.useWatch('limitedTimePrice', form);
   const previewLimitedTimeRange = Form.useWatch('limitedTimeRange', form);
   const [variantQuickFillPrice, setVariantQuickFillPrice] = useState<number | null>(null);
@@ -935,8 +940,10 @@ const ProductManagement: React.FC = () => {
       .filter((price) => price > 0);
     const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
     const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
-    return { count: validRows.length, totalStock, minPrice, maxPrice };
+    return { count: validRows.length, totalStock, minPrice, maxPrice, stocks: validRows.map(row => toSafeNumber(row.stock)) };
   }, [previewVariants]);
+  const bundleInventory = previewBundleInventory(previewBundleItems || [], previewBundleUnits,
+    variantSummary.count ? variantSummary.stocks : [toSafeNumber(previewStock)]);
 
   const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
   const flatCategories = useMemo(() => flattenCategoryTree(categoryTree), [categoryTree]);
@@ -1408,6 +1415,7 @@ const ProductManagement: React.FC = () => {
       bundleEnabled,
       bundleTitle,
       bundlePrice,
+      bundleStockUnits: specsObj['bundle.stockUnits'] ? Number(specsObj['bundle.stockUnits']) : null,
       bundleItems,
       localizedContent,
       detailContent: detailContent.length > 0 ? detailContent : [emptyDetailBlock],
@@ -1784,8 +1792,13 @@ const ProductManagement: React.FC = () => {
         const bundleItems: Array<{ name: string; quantity: number }> = [];
         for (const item of (values.bundleItems || [])) {
           const name = String(item?.name || '').trim();
-          const quantity = Number(item?.quantity || 1);
-          if (name && quantity > 0) bundleItems.push({ name, quantity });
+          if (!name) continue;
+          const quantity = Number(item?.quantity ?? 1);
+          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+            message.error(t('bundle.invalidQuantity'));
+            return;
+          }
+          bundleItems.push({ name, quantity });
         }
         const bundlePriceNum = Number(values.bundlePrice || 0);
         if (bundleItems.length === 0 || !Number.isFinite(bundlePriceNum) || bundlePriceNum <= 0) {
@@ -1796,6 +1809,17 @@ const ProductManagement: React.FC = () => {
         specs['bundle.title'] = String(values.bundleTitle || values.name || '').trim();
         specs['bundle.price'] = String(bundlePriceNum.toFixed(2));
         specs['bundle.items'] = JSON.stringify(bundleItems);
+        if (values.bundleStockUnits != null) {
+          if (!Number.isInteger(values.bundleStockUnits) || values.bundleStockUnits < 1 || values.bundleStockUnits > 2147483647) {
+            message.error(t('bundle.invalidStockUnits'));
+            return;
+          }
+          specs['bundle.stockUnits'] = String(values.bundleStockUnits);
+        }
+        if (specs['bundle.items'].length > 1000 || Object.keys(specs).length > 80) {
+          message.error(t('bundle.tooLong'));
+          return;
+        }
       }
       const variants: Array<{
         sku?: string;
@@ -1831,6 +1855,7 @@ const ProductManagement: React.FC = () => {
         bundleEnabled: _bundleEnabled,
         bundleTitle: _bundleTitle,
         bundlePrice: _bundlePrice,
+        bundleStockUnits: _bundleStockUnits,
         bundleItems: _bundleItems,
         limitedTimeRange,
         ...rest
@@ -3426,6 +3451,17 @@ const ProductManagement: React.FC = () => {
 	                  </Form.Item>
                 </div>
                 <span className="admin-ops-mxn-hint">{t('pages.productAdmin.mxnPricingHint')}</span>
+                <div className="shopify-bundle-inventory">
+                  <Form.Item name="bundleStockUnits" label={t('bundle.stockUnits')} className="product-management__formItem--compact">
+                    <ShopInputNumber disabled={!bundleEnabledWatch} min={1} max={2147483647} precision={0} step={1}
+                      placeholder={t('bundle.automaticUnits', { count: bundleInventory.automatic })}
+                      aria-label={t('bundle.stockUnits')} title={t('bundle.stockUnits')} />
+                  </Form.Item>
+                  <output aria-live="polite" aria-atomic="true">
+                    <span>{t('bundle.availableSets')}</span>
+                    <strong>{bundleInventory.available}</strong>
+                  </output>
+                </div>
                 <Form.List name="bundleItems">
                   {(fields, { add, remove }) => (
                     <div className="shopify-option-list">
@@ -3435,7 +3471,7 @@ const ProductManagement: React.FC = () => {
 		                            <ShopInput disabled={!bundleEnabledWatch} placeholder={t('bundle.bundleItemName')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('bundle.bundleItemName'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('bundle.bundleItemName'), index)} />
 		                          </Form.Item>
 		                          <Form.Item {...restField} name={[name, 'quantity']} className="product-management__formItem--compact">
-		                            <ShopInputNumber disabled={!bundleEnabledWatch} min={1} placeholder={t('common.quantity')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} />
+		                            <ShopInputNumber disabled={!bundleEnabledWatch} min={1} max={99} precision={0} step={1} placeholder={t('common.quantity')} aria-label={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} title={productEditorFieldLabel(t('bundle.bundleDeal'), t('common.quantity'), index)} />
 		                          </Form.Item>
                           <ShopButton
                             type="text"

@@ -1,4 +1,4 @@
-import { buildBundleSpecs, getBundleInfo } from './bundle';
+import { buildBundleSpecs, getBundleInfo, previewBundleInventory } from './bundle';
 import type { Product } from '../types';
 
 const product = (specifications: Record<string, string>): Product => ({
@@ -9,6 +9,13 @@ const product = (specifications: Record<string, string>): Product => ({
 } as Product);
 
 describe('bundle helpers', () => {
+  it('previews whole bundles separately for each variant and honors a stock override', () => {
+    const items = [{ name: 'A', quantity: 2 }, { name: 'B', quantity: 1 }, { name: '', quantity: 3 }];
+    expect(previewBundleInventory(items, null, [5, 4])).toEqual({ automatic: 3, units: 3, available: 2 });
+    expect(previewBundleInventory(items, 2, [5, 4])).toEqual({ automatic: 3, units: 2, available: 4 });
+    expect(previewBundleInventory([], undefined, [9]).available).toBe(0);
+  });
+
   it('splits text bundle items on common delimiters', () => {
     const bundle = getBundleInfo(product({
       'bundle.enabled': 'true',

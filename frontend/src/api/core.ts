@@ -513,7 +513,10 @@ const normalizeProductSpecifications = (value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
     return Object.entries(value as Record<string, unknown>).slice(0, 80).reduce<Record<string, string>>((acc, [key, rawValue]) => {
         const normalizedKey = normalizeTextParam(key, 80);
-        const normalizedValue = normalizeTextParam(rawValue, 500);
+        const normalizedValue = normalizedKey === 'bundle.items'
+            ? String(rawValue ?? '').trim()
+            : normalizeTextParam(rawValue, 500);
+        if (normalizedValue.length > 1000) throw new Error('Selected options are too large');
         if (normalizedKey && normalizedValue) {
             acc[normalizedKey] = normalizedValue;
         }

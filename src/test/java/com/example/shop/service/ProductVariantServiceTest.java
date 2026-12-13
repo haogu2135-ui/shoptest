@@ -49,9 +49,11 @@ class ProductVariantServiceTest {
         String items = "[{\"name\":\"A\",\"quantity\":2},{\"name\":\"B\"}]";
         product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.items", items));
         assertEquals(3, product.getBundleMap().get("stockUnits"));
+        assertEquals(true, product.getBundleMap().get("stockUnitsAutomatic"));
         assertEquals(3, service.resolveStock(product, selection));
         product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.items", items, "bundle.stockUnits", "4"));
         assertEquals(4, product.getBundleMap().get("stockUnits"));
+        assertEquals(false, product.getBundleMap().get("stockUnitsAutomatic"));
         assertEquals(2, service.resolveStock(product, selection));
         assertEquals(11, service.resolveStock(product, null));
     }

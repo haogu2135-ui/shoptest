@@ -457,6 +457,8 @@ public class Product {
         bundle.put("title", emptyToNull(raw.get("bundle.title")));
         bundle.put("price", decimalOrNull(raw.get("bundle.price")));
         bundle.put("stockUnits", resolveBundleStockUnits(raw));
+        bundle.put("stockUnitsAutomatic", positiveUnits(raw.get("bundle.stockUnits"), 0) == 0
+                && raw.get("bundle.items") != null && raw.get("bundle.items").trim().startsWith("["));
         bundle.put("items", parseBundleItems(raw.get("bundle.items")));
         return bundle;
     }
