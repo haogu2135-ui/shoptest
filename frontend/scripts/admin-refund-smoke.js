@@ -10,8 +10,87 @@ const order = { id: 101, orderNo: 'ORD-101', userId: 7, totalAmount: 199.5, refu
   status: 'RETURN_SHIPPED', returnReason: 'Damaged bag', createdAt: '2026-06-10T10:00:00Z' };
 const payment = { id: 501, orderId: 101, channel: 'OXXO', status: 'PAID', amount: 199.5,
   refundedAmount: 50, refundReference: 'BANK-1' };
+const item = { id: 71, productId: 91, productName: 'Lightweight folding travel carrier', quantity: 2, price: 99.75 };
+
+function preview(quantity) {
+  const amount = Math.min(quantity * item.price, order.totalAmount - order.refundedAmount);
+  return {
+    estimatedRefundAmount: amount, remainingRefundable: 149.5, isFullReturn: quantity === item.quantity,
+    withinReturnWindow: true, willReleaseCoupon: false, estimatedLoyaltyClawbackPoints: 0,
+    lineBreakdown: [{ orderItemId: item.id, productName: item.productName, maxReturnableQty: item.quantity,
+      requestedQty: quantity, estimatedLineRefund: amount }],
+  };
+}
+
+function staticAsset(route, url) {
+  const asset = path.resolve(build, route.request().isNavigationRequest() ? 'index.html' : `.${url.pathname}`);
+  if (!asset.startsWith(build + path.sep)) return route.abort();
+  return route.fulfill({ path: asset }).catch(() => route.abort());
+}
+
+async function requestReturn(browser, width, height, language) {
+  const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
+  page.setDefaultTimeout(15000);
+  const labels = require(`../src/locales/${language}.json`).pages;
+  const customerOrder = { ...order, orderNo: 'SO202606080101', status: 'COMPLETED', guestOrder: true, returnable: true, returnReason: '' };
+  const submitted = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(language => {
+    localStorage.setItem('shop-language', language);
+    localStorage.setItem('shopmx.cookie-consent.v1', JSON.stringify({ version: 1, essentialOnly: true, acceptedAt: new Date().toISOString() }));
+  }, language);
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (!url.pathname.startsWith('/api/')) return staticAsset(route, url);
+    if (url.pathname === '/api/app/config') return route.fulfill({ json: { runtimeMode: 'production' } });
+    if (url.pathname === '/api/orders/track') return route.fulfill({ json: { order: customerOrder, items: [item], detailsRestricted: false } });
+    if (url.pathname === '/api/orders/guest/101/return-preview') {
+      return route.fulfill({ json: preview(request.postDataJSON().items?.[0]?.quantity ?? item.quantity) });
+    }
+    if (url.pathname === '/api/orders/guest/101/return') {
+      submitted.push(request.postDataJSON());
+      Object.assign(customerOrder, { status: 'RETURN_REQUESTED', returnable: false });
+      return route.fulfill({ json: customerOrder });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(`${origin}/track-order`, { waitUntil: 'domcontentloaded' });
+  const form = page.locator('.order-tracking-page__lookupForm');
+  await form.locator('input[inputmode=text]').fill(customerOrder.orderNo);
+  await form.locator('input[inputmode=email]').fill('return@example.invalid');
+  await form.locator('button[type=submit]').click();
+  const action = { name: `${labels.profile.returnOrder}: ${customerOrder.orderNo}`, exact: true };
+  await page.getByRole('button', action).click();
+  const modal = page.locator('.order-tracking-page__returnModal');
+  await modal.getByText(labels.orderTracking.returnAllDefault, { exact: true }).waitFor();
+  const line = modal.locator('[data-return-line="71"]');
+  await line.filter({ hasText: '149.50' }).waitFor();
+  await modal.locator('textarea').fill(order.returnReason);
+  await modal.locator('[data-order-tracking-return-items] input[type=checkbox]').check();
+  await modal.locator('[data-order-tracking-return-items] input[type=number]').fill('1');
+  await line.filter({ hasText: '99.75' }).waitFor();
+  assert.match(await line.innerText(), /\(x1\)/);
+  assert.match(await modal.locator('[data-return-preview-estimated]').innerText(), /99\.75/);
+  const overflow = await modal.evaluate(root => [...root.querySelectorAll('.shop-modal__body, [data-order-tracking-return-items], [data-return-line]')]
+    .filter(el => el.scrollWidth > el.clientWidth + 2 || el.getBoundingClientRect().right > innerWidth + 1)
+    .map(el => [el.className, el.scrollWidth, el.clientWidth]));
+  assert.deepEqual(overflow, []);
+  await modal.getByRole('button', action).click();
+  await modal.waitFor({ state: 'hidden' });
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].reason, order.returnReason);
+  assert.deepEqual(submitted[0].items, [{ orderItemId: 71, quantity: 1 }]);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log(`${width} ${language}: guest return changed from full balance to one unit at 99.75 MXN`);
+  return submitted[0].items[0].quantity;
+}
 
 async function verify(browser, width, height, language) {
+  const requestedQty = await requestReturn(browser, width, height, language);
   const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -22,11 +101,7 @@ async function verify(browser, width, height, language) {
     '/api/admin/me/permissions': { ...profile, permissions: ['orders', 'orders:payment', 'orders:refund'] },
     '/api/admin/orders/page': { items: [order], total: 1, page: 1, size: 20, totalPages: 1, summary: {} },
     '/api/admin/orders/101/payments': [payment],
-    '/api/admin/orders/101/return-preview': {
-      estimatedRefundAmount: 99.75, remainingRefundable: 149.5, isFullReturn: false,
-      lineBreakdown: [{ orderItemId: 71, productName: 'Lightweight folding travel carrier', maxReturnableQty: 2,
-        requestedQty: 1, estimatedLineRefund: 99.75 }],
-    },
+    '/api/admin/orders/101/return-preview': preview(requestedQty),
   };
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
@@ -38,9 +113,7 @@ async function verify(browser, width, height, language) {
       return route.fulfill({ json: { payment: { ...payment, refundReference: 'BANK-2' } } });
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: fixtures[url.pathname] || [] });
-    const asset = path.resolve(build, request.isNavigationRequest() ? 'index.html' : `.${url.pathname}`);
-    if (!asset.startsWith(build + path.sep)) return route.abort();
-    return route.fulfill({ path: asset }).catch(() => route.abort());
+    return staticAsset(route, url);
   });
   await page.addInitScript(language => Object.assign(localStorage, {
     'shop-language': language, token: 'local-session', refreshToken: 'local-refresh',

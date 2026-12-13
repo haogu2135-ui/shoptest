@@ -270,7 +270,7 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
           returnDeadline: '2026-12-30T00:00:00Z',
           willReleaseCoupon: true,
           estimatedLoyaltyClawbackPoints: 30,
-          lineBreakdown: [],
+          lineBreakdown: [{ orderItemId: 901, productName: 'Ceramic Bowl', requestedQty: 2, maxReturnableQty: 2, estimatedLineRefund: 300 }],
         },
       })
       .mockRejectedValueOnce(new Error('Preview service down'));
@@ -290,6 +290,8 @@ describe('Profile Round 8 loyalty lock and mobile tablist parity', () => {
 
     await waitFor(() => {
       expect(document.querySelector('[data-return-preview-estimated="true"]')).toHaveTextContent('$300.00');
+      expect(document.querySelector('[data-return-line="901"]')).toHaveTextContent('Ceramic Bowl (x2)');
+      expect(document.querySelector('[data-return-line="901"]')).toHaveTextContent('$300.00');
       expect(document.querySelector('[data-return-preview-coupon-released="true"]')).not.toBeNull();
       expect(document.querySelector('[data-return-preview-points-clawback="true"]')).not.toBeNull();
     });

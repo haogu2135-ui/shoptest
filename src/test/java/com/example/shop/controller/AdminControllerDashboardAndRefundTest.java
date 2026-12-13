@@ -178,6 +178,21 @@ class AdminControllerDashboardAndRefundTest {
     }
 
     @Test
+    void requestedReturnDetailsRequireRefundPermission() {
+        var request = new MockHttpServletRequest("GET", "/admin/orders/55/return-preview");
+        when(adminRoleService.hasPermission(1L, AdminRoleService.ORDER_REFUND_PERMISSION)).thenReturn(false, true);
+        ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
+                () -> controller.previewRequestedReturn(55L, adminAuth, request));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
+        verify(orderService, never()).previewRequestedReturn(55L);
+        var preview = new com.example.shop.dto.ReturnPreviewResponse(BigDecimal.TEN, BigDecimal.TEN,
+                true, true, null, false, 0, List.of());
+        when(orderService.previewRequestedReturn(55L)).thenReturn(preview);
+        assertEquals(preview, controller.previewRequestedReturn(55L, adminAuth, request).getBody());
+        assertEquals(HttpStatus.NOT_FOUND, controller.previewRequestedReturn(56L, adminAuth, request).getStatusCode());
+    }
+
+    @Test
     void refundOrderDelegatesPartialAmountToFiveArgOrderServiceOverload() {
         Order order = new Order();
         order.setId(55L);

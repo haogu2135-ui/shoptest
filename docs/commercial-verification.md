@@ -50,7 +50,7 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-searc
 scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_CHECKOUT_BUILD=/var/www/shopstage node frontend/scripts/admin-refund-smoke.js
 ```
 
-可将 `SHOPTEST_CHECKOUT_BUILD` 改为候选构建目录。脚本只读取静态文件，浏览器拦截所有请求，以模拟订单在 320px 西语、390px 英语和 1280px 中文下检查余额、错误提示、弹窗宽度、已用凭证和重新确认，断言只提交一次 75.25 MXN 的部分退款。无需管理员密码，不写测试库，也不代表已完成真实渠道对账。
+可将 `SHOPTEST_CHECKOUT_BUILD` 改为候选构建目录。脚本只读取静态文件，浏览器拦截所有请求，在 320px 西语、390px 英语和 1280px 中文下模拟访客买两件退一件。核对整单余额 149.50 MXN、单件估算 99.75 MXN、申请明细及后台预填金额；再检查清空金额、超出申请范围、错误提示、弹窗宽度、已用凭证和重新确认，断言只提交一次 75.25 MXN 的部分退款。无需管理员密码，不写测试库，也不代表已完成真实渠道对账。`OrderBundleRestockIntegrationTest` 单独使用 H2 验证会员和访客的套装申请，比较申请前预览和从已保存明细计算的后台金额，并检查库存回补。
 
 ## 测试站退货文案
 
