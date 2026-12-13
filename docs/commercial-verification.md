@@ -40,7 +40,7 @@ npm run test:commercial-browser-smoke
 npm run test:commercial-mobile-device-smoke
 ```
 
-构建完成后，可在仓库根目录运行 `scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/checkout-recovery-smoke.js`，无需启动服务器。可用 `SHOPTEST_CHECKOUT_BUILD` 指向隔离构建目录，`SHOPTEST_CHECKOUT_SCREENSHOTS` 指向私有截图目录。此检查使用模拟访客订单，覆盖支付撤销和购物车恢复，不代表真实支付验收。部署时先更新后端，确保会员和访客的 `cancel-pending` 接口可用，再更新前端。
+构建完成后，可在仓库根目录运行 `scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/checkout-recovery-smoke.js`，无需启动服务器。可用 `SHOPTEST_CHECKOUT_BUILD` 指向隔离构建目录，`SHOPTEST_CHECKOUT_SCREENSHOTS` 指向私有截图目录。此检查拦截所有请求，覆盖三语后台编辑、规格校验、套装库存预览和保存请求、访客支付撤销、购物车恢复、换规格及登录合并断线重试。它不验证真实账户权限、数据库写入或支付。部署前按[发布核验记录](commercial-release-audit.md)复验 V25/V26，再更新后端，确保会员和访客的 `cancel-pending` 接口及套装库存字段可用，最后更新前端。
 
 受支持的浏览器 runner 默认会把浏览器启动失败作为硬失败。仅在已确认 runner 缺少 Playwright 浏览器或平台不支持时，可用 `SHOPTEST_REQUIRE_BROWSER=0` 保留 soft gate 记录。发布 CI 应设置 `SHOPTEST_REQUIRE_BROWSER=1`。
 

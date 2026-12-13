@@ -9,8 +9,6 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
 
 @Data
 public class BrowsingHistoryResponse {
@@ -57,7 +55,7 @@ public class BrowsingHistoryResponse {
             response.setStock(totalStock);
             response.setStatus(product.getStatus());
             response.setInStock(totalStock != null && totalStock > 0 && ProductStatusUtils.isPublicProduct(product));
-            response.setRequiresSelection(resolveRequiresSelection(product));
+            response.setRequiresSelection(product.requiresStorefrontSelection());
         }
         return response;
     }
@@ -90,22 +88,4 @@ public class BrowsingHistoryResponse {
         return effectiveDiscount != null && effectiveDiscount > 0 ? effectiveDiscount : null;
     }
 
-    private static boolean resolveRequiresSelection(Product product) {
-        Map<String, String> specs = product.getSpecificationsMap();
-        if (specs != null) {
-            if ("true".equalsIgnoreCase(specs.get("bundle.enabled"))) {
-                return true;
-            }
-            for (Map.Entry<String, String> entry : specs.entrySet()) {
-                if (entry.getKey() != null
-                        && entry.getKey().startsWith("options.")
-                        && entry.getValue() != null
-                        && !entry.getValue().trim().isEmpty()) {
-                    return true;
-                }
-            }
-        }
-        List<?> variants = product.getVariantsList();
-        return variants != null && !variants.isEmpty();
-    }
 }

@@ -12,6 +12,7 @@
 | 前端 Jest 追加回归 | 31 组、327 项通过 | 商品列表、详情、组合包、购物车、抽屉，含新增 3 项；与首轮用例有重叠，不累加。 |
 | 登录合并 Jest | 25 组、412 项通过 | 登录、请求序列化、访客合并、库存、稍后购买和三语词条同步。 |
 | 套装 Jest | 33 组 489 项、4 组 180 项、10 组 194 项分别通过 | 规格与购物车、三语错误提示及后台编辑。覆盖自定义扣库存件数、清空恢复自动计算和保留关联商品 ID。各批有重叠。 |
+| 商品规格 Jest | 10 组 365 项通过 | 保存 100 项规格、1000 字符翻译，超限拒绝提交；重复和不完整的规格修正后只保存一次。覆盖三语导入报错及顾客套装变更提示。 |
 | 登录合并 Maven | 5 组、35 项通过，0 跳过 | H2 MySQL 模式运行 V25 与实际 MyBatis 映射，覆盖两次并发登录、账号隔离、数量增量、库存恢复、删除后重放、事务回滚及写入失败。未验证生产 MySQL。 |
 | TypeScript | 56 个文件，0 项错误 | 对累计改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
 | 后端 Maven | 337 组、1827 项通过，0 跳过 | 按本次全量及独立凭证检查生成的 XML 汇总。H2 退出时有连接释放告警，无失败用例。套装退货使用 H2 和实际 MyBatis 映射，未在 MySQL 执行 V26，未连接生产库。 |
@@ -30,6 +31,7 @@ for scope in 'src/(utils/|api/|locales/|[^/]+\.test\.)' 'src/(components|hooks)/
 done
 scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand 'src/(.*[Cc]art|.*[Bb]undle|.*[Pp]roductDetail|.*[Pp]roductList)' --silent --no-color
 scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand 'src/(api/index.test|utils/guestCart|pages/Login.test|hooks/useAuth.test|locales/|.*[Cc]art|.*[Ss]aveForLater)' --silent --no-color
+scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand 'src/(pages/ProductManagement|utils/bundle|api/index.test|locales/|utils/apiError|utils/commercial(Ux|Ops)Guard)' --silent --no-color
 scripts/run-bounded-task.sh env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=1 GIT_CONFIG_KEY_1=core.packedGitLimit GIT_CONFIG_VALUE_1=32m MAVEN_OPTS='-Xmx310m -XX:ActiveProcessorCount=1' ./mvnw -o -q -DforkCount=0 -Dmaven.test.redirectTestOutputToFile=true -Dtest=SensitiveCredentialLeakContractTest test
 scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx390m -XX:ActiveProcessorCount=1 -Dspring.test.context.cache.maxSize=2' ./mvnw -o -q -DforkCount=0 -Dmaven.test.redirectTestOutputToFile=true '-Dtest=!SensitiveCredentialLeakContractTest' test
 ```
@@ -44,6 +46,7 @@ scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx390m -XX:ActiveProcessorCount=1 
 
 ## 回归范围
 
+- 直接保存、CSV 预览和正式导入均应拒绝启用状态下无有效清单、库存单位不为正整数、单项数量超出 1 至 99、价格超限或精度不合法的套装。CSV 错误字段为 `specifications`，原始错误中的数组下标从 0 开始，页面的清单位置从 1 开始。测试走实际 CSV 解析，使用模拟仓库验证无写入；预发布还需验证真实数据持久化和重新读取。
 - 登录合并发布前，先在预发布 MySQL 验证 `V25__guest_cart_merge_receipts.sql`、并发锁及回滚，再按迁移、后端、前端的次序发布。未操作线上数据库。`sourceLineId` 为可选字段；旧客户端及上线前未留记录的合并不能追溯去重。`addedQuantity` 表示本次新增件数，`merged` 包括已确认的重试行。仅保存账户、源行号、商品、规格摘要与已处理数量；与账户一起删除，不因清空购物车删除。上线前评估记录增长和保留策略。
 - 手动取消和过期取消必须在锁定订单后核对支付流水。即使订单仍显示待付款，已有付款、待核对、退款中或已退款流水时也不得直接取消和释放库存。待发货的免退款取消只接受明确的零金额，锁定后再次核对。
 - 预发布 MySQL 按顺序验证 V25 和 `V26__order_item_stock_units.sql`，核对列类型、空值、重复执行及大表锁耗时，再部署后端、前端。新订单记录 `stock_units_per_quantity`；旧订单无快照时沿用当前商品规则，改过套装配置的历史订单需人工核对。不能用当前配置批量回填。

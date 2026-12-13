@@ -1,5 +1,7 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.BrowsingHistoryResponse;
+import com.example.shop.entity.BrowsingHistory;
 import com.example.shop.entity.Product;
 import com.example.shop.entity.Wishlist;
 import com.example.shop.repository.ProductRepository;
@@ -39,6 +41,21 @@ class WishlistServiceTest {
         wishlistMapper = mock(WishlistMapper.class);
         productRepository = mock(ProductRepository.class);
         service = new WishlistService(wishlistMapper, productRepository);
+    }
+
+    @Test
+    void wishlistAndHistoryOnlyPromptForOffersPresentOnTheProductPage() {
+        Product valid = product(10L);
+        valid.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.items", "A+B", "bundle.price", "10"));
+        Product invalid = product(20L);
+        invalid.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.items", "[]", "bundle.price", "10"));
+        when(wishlistMapper.findByUserId(7L, 500)).thenReturn(List.of(wishlist(10L), wishlist(20L)));
+        when(productRepository.findAllById(any())).thenReturn(List.of(valid, invalid));
+        List<Wishlist> result = service.getWishlist(7L);
+        assertTrue(result.get(0).getRequiresSelection());
+        assertFalse(result.get(1).getRequiresSelection());
+        assertTrue(BrowsingHistoryResponse.from(new BrowsingHistory(), valid).isRequiresSelection());
+        assertFalse(BrowsingHistoryResponse.from(new BrowsingHistory(), invalid).isRequiresSelection());
     }
 
     @Test

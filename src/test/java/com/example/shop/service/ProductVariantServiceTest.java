@@ -1,5 +1,7 @@
 package com.example.shop.service;
 
+import com.example.shop.dto.ProductPublicListItemResponse;
+import com.example.shop.dto.ProductPublicResponse;
 import com.example.shop.entity.Product;
 import org.junit.jupiter.api.Test;
 
@@ -8,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,10 +50,15 @@ class ProductVariantServiceTest {
         product.setStock(20);
         product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.price", "10",
                 "bundle.items", "[{\"name\":\"A\",\"quantity\":2147483647},{\"name\":\"B\"}]"));
-        assertEquals(Integer.MAX_VALUE, product.getBundleMap().get("stockUnits"));
+        assertNull(product.getBundleMap().get("stockUnits"));
+        assertNull(ProductPublicListItemResponse.from(product).getBundle());
+        assertNull(ProductPublicResponse.from(product).getBundle());
         service.validateSelection(product, null);
         assertEquals(20, service.resolveStock(product, null));
         assertThrows(IllegalArgumentException.class, () -> service.validateSelection(product, "{\"_purchaseMode\":\"bundle\"}"));
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.price", "10", "bundle.items", "A+B"));
+        assertEquals(product.getBundleMap(), ProductPublicListItemResponse.from(product).getBundle());
+        assertEquals(product.getBundleMap(), ProductPublicResponse.from(product).getBundle());
     }
 
     @Test

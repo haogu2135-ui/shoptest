@@ -69,7 +69,7 @@ public class ProductPublicListItemResponse {
         response.setSpecifications(product.getPublicSpecificationsMap());
         response.setVariants(product.getVariantsList());
         response.setOptionGroups(product.getOptionGroupsList());
-        response.setBundle(product.getBundleMap());
+        response.setBundle(product.storefrontBundle());
         return response;
     }
 

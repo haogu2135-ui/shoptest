@@ -361,22 +361,7 @@ public class WishlistService implements WishlistModule {
         item.setStock(sellableStock);
         item.setProductStatus(product.getStatus());
         item.setInStock(sellableStock != null && sellableStock > 0 && ProductStatusUtils.isPublicProduct(product));
-        Map<String, String> specs = product.getSpecificationsMap();
-        boolean hasOptions = false;
-        if (specs != null) {
-            for (Map.Entry<String, String> entry : specs.entrySet()) {
-                String key = entry.getKey();
-                String value = entry.getValue();
-                if (key != null && key.startsWith("options.") && value != null && !value.trim().isEmpty()) {
-                    hasOptions = true;
-                    break;
-                }
-            }
-        }
-        List<?> variants = product.getVariantsList();
-        boolean hasVariants = variants != null && !variants.isEmpty();
-        boolean hasBundle = specs != null && "true".equalsIgnoreCase(specs.get("bundle.enabled"));
-        item.setRequiresSelection(hasOptions || hasVariants || hasBundle);
+        item.setRequiresSelection(product.requiresStorefrontSelection());
     }
 
     private String resolveProductImageUrl(Product product) {

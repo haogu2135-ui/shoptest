@@ -451,7 +451,33 @@ public class Product {
 
     @JsonGetter("bundle")
     public Map<String, Object> getBundleMap() {
+        return bundleMap(getSpecificationsMap());
+    }
+
+    public Map<String, Object> storefrontBundle() {
         Map<String, String> raw = getSpecificationsMap();
+        return hasStorefrontBundle(raw) ? bundleMap(raw) : null;
+    }
+
+    public boolean requiresStorefrontSelection() {
+        Map<String, String> raw = getSpecificationsMap();
+        return !getVariantsList().isEmpty() || raw.entrySet().stream().anyMatch(entry ->
+                entry.getKey().startsWith("options.") && entry.getValue() != null && !entry.getValue().isBlank())
+                || hasStorefrontBundle(raw);
+    }
+
+    private static boolean hasStorefrontBundle(Map<String, String> raw) {
+        if (!"true".equalsIgnoreCase(raw.get("bundle.enabled"))) return false;
+        try {
+            validateBundleConfiguration(raw);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            // Keep the underlying product visible while the merchant repairs the offer.
+            return false;
+        }
+    }
+
+    private Map<String, Object> bundleMap(Map<String, String> raw) {
         if (!"true".equalsIgnoreCase(raw.getOrDefault("bundle.enabled", "false"))) {
             return null;
         }
@@ -459,7 +485,11 @@ public class Product {
         bundle.put("enabled", true);
         bundle.put("title", emptyToNull(raw.get("bundle.title")));
         bundle.put("price", decimalOrNull(raw.get("bundle.price")));
-        bundle.put("stockUnits", resolveBundleStockUnits(raw));
+        try {
+            bundle.put("stockUnits", resolveBundleStockUnits(raw));
+        } catch (ArithmeticException overflow) {
+            bundle.put("stockUnits", null);
+        }
         bundle.put("stockUnitsAutomatic", positiveUnits(raw.get("bundle.stockUnits"), 0) == 0
                 && raw.get("bundle.items") != null && raw.get("bundle.items").trim().startsWith("["));
         bundle.put("items", parseBundleItems(raw.get("bundle.items")));
@@ -525,11 +555,7 @@ public class Product {
         }
         int total = 0;
         for (Map<String, Object> item : items) {
-            if (item != null) {
-                int units = positiveUnits(item.get("quantity"), 1);
-                if (units > Integer.MAX_VALUE - total) return Integer.MAX_VALUE;
-                total += units;
-            }
+            if (item != null) total = Math.addExact(total, positiveUnits(item.get("quantity"), 1));
         }
         return Math.max(1, total);
     }

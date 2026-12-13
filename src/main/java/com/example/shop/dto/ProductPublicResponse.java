@@ -81,7 +81,7 @@ public class ProductPublicResponse {
         response.setVariants(product.getVariantsList());
         response.setOptionGroups(product.getOptionGroupsList());
         response.setLocalizedContent(product.getLocalizedContentMap());
-        response.setBundle(product.getBundleMap());
+        response.setBundle(product.storefrontBundle());
         response.setWarranty(product.getWarranty());
         response.setShipping(product.getShipping());
         return response;
