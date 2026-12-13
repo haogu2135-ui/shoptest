@@ -442,7 +442,7 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
   useRecommendedPathActionLabel,
   variants,
 }) => {
-  const { currency: marketCurrency, market } = useMarket();
+  const { currency: marketCurrency, market, returnWindowDays } = useMarket();
   const activeCurrency: CurrencyCode = currencyProp || marketCurrency || 'MXN';
   const isMexicoMarket = activeCurrency === 'MXN';
   const postalRule = MARKET_POSTAL_RULES[activeCurrency] || MARKET_POSTAL_RULES.MXN;
@@ -699,7 +699,9 @@ export const ProductDetailSummary: React.FC<ProductDetailSummaryProps> = ({
                   </li>}
                   <li className="product-confidence-strip__item">
                     <ShopIcon path={SI.safety} aria-hidden="true" />
-                    <span>{t('pages.productDetail.confidenceReturns')}</span>
+                    <span>{returnWindowDays
+                      ? t('nav.easyReturns', { days: returnWindowDays })
+                      : t('pages.productDetail.confidenceReturns')}</span>
                   </li>
                   {estimatedLoyaltyPoints > 0 ? (
                     <li className="product-confidence-strip__item product-confidence-strip__item--points">

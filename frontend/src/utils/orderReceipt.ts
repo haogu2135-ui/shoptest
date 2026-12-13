@@ -36,11 +36,8 @@ export const MEXICO_POSTAL_CODE_REGEX = /^\d{5}$/;
 export const MEXICO_TAX_REGIME_REGEX = /^\d{3}$/;
 
 export const resolveReturnWindowDays = (days?: number | null): number => {
-  const parsed = Number(days);
-  if (Number.isFinite(parsed) && parsed > 0) {
-    return Math.min(365, Math.floor(parsed));
-  }
-  return DEFAULT_RETURN_WINDOW_DAYS;
+  if (days == null) return DEFAULT_RETURN_WINDOW_DAYS;
+  return Number.isSafeInteger(days) && days > 0 ? days : 0;
 };
 
 export type OrderReceiptTranslate = (key: string, params?: Record<string, string | number>) => string;
@@ -290,10 +287,10 @@ export const buildOrderReceiptData = ({
     ? `${t('pages.checkout.coupon')} (${order.couponName})`
     : t('pages.checkout.coupon');
   const resolvedReturnWindowDays = resolveReturnWindowDays(returnWindowDays);
-  const policyFooter = t('pages.orderInvoice.policyFooter', {
+  const policyFooter = resolvedReturnWindowDays ? t('pages.orderInvoice.policyFooter', {
     days: resolvedReturnWindowDays,
-    defaultValue: `Thank you for shopping with ShopMX. ${resolvedReturnWindowDays}-day hassle-free returns and 24/7 pet care support apply to eligible items. Keep this commercial receipt for your records.`,
-  });
+    defaultValue: `Thank you for shopping with ShopMX. ${resolvedReturnWindowDays}-day hassle-free returns apply to eligible items. Keep this receipt for your records.`,
+  }) : t('pages.orderInvoice.keepReceipt', { defaultValue: 'Keep this receipt for your records.' });
 
   const taxRfc = String(order.taxRfc || '').trim().toUpperCase();
   const taxLegalName = String(order.taxLegalName || '').trim();

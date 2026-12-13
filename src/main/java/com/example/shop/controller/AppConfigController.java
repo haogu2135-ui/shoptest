@@ -40,7 +40,7 @@ public class AppConfigController {
     @GetMapping("/config")
     public AppConfigResponse config() {
         int configuredReturnWindowDays = runtimeConfig.getInt("order.return-window-days", 7);
-        int returnWindowDays = configuredReturnWindowDays > 0 ? configuredReturnWindowDays : 7;
+        int returnWindowDays = Math.max(0, configuredReturnWindowDays);
         Map<String, BigDecimal> fxRates = resolveFxRates();
         String fxUpdatedAt = resolveFxUpdatedAt(fxRates);
         return new AppConfigResponse(

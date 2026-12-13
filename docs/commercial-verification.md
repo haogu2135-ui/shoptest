@@ -12,6 +12,16 @@ scripts/run-bounded-task.sh env HOME="$HOME" node frontend/scripts/staging-catal
 
 该脚本使用真实 HTTPS 和商品 API，要求测试库中 `scripts/bundle_product_samples.sql` 的 9101 号商品在售、有库存，保留中西文翻译和套装选项。分别以 390px 西语、1366px 中文验证商品详情与列表名称、选购按钮、访客加购、刷新库存后的名称、进入结算及页面宽度。使用临时浏览器会话，不提交订单，不证明真实支付、退款或正式站点可用。不得向生产库导入样例数据。
 
+## 测试站下单与撤销
+
+仅在确认 `shoptest.petsanything.com` 指向隔离测试库、禁用外部收款和通知、无人同时修改样例库存后运行。**每次会保留一笔已取消的测试订单和访客记录**。要求 9101 号套装售价 159.90 MXN、运费 30 MXN、每套占用 4 件库存。
+
+```sh
+scripts/run-bounded-task.sh env HOME="$HOME" SHOPTEST_ALLOW_STAGING_ORDER=1 node frontend/scripts/staging-order-smoke.js
+```
+
+浏览器在付款创建请求离开页面前返回模拟 503，其余下单、同一幂等键重试、查单及撤销均使用测试站实际接口。核对中文商品快照、最终金额、仅扣一次库存、撤销后恢复整套商品与库存。如进程被强制终止，须在测试后台核对本次 `Staging Test` 待付款订单，不能直接改库存。此项不验证支付供应商或退款。
+
 ## 仓库内门禁
 
 在隔离 CI 工作副本的项目根目录执行。`build:commercial` 会同步并删除 `frontend/build` 中的旧文件，还会调整文件归属；不要在正被 Nginx 使用的工作副本直接执行。线上双核主机只允许在独立副本内串行运行限额任务，不启动开发服务器。低内存构建跳过独立类型检查，CI 须另行执行 TypeScript 检查。

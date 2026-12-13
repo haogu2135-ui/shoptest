@@ -48,5 +48,7 @@ export const useMarket = () => {
     return getRuntimeFxUpdatedAt() ?? config?.fxUpdatedAt ?? null;
   }, [config?.fxUpdatedAt, fxVersion]);
 
-  return { currency, market, setCurrency, formatMoney, fxUpdatedAt };
+  const days = config?.returnWindowDays;
+  const returnWindowDays = typeof days === 'number' && Number.isSafeInteger(days) && days > 0 ? days : null;
+  return { currency, market, setCurrency, formatMoney, fxUpdatedAt, returnWindowDays };
 };

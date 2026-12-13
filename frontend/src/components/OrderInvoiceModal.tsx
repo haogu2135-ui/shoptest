@@ -681,8 +681,8 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
 
         <footer className="order-invoice__footer">
           <div className="order-invoice__trustRow">
-            <span>{t('pages.orderInvoice.returnWindowBadge', { days: data.returnWindowDays, defaultValue: '{days}-Day Returns' })}</span>
-            <span>{t('footer.guaranteeSupportTitle', { defaultValue: '24/7 Pet Care Support' })}</span>
+            {data.returnWindowDays > 0 && <span>{t('pages.orderInvoice.returnWindowBadge', { days: data.returnWindowDays, defaultValue: '{days}-Day Returns' })}</span>}
+            <span>{t('footer.guaranteeSupportTitle', { defaultValue: 'Order support' })}</span>
           </div>
           <p className="order-invoice__policyText">{data.policyFooter}</p>
         </footer>

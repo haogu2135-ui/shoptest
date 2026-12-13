@@ -210,7 +210,7 @@ const Navbar: React.FC = () => {
   const [nativeBottomNav, setNativeBottomNav] = useState(() => isNativeMobileApp());
   const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>({});
   const { language, setLanguage, t } = useLanguage();
-  const { currency, setCurrency, market, formatMoney } = useMarket();
+  const { currency, setCurrency, market, formatMoney, returnWindowDays } = useMarket();
   const navSearchActionLabel = `${t('common.search')}: ${t('nav.searchPlaceholder')}`;
   const badgeLoadWarningShown = useRef(false);
   const translateRef = useRef(t);
@@ -1390,9 +1390,9 @@ const Navbar: React.FC = () => {
           )) : (
             <>
               <span>{freeShippingThresholdText}</span>
-              <span className="shop-nav__tickerAd">{t('nav.highlightDeal')}</span>
-              <span>{t('nav.springSale')}</span>
-              <span>{t('nav.easyReturns')}</span>
+              <Link to="/coupons" className="shop-nav__tickerAd">{t('nav.coupons')}</Link>
+              <Link to="/track-order">{t('nav.trackOrder')}</Link>
+              {returnWindowDays && <span>{t('nav.easyReturns', { days: returnWindowDays })}</span>}
             </>
           )}
         </div>

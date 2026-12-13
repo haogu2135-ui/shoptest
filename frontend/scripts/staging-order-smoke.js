@@ -64,6 +64,7 @@ async function run(browser) {
   assert.equal(response.status(), 200, `Checkout HTTP ${response.status()}`);
   order = await response.json();
   const cancel = `orders/guest/${order.id}/cancel-pending`;
+  let cancelled = false;
   try {
     assert.equal(order.status, 'PENDING_PAYMENT');
     assert.equal(order.totalAmount, total);
@@ -92,10 +93,17 @@ async function run(browser) {
     assert.equal(cart[0].price, before.bundle.price);
     assert.equal(JSON.parse(cart[0].selectedSpecs)._purchaseMode, 'bundle');
     assert.equal((await track()).order.status, 'CANCELLED');
+    cancelled = true;
     console.log('PASS browser rollback and bundle restoration');
   } finally {
-    if ((await track()).order.status === 'PENDING_PAYMENT') {
-      await api(cancel, { guestEmail, orderNo: order.orderNo });
+    if (!cancelled) {
+      // The pending-only endpoint cannot initiate a refund. A finished UI
+      // cancellation can race with cleanup; verify the final state in that case.
+      const result = await page.request.post(`${origin}/api/${cancel}`, {
+        data: { guestEmail, orderNo: order.orderNo }, maxRedirects: 0, timeout: 12000,
+      });
+      assert.ok([200, 409].includes(result.status()), `Cleanup HTTP ${result.status()}`);
+      assert.equal((await track()).order.status, 'CANCELLED');
     }
     assert.equal((await product()).stock, before.stock);
     console.log('PASS stock restored');

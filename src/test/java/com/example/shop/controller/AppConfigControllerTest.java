@@ -61,6 +61,9 @@ class AppConfigControllerTest {
         AppConfigResponse response = controller.config();
 
         org.junit.jupiter.api.Assertions.assertEquals(14, response.getReturnWindowDays());
+        when(runtimeConfig.getInt("order.return-window-days", 7)).thenReturn(0, -1);
+        org.junit.jupiter.api.Assertions.assertEquals(0, controller.config().getReturnWindowDays());
+        org.junit.jupiter.api.Assertions.assertEquals(0, controller.config().getReturnWindowDays());
     }
 
     @Test
