@@ -327,7 +327,7 @@ const bundleItemsToFormRows = (value?: string) => {
   try {
     const parsed = JSON.parse(value);
     if (Array.isArray(parsed)) {
-      const rows: ProductBundleItemFormRow[] = [];
+      const rows: Array<{ name: string; quantity: number; productId?: number }> = [];
       for (const item of parsed) {
         const name = String(item?.name || '').trim();
         const id = Number(item?.productId);

@@ -1336,6 +1336,23 @@ class ProductImportServiceTest {
     }
 
     @Test
+    void previewAndImportRejectInvalidBundleQuantitiesAtTheSameField() throws Exception {
+        when(runtimeConfig.getInt("product.import.max-rows", 1000)).thenReturn(5);
+        String specs = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(java.util.Map.of(
+                "bundle.enabled", true, "bundle.price", 20,
+                "bundle.items", "[{\"name\":\"A\"},{\"name\":\"B\",\"quantity\":100}]"));
+        String csv = "id,name,description,price,stock,categoryId,imageUrl,specifications\n"
+                + ",Set,Travel set,19.99,8,1,https://example.com/main.jpg,\"" + specs.replace("\"", "\"\"") + "\"\n";
+        MockMultipartFile file = new MockMultipartFile("file", "products.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+        for (ProductImportResult result : List.of(service.previewImportCsv(file), service.importCsv(file))) {
+            assertEquals(1, result.getFailed());
+            assertEquals("specifications", result.getRowErrors().get(0).getField());
+            assertTrue(result.getErrors().get(0).contains("bundle.items[1].quantity"), result.getErrors().toString());
+        }
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
     void rejectsInvalidImportedSpecificationsJsonBeforeSavingRow() {
         when(runtimeConfig.getInt("product.import.max-rows", 1000)).thenReturn(5);
         MockMultipartFile file = new MockMultipartFile(

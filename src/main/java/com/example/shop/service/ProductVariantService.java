@@ -191,6 +191,11 @@ public class ProductVariantService {
             if (resolveBundlePrice(product, selected) == null) {
                 throw new IllegalArgumentException("Selected bundle is unavailable");
             }
+            try {
+                Product.validateBundleConfiguration(specs);
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException("Selected bundle is unavailable", invalid);
+            }
             validateBundleMetadata(product, specs, selected);
         }
     }

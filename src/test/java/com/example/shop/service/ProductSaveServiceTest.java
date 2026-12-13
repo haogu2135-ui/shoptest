@@ -57,6 +57,36 @@ class ProductSaveServiceTest {
     }
 
     @Test
+    void saveRejectsInvalidBundleSettingsBeforeWriting() {
+        Product product = validProduct();
+        for (String items : List.of("", "[]", "[", "{}", "[{}]", "[null]", "[{\"name\":\" \"}]",
+                "[{\"name\":\"A\"}] trailing", "[{\"name\":\"A\",\"quantity\":0}]", "[{\"name\":\"A\",\"quantity\":1.5}]")) {
+            product.setSpecificationsMap(java.util.Map.of("bundle.enabled", "true", "bundle.price", "10", "bundle.items", items));
+            assertThrows(IllegalArgumentException.class, () -> service.save(product), items);
+        }
+        for (String price : List.of("0", "-1", "0.001", "100000000", "NaN")) {
+            product.setSpecificationsMap(java.util.Map.of("bundle.enabled", "true", "bundle.price", price, "bundle.items", "A+B"));
+            assertThrows(IllegalArgumentException.class, () -> service.save(product), price);
+        }
+        for (String units : List.of("0", "-1", "2.5", "2147483648")) {
+            product.setSpecificationsMap(java.util.Map.of("bundle.enabled", "true", "bundle.price", "10",
+                    "bundle.items", "A+B", "bundle.stockUnits", units));
+            assertThrows(IllegalArgumentException.class, () -> service.save(product), units);
+        }
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void acceptsLegacyTextAndStructuredBundlesWithOptionalQuantities() {
+        Product product = validProduct();
+        product.setSpecificationsMap(java.util.Map.of("bundle.enabled", "true", "bundle.price", "10.50", "bundle.items", "A+B"));
+        assertEquals(1, service.save(product).getBundleMap().get("stockUnits"));
+        product.setSpecificationsMap(java.util.Map.of("bundle.enabled", "true", "bundle.price", "10.50",
+                "bundle.items", "[{\"name\":\"A\"},{\"name\":\"B\",\"quantity\":99}]"));
+        assertEquals(100, service.save(product).getBundleMap().get("stockUnits"));
+    }
+
+    @Test
     void disablingTheLastBundleClearsSpecsOnlyOnExplicitUpdate() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         Product existing = validProduct();

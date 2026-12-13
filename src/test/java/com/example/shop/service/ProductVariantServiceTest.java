@@ -42,6 +42,18 @@ class ProductVariantServiceTest {
     }
 
     @Test
+    void invalidStoredBundleDoesNotBreakOrdinaryPurchasesOrCatalogReads() {
+        Product product = new Product();
+        product.setStock(20);
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.price", "10",
+                "bundle.items", "[{\"name\":\"A\",\"quantity\":2147483647},{\"name\":\"B\"}]"));
+        assertEquals(Integer.MAX_VALUE, product.getBundleMap().get("stockUnits"));
+        service.validateSelection(product, null);
+        assertEquals(20, service.resolveStock(product, null));
+        assertThrows(IllegalArgumentException.class, () -> service.validateSelection(product, "{\"_purchaseMode\":\"bundle\"}"));
+    }
+
+    @Test
     void reordersCanReplayCatalogListsThatExpandWhenEscaped() {
         Product product = new Product();
         String row = "{\"name\":\"Pack\",\"quantity\":2,\"productId\":71}";

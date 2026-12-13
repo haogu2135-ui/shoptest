@@ -4244,6 +4244,9 @@ public class ProductServiceImpl implements ProductService {
                 }
                 requireLength(jsonText(item), 1000, "specifications value");
             });
+            if (node.has("bundle.enabled")) {
+                Product.validateBundleConfiguration(OBJECT_MAPPER.convertValue(node, new TypeReference<Map<String, String>>() {}));
+            }
         } catch (IllegalArgumentException ex) {
             throw ex;
         } catch (Exception ex) {

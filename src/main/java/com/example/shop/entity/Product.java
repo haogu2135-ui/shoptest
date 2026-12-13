@@ -7,6 +7,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.annotation.JsonProperty.Access;
 import java.math.BigDecimal;
@@ -464,6 +466,51 @@ public class Product {
         return bundle;
     }
 
+    public static void validateBundleConfiguration(Map<String, String> specs) {
+        if (!specs.containsKey("bundle.enabled") || "false".equalsIgnoreCase(specs.get("bundle.enabled"))) return;
+        if (!"true".equalsIgnoreCase(specs.get("bundle.enabled"))) {
+            throw new IllegalArgumentException("specifications: bundle.enabled must be true or false");
+        }
+        String price = specs.get("bundle.price");
+        if (price == null || !price.trim().matches("[0-9]{1,8}(?:\\.[0-9]{1,2}0*)?")
+                || new BigDecimal(price.trim()).signum() <= 0) {
+            throw new IllegalArgumentException("specifications: bundle.price must be positive with at most two decimal places and no more than 99999999.99");
+        }
+        if (specs.containsKey("bundle.stockUnits") && positiveUnits(specs.get("bundle.stockUnits"), 0) == 0) {
+            throw new IllegalArgumentException("specifications: bundle.stockUnits must be a positive whole number");
+        }
+        String items = specs.get("bundle.items");
+        if (items == null || items.replaceAll("[+,，、\\s]", "").isBlank()) {
+            throw new IllegalArgumentException("specifications: bundle.items is required");
+        }
+        items = items.trim();
+        // Existing text lists are descriptive; only structured lists define quantities.
+        if (!items.startsWith("[") && !items.startsWith("{")) return;
+        JsonNode rows;
+        try {
+            rows = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(items);
+        } catch (java.io.IOException invalid) {
+            throw new IllegalArgumentException("specifications: bundle.items must be a valid JSON array");
+        }
+        if (!rows.isArray() || rows.isEmpty()) {
+            throw new IllegalArgumentException("specifications: bundle.items must be a nonempty array");
+        }
+        for (int index = 0; index < rows.size(); index++) {
+            JsonNode row = rows.get(index);
+            String field = "specifications: bundle.items[" + index + "]";
+            if (!row.path("name").isTextual() || row.get("name").asText().isBlank()) {
+                throw new IllegalArgumentException(field + ".name is required");
+            }
+            if (row.has("quantity")) {
+                String raw = row.get("quantity").asText();
+                int quantity = positiveUnits(raw, 0);
+                if (quantity > 99 || quantity == 0 || !raw.equals(raw.trim())) {
+                    throw new IllegalArgumentException(field + ".quantity must be a whole number between 1 and 99");
+                }
+            }
+        }
+    }
+
     public static int resolveBundleStockUnits(Map<String, String> specs) {
         int configured = positiveUnits(specs.get("bundle.stockUnits"), 0);
         if (configured > 0) return configured;
@@ -478,7 +525,11 @@ public class Product {
         }
         int total = 0;
         for (Map<String, Object> item : items) {
-            if (item != null) total = Math.addExact(total, positiveUnits(item.get("quantity"), 1));
+            if (item != null) {
+                int units = positiveUnits(item.get("quantity"), 1);
+                if (units > Integer.MAX_VALUE - total) return Integer.MAX_VALUE;
+                total += units;
+            }
         }
         return Math.max(1, total);
     }
@@ -755,7 +806,7 @@ public class Product {
             if (value == null) {
                 continue;
             }
-            String name = emptyToNull(String.valueOf(value.get("name")));
+            String name = value.get("name") instanceof String ? emptyToNull((String) value.get("name")) : null;
             if (name == null) {
                 continue;
             }
