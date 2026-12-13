@@ -3346,14 +3346,11 @@ public class PaymentService implements PaymentModule {
         } catch (Exception e) {
             throw new IllegalArgumentException("Mercado Pago payment amount is invalid", e);
         }
-        if (payment.getAmount() == null) {
+        if (payment.getAmount() == null || payment.getAmount().signum() <= 0) {
             throw new IllegalStateException("Payment amount is invalid");
         }
-        {
-            BigDecimal expected = payment.getAmount().setScale(2, RoundingMode.HALF_UP);
-            if (paidAmount.compareTo(expected) != 0) {
-                throw new IllegalArgumentException("Mercado Pago paid amount mismatch");
-            }
+        if (paidAmount.compareTo(payment.getAmount()) != 0) {
+            throw new IllegalArgumentException("Mercado Pago paid amount mismatch");
         }
         log.debug("Mercado Pago currency observed: {}", actualCurrency.toUpperCase(Locale.ROOT));
     }

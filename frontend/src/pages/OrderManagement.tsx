@@ -1144,7 +1144,11 @@ const OrderManagement: React.FC = () => {
   const invalidRefundAmount = (refundAmountText !== '' && !/^\d+(?:[.,]\d{1,2})?$/.test(refundAmountText))
     || !Number.isSafeInteger(refundCents) || refundCents / 100 !== effectiveRefundAmount
     || effectiveRefundAmount <= 0 || effectiveRefundAmount > refundOrderRemainingAmount;
-  const refundBlocked = invalidRefundAmount || refundPaymentsLoading || (hasLoadedRefundPayments && !hasRefundablePayment);
+  const manualReference = manualRefundReference.trim();
+  const invalidManualReference = manualReference.includes(',') || (manualReference !== '' && refundPayments.some(payment =>
+    payment.refundReference?.split(',').some(reference => reference.trim() === manualReference),
+  ));
+  const refundBlocked = invalidRefundAmount || invalidManualReference || refundPaymentsLoading || (hasLoadedRefundPayments && !hasRefundablePayment);
   const refundDisplayAmount = invalidRefundAmount ? '--' : formatBaseMxnAmount(effectiveRefundAmount);
   const refundOrderReturnImages = parseReturnImageUrls(refundOrder?.returnImageUrls);
   const detailOrderReturnImages = parseReturnImageUrls(detailOrder?.returnImageUrls);
@@ -2502,7 +2506,7 @@ const OrderManagement: React.FC = () => {
         okText={t('pages.adminOrders.refundNow')}
         okButtonProps={{
           danger: true,
-          disabled: !canRefundOrders || orderActionDisabled || refundPaymentsLoading || !refundReason.trim() || !refundConfirmed || refundBlocked,
+          disabled: !canRefundOrders || orderActionDisabled || !refundReason.trim() || !refundConfirmed || refundBlocked,
           'aria-label': refundSubmitActionLabel,
           title: refundSubmitActionLabel,
         }}
@@ -2545,14 +2549,14 @@ const OrderManagement: React.FC = () => {
                   aria-label={t('pages.adminOrders.partialRefundAmount')}
                 />
                 <div id="refund-amount-guidance">
-                <ShopTypography.Text type="secondary" className="order-management-page__partialRefundCurrencyHint">
-                  {t('pages.adminOrders.partialRefundBaseCurrencyHint', {
-                    remaining: refundOrderRemainingAmount.toFixed(2),
-                  })}
-                </ShopTypography.Text>
-                {invalidRefundAmount ? <div role="alert"><ShopTypography.Text type="danger">
-                  {t(refundOrderRemainingAmount === 0 ? 'pages.adminOrders.refundExhausted' : 'pages.adminOrders.invalidRefundAmount')}
-                </ShopTypography.Text></div> : null}
+                  <ShopTypography.Text type="secondary" className="order-management-page__partialRefundCurrencyHint">
+                    {t('pages.adminOrders.partialRefundBaseCurrencyHint', {
+                      remaining: refundOrderRemainingAmount.toFixed(2),
+                    })}
+                  </ShopTypography.Text>
+                  {invalidRefundAmount ? <div role="alert"><ShopTypography.Text type="danger">
+                    {t(refundOrderRemainingAmount === 0 ? 'pages.adminOrders.refundExhausted' : 'pages.adminOrders.invalidRefundAmount')}
+                  </ShopTypography.Text></div> : null}
                 </div>
               </div>
             </div>
@@ -2644,8 +2648,14 @@ const OrderManagement: React.FC = () => {
             maxLength={128}
             allowClear
             aria-label={manualRefundReferenceInputLabel}
+            status={invalidManualReference ? 'error' : ''}
+            aria-invalid={invalidManualReference}
+            aria-describedby={invalidManualReference ? 'refund-reference-error' : undefined}
             title={manualRefundReferenceInputLabel}
           />
+          {invalidManualReference && <div id="refund-reference-error" role="alert">
+            <ShopTypography.Text type="danger">{t('pages.adminOrders.invalidRefundReference')}</ShopTypography.Text>
+          </div>}
           <ShopCheckbox checked={refundRestockChecked} disabled={refundRestockBlocked || refundRestockRequired || orderActionDisabled} aria-label={refundRestockActionLabel} title={refundRestockActionLabel} onChange={(event) => {
             setRefundRestock(event.target.checked);
             setRefundConfirmed(false);

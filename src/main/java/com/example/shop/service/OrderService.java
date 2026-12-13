@@ -4024,7 +4024,7 @@ public class OrderService implements OrderModule {
     }
 
     public Payment refundOrder(Long id, String reason, boolean restock, String manualRefundReference, BigDecimal amount) {
-        BigDecimal normalizedAmount = normalizeOptionalRefundAmount(amount);
+        BigDecimal normalizedAmount = RefundService.normalizeRequestedRefundAmount(amount);
         // Phase 1: short transaction to validate and durably commit RETURN_REFUNDING
         // before calling external providers so row locks are never held across HTTP.
         DirectRefundClaim claim = executeInNewTransaction(() -> claimOrderForDirectRefund(id, reason, normalizedAmount));
@@ -4099,17 +4099,6 @@ public class OrderService implements OrderModule {
             }
         }
         return "PENDING_SHIPMENT";
-    }
-
-    private BigDecimal normalizeOptionalRefundAmount(BigDecimal amount) {
-        if (amount == null) {
-            return null;
-        }
-        BigDecimal scaled = amount.setScale(2, RoundingMode.HALF_UP);
-        if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Refund amount must be greater than zero");
-        }
-        return scaled;
     }
 
     private BigDecimal computeProportionalReturnRefundAmount(Order order, List<OrderItem> items) {

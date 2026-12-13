@@ -1761,6 +1761,8 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
 
 .order-management-page__refundAmountBar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid #d9e6df;
@@ -1787,6 +1789,7 @@ body .order-management-page__carrierPopup.shop-mobile-popup-layer.ant-select-dro
 
 .order-management-page__partialRefundField {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 

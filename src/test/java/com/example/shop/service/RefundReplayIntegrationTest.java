@@ -89,6 +89,26 @@ class RefundReplayIntegrationTest {
     }
 
     @Test
+    void rejectedPrecisionNeverClaimsPayment() {
+        Order order = new Order();
+        order.setId(42L);
+        assertThrows(IllegalArgumentException.class, () -> refunds.refundPaidPayment(order, "test", "ref", new BigDecimal("15.555")));
+        assertPayment("PAID", "0.00", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"currency_id\":\"USD\",\"transaction_amount\":100", "\"currency_id\":\"MXN\",\"transaction_amount\":99",
+            "\"currency_id\":\"MXN\"", "\"transaction_amount\":100"})
+    void mismatchedOriginalPaymentCannotAuthorizeRefund(String fields) throws Exception {
+        var event = json.readTree("{\"status\":\"refunded\",\"id\":\"mp1\",\"transaction_amount_refunded\":50," + fields + "}");
+        Payment payment = repository.findById(1L);
+        assertThrows(IllegalArgumentException.class, () -> tx.executeWithoutResult(status -> ReflectionTestUtils.invokeMethod(
+                payments, "processMercadoPagoPaymentPayload", payment, event, "mp1", "test")));
+        assertPayment("PAID", "0.00", null);
+        verifyNoInteractions(orders);
+    }
+
+    @Test
     void staleAndDuplicateCallbacksCannotLowerOrRepeatTheCumulativeAmount() throws Exception {
         Payment stale = repository.findById(1L);
         notifyRefund(stale, ",\"transaction_amount_refunded\":70");

@@ -128,15 +128,18 @@ public class RefundService {
                 claim.claimedStatus);
     }
 
-    private BigDecimal normalizeRequestedRefundAmount(BigDecimal requestedAmount) {
+    static BigDecimal normalizeRequestedRefundAmount(BigDecimal requestedAmount) {
         if (requestedAmount == null) {
             return null;
         }
-        BigDecimal scaled = requestedAmount.setScale(2, RoundingMode.HALF_UP);
-        if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
+        if (requestedAmount.signum() <= 0) {
             throw new IllegalArgumentException("Refund amount must be greater than zero");
         }
-        return scaled;
+        try {
+            return requestedAmount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("Refund amount must have at most two decimal places", ex);
+        }
     }
 
     private RefundClaim claimPaymentForRefund(Order order, BigDecimal requestedAmount) {
