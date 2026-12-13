@@ -62,6 +62,12 @@ describe('getApiErrorMessage', () => {
     expect(getApiErrorMessage(apiError('𠀀库存不足'), '支付失败', 'zh')).toBe('𠀀库存不足');
   });
 
+  it('gives shoppers localized next steps for invalid specs and connection failures', () => {
+    expect(getApiErrorMessage(new Error('Invalid product options'), 'fallback', 'zh')).toContain('重新选择');
+    expect(getApiErrorMessage(apiError('Selected options are too large'), 'fallback', 'es')).toContain('soporte');
+    expect(getApiErrorMessage(new Error('Network Error'), 'fallback', 'en')).toContain('internet connection');
+  });
+
   it('uses server detail for English pages', () => {
     expect(getApiErrorMessage(apiError('Payment link expired'), 'Payment failed', 'en')).toBe('Payment link expired');
   });

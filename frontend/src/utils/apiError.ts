@@ -163,6 +163,11 @@ export const getApiErrorMessage = (
 ) => {
   const errorLike = error as ApiErrorLike;
   const errorText = String(errorLike.message || '');
+  const serverMessage = errorLike.response ? getApiErrorDiagnosticText(errorLike) : errorText;
+  if (!errorLike.response || Number(errorLike.response.status || 400) === 400) {
+    if (serverMessage === 'Invalid product options') return apiErrorMessage(language, 'invalidOptions', fallback);
+    if (serverMessage === 'Selected options are too large') return apiErrorMessage(language, 'optionsTooLong', fallback);
+  }
   if (!errorLike.response) {
     if (errorLike.code === 'ECONNABORTED' || /timeout/i.test(errorText)) {
       return apiErrorMessage(language, 'timeout', fallback);
@@ -192,7 +197,6 @@ export const getApiErrorMessage = (
       )
       : apiErrorMessage(language, 'rateLimited', fallback);
   }
-  const serverMessage = getApiErrorDiagnosticText(errorLike);
 
   if (!serverMessage) return fallback;
   if (language === 'en') return serverMessage;
