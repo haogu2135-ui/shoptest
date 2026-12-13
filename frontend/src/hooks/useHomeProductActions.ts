@@ -5,7 +5,7 @@ import type { PetGalleryPhotoPublic, PetGalleryQuota, ProductPublic as Product }
 import { cartApi, createApiAbortController, petGalleryApi, productApi, wishlistApi } from '../api';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { addGuestCartItem } from '../utils/guestCart';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { getApiErrorMessage } from '../utils/apiError';
 import { buildLoginUrlFromWindow } from '../utils/authRedirect';
 import { dispatchDomEvent } from '../utils/domEvents';
@@ -267,7 +267,7 @@ export const useHomeProductActions = ({
     const selectedSpecsRecord = options?.selectedSpecs;
     const hasSelectedSpecs = Boolean(selectedSpecsRecord && Object.keys(selectedSpecsRecord).length > 0);
     const serializedSelectedSpecs = hasSelectedSpecs ? JSON.stringify(selectedSpecsRecord) : undefined;
-    if (needsOptionSelection(product) && !hasSelectedSpecs) {
+    if (hasPendingPurchaseChoice(product, hasSelectedSpecs)) {
       announceAccessibleMessage(t('pages.wishlist.selectOptions'), 'info');
       if (options?.productDetailPath) {
         navigate(options.productDetailPath);

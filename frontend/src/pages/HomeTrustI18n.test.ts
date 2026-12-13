@@ -57,11 +57,13 @@ describe('Home trust badge i18n contracts', () => {
 
     for (const localeFile of localeFiles) {
       const locale = JSON.parse(fs.readFileSync(path.join(localesRoot, localeFile), 'utf8')) as {
-        home?: { heroText?: string };
+        home?: { heroText?: string; heroTitle?: string; heroEyebrow?: string };
       };
       const heroText = locale.home?.heroText || '';
       expect(heroText.trim().length).toBeGreaterThan(0);
       expect(heroText).not.toContain('$20');
+      expect([locale.home?.heroTitle, locale.home?.heroEyebrow, heroText].join(' '))
+        .not.toMatch(/\d+\s*(%|折)|welcome coupons|cupones de bienvenida|新客专享/i);
     }
   });
 });

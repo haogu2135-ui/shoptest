@@ -2,6 +2,7 @@ import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import type { CategoryPublic, ProductPublic as Product } from '../types';
 import type { Language } from '../i18n';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import HomeProductCard, { type HomeProductCardProps } from '../components/HomeProductCard';
 import PageEmpty from '../components/PageEmpty';
 import ShopPopconfirm from '../components/ShopPopconfirm';
@@ -81,6 +82,8 @@ export const HomeEditorialBand: React.FC<{
 }> = ({ bestSellers, formatPrice, navigate, onOpenProduct, onQuickAdd, t }) => {
   if (bestSellers.length < 3) return null;
   const editorialFeatureProduct = bestSellers[0] || null;
+  const addLabel = t(hasPendingPurchaseChoice(bestSellers[0])
+    ? 'pages.productList.chooseOptionsAction' : 'pages.productList.addToCart');
   const editorialFeatureName = editorialFeatureProduct ? homeProductName(editorialFeatureProduct, t) : '';
   const moreProductsLabel = homeSectionActionLabel(t('home.petRecommendations'), t('home.moreProducts'), bestSellers.length);
   return (
@@ -100,8 +103,8 @@ export const HomeEditorialBand: React.FC<{
             <button type="button" className="home-btn home-btn--primary" aria-label={`${t('home.buyNow')}: ${editorialFeatureName}`} title={`${t('home.buyNow')}: ${editorialFeatureName}`} onClick={() => onOpenProduct(bestSellers[0].id)}>
               {t('home.buyNow')}
             </button>
-            <button type="button" className="home-btn" aria-label={`${t('pages.productList.addToCart')}: ${editorialFeatureName}`} title={`${t('pages.productList.addToCart')}: ${editorialFeatureName}`} onClick={() => onQuickAdd(undefined, bestSellers[0])}>
-              {t('pages.productList.addToCart')}
+            <button type="button" className="home-btn" aria-label={`${addLabel}: ${editorialFeatureName}`} title={`${addLabel}: ${editorialFeatureName}`} onClick={() => onQuickAdd(undefined, bestSellers[0])}>
+              {addLabel}
             </button>
           </div>
         </article>

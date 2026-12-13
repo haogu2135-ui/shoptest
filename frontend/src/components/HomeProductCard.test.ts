@@ -35,7 +35,8 @@ describe('HomeProductCard commerce tile contract', () => {
 
   it('keeps quick commerce state derived from product stock and options', () => {
     expect(source).toContain('isSoldOut: stockCount !== undefined && stockCount <= 0');
-    expect(source).toContain('quickAddReady: stockCount === undefined || stockCount > 0 ? (Boolean(selectedVariant) || !needsOptionSelection(product)) : false');
+    expect(source).toContain('!hasPendingPurchaseChoice(product, Boolean(selectedVariant))');
+    expect(source).toContain('pages.productList.chooseOptionsAction');
     expect(source).toContain('card.lowStockCount !== null');
     expect(source).toContain("t('pages.productList.cardOptionsNeeded')");
     expect(source).toContain("t('pages.productList.soldOut')");

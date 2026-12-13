@@ -6,7 +6,7 @@ import { useMarket } from '../hooks/useMarket';
 import { getCategoryPath, getDisplayCategoryRoots } from '../utils/categoryTree';
 import { buildProductListBadges } from './productListHelpers';
 import { clearProductViewHistory, loadProductViewPreferences } from '../utils/productViewPreferences';
-import { needsOptionSelection } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { buildVariantCartProduct, buildVariantSelectedSpecs } from '../utils/variantSwatches';
 import type { ProductVariant } from '../types';
 import { buildLoginUrl, buildLoginUrlFromWindow } from '../utils/authRedirect';
@@ -291,7 +291,7 @@ const Home: React.FC = () => {
     const readyProducts: Product[] = [];
     let dealCount = 0;
     personalizedDisplayProducts.forEach((product) => {
-      if (readyProducts.length < 4 && !needsOptionSelection(product) && (product.stock === undefined || product.stock > 0)) {
+      if (readyProducts.length < 4 && !hasPendingPurchaseChoice(product) && (product.stock === undefined || product.stock > 0)) {
         readyProducts.push(product);
       }
       if (getHomeDiscountPercent(product) > 0 || product.activeLimitedTimeDiscount) dealCount += 1;
@@ -436,8 +436,7 @@ const Home: React.FC = () => {
   const conversionHighlights = buildHomeConversionHighlightDescriptors({
     t,
     promoProductsCount: promoProducts.length,
-    bestSellersCount: bestSellers.length,
-    personalizedReadyCount,
+    recommendationCount: personalizedDisplayProducts.length,
     petGalleryLiveItemsCount,
   });
   const curatedStoryCards = buildHomeStoryCardDescriptors({

@@ -563,23 +563,22 @@ export const buildHomeHeroSpotlightDescriptors = (params: {
 export const buildHomeConversionHighlightDescriptors = (params: {
   t: HomeTranslate;
   promoProductsCount: number;
-  bestSellersCount: number;
-  personalizedReadyCount: number;
+  recommendationCount: number;
   petGalleryLiveItemsCount: number;
 }): HomeConversionHighlightDescriptor[] => [
   {
     key: 'deals',
-    value: `${params.promoProductsCount || params.bestSellersCount}+`,
+    value: `${params.promoProductsCount}`,
     label: params.t('home.flashOffers'),
   },
   {
     key: 'personalized',
-    value: `${params.personalizedReadyCount}`,
-    label: params.t('home.petRecommendationReady', { count: params.personalizedReadyCount }),
+    value: `${params.recommendationCount}`,
+    label: params.t('home.petRecommendations'),
   },
   {
     key: 'community',
-    value: `${params.petGalleryLiveItemsCount}+`,
+    value: `${params.petGalleryLiveItemsCount}`,
     label: params.t('home.petUgcTitle'),
   },
 ];
@@ -594,11 +593,11 @@ export const buildHomeStoryCardDescriptors = (params: {
 }): HomeStoryCardDescriptor[] => [
   {
     key: 'starter',
-    title: params.t('home.couponsExtra'),
-    summary: `${params.promoProductsCount || params.bestSellersCount} ${params.t('home.flashOffers').toLowerCase()}`,
-    actionLabel: params.t('home.viewDeals'),
+    title: params.t(params.promoProductsCount ? 'home.flashOffers' : 'home.bestSellers'),
+    summary: params.t('home.productCount', { count: params.promoProductsCount || params.bestSellersCount }),
+    actionLabel: params.t(params.promoProductsCount ? 'home.viewDeals' : 'home.shopAll'),
     iconKey: 'gift',
-    intent: 'deals',
+    intent: params.promoProductsCount ? 'deals' : 'catalog',
   },
   {
     key: 'routine',

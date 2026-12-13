@@ -3,7 +3,8 @@ import { ShopIcon, SI } from './ShopIcon';
 import { Link } from 'react-router-dom';
 import type { ProductPublic as Product, ProductVariant } from '../types';
 import type { TranslateFn } from '../i18n';
-import { getProductVariants, needsOptionSelection } from '../utils/productOptions';
+import { getProductVariants } from '../utils/productOptions';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { buildResponsiveImageSrcSet, getOptimizedImageUrl, imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import { reportNonBlockingError } from '../utils/nonBlockingError';
 import {
@@ -120,7 +121,7 @@ const buildHomeProductCardModel = (
     discountPercent: selectedVariant ? variantDiscountPercent(product.originalPrice, price) : getHomeProductDiscountPercent(product),
     savingsAmount: originalPrice ? Math.max(0, originalPrice - price) : 0,
     isSoldOut: stockCount !== undefined && stockCount <= 0,
-    quickAddReady: stockCount === undefined || stockCount > 0 ? (Boolean(selectedVariant) || !needsOptionSelection(product)) : false,
+    quickAddReady: (stockCount === undefined || stockCount > 0) && !hasPendingPurchaseChoice(product, Boolean(selectedVariant)),
     stockCount,
     lowStockCount: stockCount !== undefined && stockCount > 0 && stockCount <= 5 ? stockCount : null,
     ratingText: hasRatingSignal ? ratingValue.toFixed(1) : null,
@@ -197,7 +198,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
     : `/products/${product.id}`;
   const cartActionLabel = card.isSoldOut
     ? `${t('pages.productList.soldOut')}: ${card.productName}`
-    : `${t('pages.productList.addToCart')}: ${card.productName}`;
+    : `${t(card.quickAddReady ? 'pages.productList.addToCart' : 'pages.productList.chooseOptionsAction')}: ${card.productName}`;
   const wishlistActionLabel = `${isWishlisted ? t('pages.productDetail.favorited') : t('pages.productDetail.favorite')}: ${card.productName}`;
   const previewActionLabel = `${t('pages.productList.quickPreview')}: ${card.productName}`;
   const compareActionLabel = `${isCompared ? t('pages.productList.viewCompare') : t('pages.productList.compare')}: ${card.productName}`;
@@ -274,7 +275,7 @@ const HomeProductCard: React.FC<HomeProductCardProps> = ({
             disabled={card.isSoldOut}
             onClick={(event) => handleQuickAddToCart(event, quickAddProductTarget, quickAddOptions)}
           >
-            <ShopIcon path={SI.cart} />
+            <ShopIcon path={card.quickAddReady ? SI.cart : SI.filter} />
           </button>
           <button
             type="button"

@@ -194,6 +194,21 @@ describe('useHomeProductActions lifecycle', () => {
     expect(setPetGalleryPhotos).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('opens bundle choices before adding, authenticated=%s', async (isAuthenticated) => {
+    const ref = React.createRef<HomeActions>();
+    render(<ActionProbe ref={ref} params={createParams({ isAuthenticated })} />);
+    const bundle = { enabled: true, title: 'Set', price: 25, items: [{ name: 'Harness', quantity: 2 }] };
+    await act(async () => {
+      await ref.current?.handleQuickAddToCart(undefined, { ...product, bundle }, {
+        selectedSpecs: { Color: 'Blue' }, productDetailPath: '/products/41?variant=blue',
+      });
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('/products/41?variant=blue');
+    expect(mockAddGuestCartItem).not.toHaveBeenCalled();
+    expect(mockAddItem).not.toHaveBeenCalled();
+    expect(mockOpenCartWithSnapshot).not.toHaveBeenCalled();
+  });
+
   it('adds selected variant specs directly to cart even when product normally needs option selection', async () => {
     mockNeedsOptionSelection.mockReturnValue(true);
     const ref = React.createRef<HomeActions>();

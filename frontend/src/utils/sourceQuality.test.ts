@@ -351,7 +351,7 @@ describe('source quality contracts', () => {
     expect(cardSource).toContain('export type HomeProductCardProps = {');
     expect(cardSource).toContain('const HomeProductCard: React.FC<HomeProductCardProps>');
     expect(cardSource).toContain('const buildHomeProductCardModel');
-    expect(cardSource).toContain('needsOptionSelection(product)');
+    expect(cardSource).toContain('hasPendingPurchaseChoice(product, Boolean(selectedVariant))');
   });
 
   it('keeps Home pet gallery rendering extracted from the page shell', () => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import type { ProductPublic as Product } from '../types';
+import { hasPendingPurchaseChoice } from '../utils/purchaseChoice';
 import { getOptimizedImageUrl, imageFallbacks, resolveApiAssetUrl } from '../utils/mediaAssets';
 import { applyHomeImageFallback, HomeIcon, HI } from './homeHelpers';
 
@@ -92,6 +93,8 @@ export const HomeHeroSection: React.FC<{
   t,
 }) => {
   const heroFeaturedImage = heroFeaturedProduct ? resolveHeroFeaturedImage(heroFeaturedProduct) : imageFallbacks.product;
+  const addLabel = t(heroFeaturedProduct && hasPendingPurchaseChoice(heroFeaturedProduct)
+    ? 'pages.productList.chooseOptionsAction' : 'pages.productList.addToCart');
 
   return (
   <section className="shopee-hero">
@@ -163,11 +166,11 @@ export const HomeHeroSection: React.FC<{
                 type="button"
                 className="home-btn"
                 data-commercial-primary-cta="home-featured-add-to-cart"
-                aria-label={`${t('pages.productList.addToCart')}: ${heroFeaturedProductName}`}
-                title={`${t('pages.productList.addToCart')}: ${heroFeaturedProductName}`}
+                aria-label={`${addLabel}: ${heroFeaturedProductName}`}
+                title={`${addLabel}: ${heroFeaturedProductName}`}
                 onClick={() => onQuickAdd(undefined, heroFeaturedProduct)}
               >
-                {t('pages.productList.addToCart')}
+                {addLabel}
               </button>
             </div>
           </article>
