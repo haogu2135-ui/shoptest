@@ -317,6 +317,7 @@ class OrderRound2FeaturesTest {
                 .thenReturn(List.of(canonicalPhoto));
         when(orderItemRepository.findByOrderId(401L)).thenReturn(List.of(item1, item2));
         when(orderRepository.requestReturnIfCurrent(401L, "COMPLETED", "One item arrived damaged")).thenReturn(1);
+        when(orderItemRepository.updateReturnedQuantity(10L, 1)).thenReturn(1);
 
         boolean requested = orderService.requestReturn(
                 401L,

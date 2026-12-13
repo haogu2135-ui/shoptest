@@ -448,6 +448,51 @@ class Round10TxRefundHardeningTest {
         assertEquals(new BigDecimal("2000.00"), account.getLifetimeSpend());
     }
 
+    @Test
+    void adminRefundRespectsStoredReturnSelectionEvenWhenItExhaustsTheBalance() {
+        OrderRepository orders = mock(OrderRepository.class);
+        OrderItemRepository lines = mock(OrderItemRepository.class);
+        RefundService refunds = mock(RefundService.class);
+        ProductRepository products = mock(ProductRepository.class);
+        OrderService service = new OrderService();
+        ReflectionTestUtils.setField(service, "orderRepository", orders);
+        ReflectionTestUtils.setField(service, "orderItemRepository", lines);
+        ReflectionTestUtils.setField(service, "refundService", refunds);
+        ReflectionTestUtils.setField(service, "productRepository", products);
+        Order order = new Order();
+        order.setId(42L);
+        order.setStatus("RETURN_SHIPPED");
+        order.setTotalAmount(new BigDecimal("400.00"));
+        when(orders.findById(42L)).thenReturn(order);
+        when(orders.findByIdForUpdate(42L)).thenReturn(order);
+        when(lines.findByOrderId(42L)).thenReturn(List.of(
+                orderItem(101L, 42L, 10L, "Travel kit", 2, "100.00", 1),
+                orderItem(102L, 42L, 11L, "Carrier", 1, "300.00", 0)));
+        ReturnPreviewResponse preview = service.previewRequestedReturn(42L);
+        assertFalse(preview.isFullReturn());
+        assertEquals(new BigDecimal("80.00"), preview.getEstimatedRefundAmount());
+        assertEquals(1, preview.getLineBreakdown().get(0).getRequestedQty());
+        assertEquals(0, preview.getLineBreakdown().get(1).getRequestedQty());
+        assertThrows(IllegalArgumentException.class, () -> service.refundOrder(42L, "test", true, null));
+        assertThrows(IllegalArgumentException.class, () -> service.refundOrder(42L, "test", true, null, new BigDecimal("80.01")));
+        order.setRefundedAmount(new BigDecimal("350.00"));
+        BigDecimal balance = new BigDecimal("50.00");
+        assertEquals(balance, service.previewRequestedReturn(42L).getEstimatedRefundAmount());
+        assertThrows(IllegalArgumentException.class, () -> service.refundOrder(42L, "test", true, null, new BigDecimal("80.00")));
+        verifyNoInteractions(refunds, products);
+        verify(orders, never()).markReturnRefundingIfCurrent(any(), any(), any());
+        Payment payment = new Payment();
+        payment.setStatus("REFUNDED");
+        when(orders.markReturnRefundingIfCurrent(42L, "RETURN_SHIPPED", "RETURN_REFUNDING")).thenReturn(1);
+        when(refunds.refundPaidPayment(order, "test", null, balance)).thenReturn(payment);
+        when(orders.markRefunded(42L, "RETURN_REFUNDING", "test")).thenReturn(1);
+        when(products.increaseStock(10L, 1)).thenReturn(1);
+        assertEquals(payment, service.refundOrder(42L, "test", true, null, balance));
+        verify(products).increaseStock(10L, 1);
+        verify(products, never()).increaseStock(11L, 1);
+        verify(lines).updateRestockedQuantity(101L, 1);
+    }
+
     // --- #419 U1: Interactive Return & Proportional Refund Preview Calculator ---
 
     @Test

@@ -5,6 +5,7 @@ import com.example.shop.dto.CouponBatchStatusRequest;
 import com.example.shop.dto.CouponGrantRequest;
 import com.example.shop.dto.AdminOrderBatchShipResponse;
 import com.example.shop.dto.AdminOrderResponse;
+import com.example.shop.dto.ReturnPreviewResponse;
 import com.example.shop.dto.AdminProductBatchStockRequest;
 import com.example.shop.dto.AdminProductBatchStockResponse;
 import com.example.shop.dto.AdminProductStockUpdateRequest;
@@ -2235,6 +2236,16 @@ public class AdminController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(orderItemService.getOrderItemsByOrderId(id));
+    }
+
+    @GetMapping("/orders/{id}/return-preview")
+    public ResponseEntity<ReturnPreviewResponse> previewRequestedReturn(@PathVariable Long id,
+                                                                         Authentication authentication,
+                                                                         HttpServletRequest request) {
+        requireAdminActionPermission(authentication, AdminRoleService.ORDER_REFUND_PERMISSION,
+                "RETURN_PREVIEW", "ORDER", id, request, null);
+        ReturnPreviewResponse preview = orderService.previewRequestedReturn(id);
+        return preview == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(preview);
     }
 
     @GetMapping("/orders/{id}/payments")

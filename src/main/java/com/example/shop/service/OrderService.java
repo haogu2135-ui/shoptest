@@ -88,6 +88,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class OrderService implements OrderModule {
     private static final String RETURN_REFUNDING = "RETURN_REFUNDING";
+    private static final Set<String> ACTIVE_RETURN_STATUSES = Set.of(
+            "RETURN_REQUESTED", "RETURN_APPROVED", "RETURN_SHIPPED", RETURN_REFUNDING);
     private static final String GUEST_ADDRESS_PREFIX = "[Guest]";
     private static final Pattern CHECKOUT_PHONE_PATTERN = Pattern.compile("^(?=(?:.*\\d){6,20})\\+?[\\d\\s().-]{6,40}$");
     private static final Pattern SAT_RFC_PATTERN = Pattern.compile("^[A-Z\\u00D1&]{3,4}\\d{6}[A-Z0-9]{3}$");
@@ -3367,10 +3369,12 @@ public class OrderService implements OrderModule {
             if (!normalizedImages.isEmpty()) {
                 orderRepository.updateReturnImageUrls(id, ReviewImageUrlCodec.toJson(normalizedImages));
             }
-            if (!selectedItemQuantities.isEmpty() && orderItemRepository != null) {
+            if (orderItemRepository != null) {
                 orderItemRepository.resetReturnedQuantitiesByOrderId(id);
                 for (Map.Entry<Long, Integer> entry : selectedItemQuantities.entrySet()) {
-                    orderItemRepository.updateReturnedQuantity(entry.getKey(), entry.getValue());
+                    if (orderItemRepository.updateReturnedQuantity(entry.getKey(), entry.getValue()) != 1) {
+                        throw new IllegalStateException("Return item changed; refresh the order");
+                    }
                 }
             }
             invalidateOrderReadCaches();
@@ -3416,6 +3420,23 @@ public class OrderService implements OrderModule {
         if (orderItems == null) {
             orderItems = List.of();
         }
+        return buildReturnPreview(order, orderItems, items);
+    }
+
+    @Transactional(readOnly = true)
+    public ReturnPreviewResponse previewRequestedReturn(Long id) {
+        Order order = orderRepository.findById(id);
+        if (order == null || !ACTIVE_RETURN_STATUSES.contains(order.getStatus())) return null;
+        List<OrderItem> lines = orderItemRepository.findByOrderId(id);
+        if (lines == null || lines.isEmpty()) return null;
+        List<ReturnItemSelection> selected = lines.stream()
+                .filter(line -> line.getReturnedQuantity() != null && line.getReturnedQuantity() > 0)
+                .map(line -> new ReturnItemSelection(line.getId(), line.getReturnedQuantity()))
+                .toList();
+        return buildReturnPreview(order, lines, selected);
+    }
+
+    private ReturnPreviewResponse buildReturnPreview(Order order, List<OrderItem> orderItems, List<ReturnItemSelection> items) {
         Map<Long, Integer> selectedItemQuantities = validateReturnItemSelections(orderItems, items);
         boolean implicitFullReturn = selectedItemQuantities.isEmpty();
 
@@ -4270,6 +4291,21 @@ public class OrderService implements OrderModule {
             throw new IllegalStateException("Order is not refundable in current status: " + order.getStatus());
         }
         String previousStatus = order.getStatus();
+        if (ACTIVE_RETURN_STATUSES.contains(previousStatus) && orderItemRepository != null) {
+            List<OrderItem> lines = orderItemRepository.findByOrderId(id);
+            if (!areAllOrderItemsReturned(lines)) {
+                if (order.getTotalAmount() == null || lines.stream().anyMatch(line -> line.getPrice() == null)) {
+                    throw new IllegalStateException("Cannot verify partial return prices");
+                }
+                BigDecimal limit = computeProportionalReturnRefundAmount(order, lines);
+                if (limit == null) {
+                    limit = order.getTotalAmount().subtract(normalizeMoney(order.getRefundedAmount()));
+                }
+                if (requestedAmount == null || requestedAmount.compareTo(limit) > 0) {
+                    throw new IllegalArgumentException("Partial return requires an explicit amount within the requested items' refund limit");
+                }
+            }
+        }
         String cleanedReason = normalizeOptionalText(
                 reason,
                 "Refund reason",
@@ -4363,7 +4399,8 @@ public class OrderService implements OrderModule {
                     && seckillService != null) {
                 seckillService.releaseClaimForOrder(order.getId());
             }
-            restoreStockForRefundOrReturn(items, true);
+            // A partial return can exhaust the monetary balance without returning every unit.
+            restoreStockForRefundOrReturn(items, !ACTIVE_RETURN_STATUSES.contains(previousStatus));
         } else {
             log.warn(
                     "Refund completed without stock restoration: orderId={}, orderNo={}, status={}, requestedRestock={}",
