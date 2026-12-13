@@ -17,6 +17,7 @@ import {
   clearCheckoutIdempotencyKey,
   clearCheckoutPendingOrder,
   checkoutPaymentActions,
+  checkoutConfirmationKey,
   getOrCreateCheckoutIdempotencyKey,
   isFinalCheckoutOrderError,
   isPurchasable,
@@ -403,12 +404,8 @@ export const useCheckoutOrderActions = ({
             reportNonBlockingError('Checkout.saveNewAddress', saveAddressError);
           });
         }
-        const orderStatusUpper = String(orderRes.data?.status || '').trim().toUpperCase();
-        const orderTotalAmount = Number(orderRes.data?.totalAmount);
-        const isZeroPayableConfirmed = orderStatusUpper === 'PENDING_SHIPMENT'
-          || orderStatusUpper === 'PAID'
-          || (Number.isFinite(orderTotalAmount) && orderTotalAmount <= 0);
-        if (isZeroPayableConfirmed) {
+        const confirmationKey = checkoutConfirmationKey(orderRes.data);
+        if (confirmationKey) {
           clearCheckoutPendingOrder();
           clearCheckoutIdempotencyKey();
         } else {
@@ -435,16 +432,12 @@ export const useCheckoutOrderActions = ({
         // from a checkout page that is no longer active.
         if (!mountedRef.current) return;
         setPaymentCreateError(null);
-        if (isZeroPayableConfirmed) {
+        if (confirmationKey) {
           setPayment(null);
-          showCheckoutMessage(
-            'success',
-            t('pages.checkout.zeroPayableConfirmed', {
-              defaultValue: 'Order confirmed! Fully covered by your coupon — no payment needed.',
-            }),
-          );
+          showCheckoutMessage('success', t(confirmationKey));
           return;
         }
+        if (orderRes.data.status !== 'PENDING_PAYMENT') return;
         let paymentRes;
         try {
           paymentRes = await paymentApi.create(
@@ -591,7 +584,8 @@ export const useCheckoutOrderActions = ({
       ? hasAuthenticatedCartSession()
       : submittedWasAuthenticated;
     if (hasToken && !hasAuthenticatedCartSession()) return false;
-    const submittedCartItems = submittedCartItemsRef.current.length > 0 ? submittedCartItemsRef.current : cartItems;
+    const submittedCartItems = submittedCartItemsRef.current;
+    if (!submittedCartItems.length) return false;
     if (hasToken) {
       const results = await allSettledWithConcurrency(
         submittedCartItems,

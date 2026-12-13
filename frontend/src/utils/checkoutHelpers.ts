@@ -97,6 +97,11 @@ export const isValidCheckoutPostalCode = isValidRegionalPostalCode;
 
 export const normalizeStatusCode = (status?: string) => String(status || '').trim().toUpperCase();
 
+export const checkoutConfirmationKey = (order?: { status?: string; totalAmount?: number | null } | null) => {
+  if (!order || !['PENDING_SHIPMENT', 'PAID'].includes(normalizeStatusCode(order.status))) return null;
+  return order.totalAmount === 0 ? 'pages.checkout.zeroPayableConfirmed' : 'pages.checkout.paidTitle';
+};
+
 export const checkoutPaymentActions = (
   orderStatus?: string,
   payment?: Pick<PaymentCustomer, 'status' | 'expiresAt' | 'paymentUrl'> | null,

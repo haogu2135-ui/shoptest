@@ -129,6 +129,7 @@ export const CheckoutPaymentPendingShell: React.FC<CheckoutPaymentPendingShellPr
   onTrackOrder,
   onBackHome,
 }) => {
+  const { canRetry } = checkoutPaymentActions(createdOrder.status);
   const orderPaymentContext = buildCheckoutOrderActionContext({
     orderNo: createdOrder.orderNo,
     orderId: createdOrder.id,
@@ -145,10 +146,10 @@ export const CheckoutPaymentPendingShell: React.FC<CheckoutPaymentPendingShellPr
     <div className={`checkout-page checkout-page--result checkout-page--${language}`}>
       {statusLiveRegion}
       <section className="checkout-page__result checkout-page__result--warning" role="status" aria-live="polite">
-        <div className="checkout-page__resultIcon" aria-hidden="true" />
-        <h1 className="checkout-page__resultTitle">{t('pages.checkout.orderCreatedPaymentPending')}</h1>
+        <div className="checkout-page__resultIcon" aria-hidden="true"><ShopIcon path={SI.clock} /></div>
+        <h1 className="checkout-page__resultTitle">{canRetry ? t('pages.checkout.orderCreatedPaymentPending') : t('pages.orderTracking.title')}</h1>
         <p className="checkout-page__resultSubtitle">
-          {t('pages.checkout.paymentPendingSubtitle', {
+          {t(canRetry ? 'pages.checkout.paymentPendingSubtitle' : 'pages.checkout.resultSubtitle', {
             orderNo: createdOrder.orderNo || createdOrder.id,
             amount: formatMoney(createdOrder.totalAmount),
           })}
@@ -159,15 +160,15 @@ export const CheckoutPaymentPendingShell: React.FC<CheckoutPaymentPendingShellPr
           </p>
         ) : null}
         <div className="checkout-page__resultExtra">
-          <ShopButton type="primary" key="retry" loading={paying} aria-label={retryPaymentActionLabel} title={retryPaymentActionLabel} onClick={onRetryPayment}>
+          {canRetry && <ShopButton type="primary" key="retry" loading={paying} disabled={cancelingPayment} aria-label={retryPaymentActionLabel} title={retryPaymentActionLabel} onClick={onRetryPayment}>
             {t('pages.checkout.retryPayment')}
-          </ShopButton>
-          <ShopButton danger key="rollback" icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} disabled={paying || createdOrder.status !== 'PENDING_PAYMENT'} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
+          </ShopButton>}
+          {canRetry && <ShopButton danger key="rollback" icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} disabled={paying} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
             {t('pages.checkout.rollbackPaymentAction')}
-          </ShopButton>
-          <ShopButton key="profile" aria-label={viewOrderActionLabel} title={viewOrderActionLabel} onClick={guestPaymentEmail ? onTrackOrder : onViewOrder}>
+          </ShopButton>}
+          {!guestPaymentEmail && <ShopButton key="profile" aria-label={viewOrderActionLabel} title={viewOrderActionLabel} onClick={onViewOrder}>
             {t('pages.checkout.viewOrder')}
-          </ShopButton>
+          </ShopButton>}
           <ShopButton key="track" aria-label={trackOrderActionLabel} title={trackOrderActionLabel} onClick={onTrackOrder}>
             {t('pages.orderTracking.title')}
           </ShopButton>
@@ -264,7 +265,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
   const simulatePaymentActionLabel = buildCheckoutActionAriaLabel(t('pages.checkout.simulatePay'), orderPaymentContext);
   const paymentExpiresAtText = formatCheckoutDateTime(payment.expiresAt, dateLocale);
   const paymentRecovery = getPaymentRecoveryState(payment);
-  const isReconcileRequired = paymentStatusCode === 'RECONCILE_REQUIRED' || (!canRetry && !paid && !closedStatus);
+  const isReconcileRequired = !canRetry && !paid && !closedStatus;
   const expired = paymentStatusCode === 'EXPIRED' || paymentRecovery.isExpired;
   const failed = paymentStatusCode === 'FAILED';
   const recoveryCopy = buildCheckoutPaymentRecoveryCopy({
@@ -275,7 +276,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
     t,
   });
   const paymentRecoveryTone = recoveryCopy.tone;
-  const paymentRecoveryStatusText = failed ? t('pages.paymentInstructions.failedTitle') : recoveryCopy.statusText;
+  const paymentRecoveryStatusText = failed && canRetry ? t('pages.paymentInstructions.failedTitle') : recoveryCopy.statusText;
   const paymentRecoveryWindowText = recoveryCopy.windowText;
   const paymentRecoveryNextText = recoveryCopy.nextText;
 
@@ -287,7 +288,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
         role="status"
         aria-live="polite"
       >
-        <div className="checkout-page__resultIcon" aria-hidden="true" />
+        <div className="checkout-page__resultIcon" aria-hidden="true"><ShopIcon path={paid ? SI.checkCircle : closedStatus ? SI.rollback : SI.clock} /></div>
         <h1 className="checkout-page__resultTitle">
           {closedStatus ? t(`status.${closedStatus}`) : paid
             ? t('pages.checkout.paidTitle')
@@ -309,9 +310,9 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
               {t('pages.checkout.openPayment')}
             </ShopButton>
           ) : null}
-          <ShopButton key="profile" aria-label={viewOrderActionLabel} title={viewOrderActionLabel} onClick={guestPaymentEmail ? onTrackOrder : onViewOrder}>
+          {!guestPaymentEmail && <ShopButton key="profile" aria-label={viewOrderActionLabel} title={viewOrderActionLabel} onClick={onViewOrder}>
             {t('pages.checkout.viewOrder')}
-          </ShopButton>
+          </ShopButton>}
           <ShopButton key="track" aria-label={trackOrderActionLabel} title={trackOrderActionLabel} onClick={onTrackOrder}>
             {t('pages.orderTracking.title')}
           </ShopButton>

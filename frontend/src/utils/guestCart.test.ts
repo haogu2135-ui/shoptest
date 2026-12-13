@@ -129,7 +129,8 @@ describe('guestCart', () => {
     const listener = jest.fn();
     window.addEventListener('shop:cart-updated', listener);
 
-    expect(() => addGuestCartItem({ id: 5, name: 'Mat', price: 18, stock: 1 }, 1)).not.toThrow();
+    expect(addGuestCartItem({ id: 5, name: 'Mat', price: 18, stock: 1 }, 1)).toBeNull();
+    expect(getGuestCartItems()).toEqual([]);
     expect(listener).toHaveBeenCalled();
     window.removeEventListener('shop:cart-updated', listener);
   });

@@ -24,6 +24,7 @@ jest.mock('../api', () => ({
   createApiAbortController: () => new globalThis.AbortController(),
   orderApi: {
     cancel: jest.fn(),
+    cancelPending: jest.fn(),
     cancelOrder: jest.fn(),
     cancelGuestOrder: jest.fn(),
     cancelReturn: jest.fn(),
@@ -1812,6 +1813,25 @@ describe('OrderTracking after-sales return and refund polish', () => {
       expect(orderApi.cancelReturn).toHaveBeenCalledWith(220, undefined);
     });
     unmount();
+  });
+
+  it('only cancels unpaid guest orders after confirmation and never uses the refund route', async () => {
+    const orderNo = 'SO202606080230';
+    (orderApi.track as jest.Mock).mockResolvedValueOnce({ data: {
+      restricted: false,
+      order: makeTrackedOrder({ id: 230, orderNo, status: 'PENDING_PAYMENT', paymentMethod: 'STRIPE', guestOrder: true }),
+      items: [{ id: 1, productId: 10, productName: 'Bed', price: 150, quantity: 1 }],
+    } });
+    (orderApi.cancelPending as jest.Mock).mockRejectedValueOnce(new Error('Order already paid'));
+    render(<MemoryRouter initialEntries={['/track-order']}><OrderTracking /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Order number'), { target: { value: orderNo } });
+    fireEvent.change(screen.getByLabelText('Checkout email'), { target: { value: 'guest@example.com' } });
+    fireEvent.submit(document.querySelector('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: /^Cancel order/ }));
+    expect(orderApi.cancelPending).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /^pages.checkout.rollbackPaymentAction:/ }));
+    await waitFor(() => expect(orderApi.cancelPending).toHaveBeenCalledWith(230, 'guest@example.com', orderNo));
+    expect(orderApi.cancel).not.toHaveBeenCalled();
   });
 
   it('switches payment method on a pending guest order via orderApi.updatePaymentMethod', async () => {

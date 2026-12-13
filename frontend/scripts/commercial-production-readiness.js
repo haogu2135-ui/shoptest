@@ -47,7 +47,7 @@ const canonicalBase = (process.env.SHOPTEST_CANONICAL_BASE || 'https://petsanyth
 const productionHostHeader = String(process.env.SHOPTEST_PRODUCTION_HOST || '').trim();
 const productionTlsInsecure = String(process.env.SHOPTEST_PRODUCTION_TLS_INSECURE || '').trim() === '1';
 const configuredLocalUiBase = String(process.env.SHOPTEST_UI_BASE || '').trim();
-const localUiBase = (configuredLocalUiBase || 'http://127.0.0.1:4187').replace(/\/$/, '');
+const localUiBase = configuredLocalUiBase.replace(/\/$/, '');
 const requireProduction = String(process.env.SHOPTEST_REQUIRE_PRODUCTION || '').trim() === '1';
 const requireCommercialShip = String(process.env.SHOPTEST_REQUIRE_COMMERCIAL_SHIP || '').trim() === '1';
 const results = [];
@@ -271,7 +271,8 @@ function hasPurchasableProduct(response) {
 }
 
 function hasCheckoutChannel(response) {
-  return storefrontRows(response).some(item => item && typeof item.code === 'string' && item.code.trim() && item.enabled !== false);
+  return storefrontRows(response).some(item => item && typeof item.code === 'string' && item.code.trim()
+    && item.enabled !== false && String(item.market || '').trim().toUpperCase() !== 'CN');
 }
 
 async function probeProduction() {
@@ -910,9 +911,21 @@ async function probeOriginEdgeAbsoluteShellSeo() {
   }
 }
 
+function canProbeWebhook(base, optIn, strict) {
+  if (strict || optIn !== '1') return false;
+  try {
+    const url = new URL(base);
+    return url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname)
+      && Boolean(url.port) && url.origin === base;
+  } catch {
+    return false;
+  }
+}
+
 async function probeLocalWebhookContracts() {
-  if (!configuredLocalUiBase) {
-    const detail = 'SHOPTEST_UI_BASE not set; webhook contract probe skipped';
+  if (!canProbeWebhook(localUiBase, process.env.SHOPTEST_ALLOW_TEST_WEBHOOKS, requireProduction || requireCommercialShip)) {
+    const detail = !configuredLocalUiBase ? 'SHOPTEST_UI_BASE not set; webhook contract probe skipped'
+      : 'synthetic webhooks require explicit opt-in on an isolated loopback test server outside release checks';
     soft('local stripe webhook rejects bad signature', false, detail);
     soft('local stripe webhook accepts signed payload contract', false, detail);
     soft('local mercado webhook rejects bad signature', false, detail);
@@ -1167,7 +1180,6 @@ function validateDeviceE2eEvidence(raw, mobileArtifact) {
 
 async function main() {
   logLine(`Production readiness probe @ ${productionBase}`);
-  logLine(`Local UI contract base @ ${localUiBase}`);
   logLine(`requireProduction=${requireProduction}`);
   logLine(`requireCommercialShip=${requireCommercialShip}`);
   logLine(`productionHost=${productionHostHeader || '(url-host)'} tlsInsecure=${productionTlsInsecure}`);
@@ -1216,7 +1228,7 @@ async function main() {
   }
 
   const hardFails = results.filter((item) => !item.pass);
-  const passed = results.filter((item) => item.pass).length;
+  const passed = results.length - hardFails.length - getSoftGaps().length;
   logLine(`\nSUMMARY ${passed}/${results.length} recorded @ production=${productionBase}`);
   if (hardFails.length) {
     hardFails.forEach((item) => {
@@ -1248,7 +1260,7 @@ async function main() {
   }
 }
 
-module.exports = { looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence };
+module.exports = { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence };
 
 if (require.main === module) main().catch((error) => {
   logError('PRODUCTION_READINESS_CRASH', error);

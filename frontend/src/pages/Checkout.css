@@ -4375,6 +4375,10 @@ body.checkout-page-active:not(.checkout-region-cascader-open) .ant-cascader-drop
 }
 
 .checkout-page__resultIcon {
+  display: grid;
+  place-items: center;
+  color: #1256a8;
+  font-size: 30px;
   width: 56px;
   height: 56px;
   border-radius: 50%;
@@ -4384,11 +4388,13 @@ body.checkout-page-active:not(.checkout-region-cascader-open) .ant-cascader-drop
 }
 
 .checkout-page__result--success .checkout-page__resultIcon {
+  color: #167642;
   background: rgba(82, 196, 26, 0.14);
   border-color: rgba(82, 196, 26, 0.45);
 }
 
 .checkout-page__result--warning .checkout-page__resultIcon {
+  color: #925000;
   background: rgba(250, 173, 20, 0.16);
   border-color: rgba(250, 173, 20, 0.5);
 }
@@ -4469,6 +4475,19 @@ body.checkout-page-active:not(.checkout-region-cascader-open) .ant-cascader-drop
 
   .checkout-page__resultExtra .ant-btn {
     flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+    height: auto;
+    white-space: normal;
+  }
+
+  .checkout-page__resultExtra .shop-button__label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .checkout-page__resultExtra .ant-btn-primary,
+  .checkout-page__resultExtra .ant-btn-dangerous {
+    flex-basis: 100%;
   }
 }
 

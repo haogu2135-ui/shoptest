@@ -44,6 +44,7 @@ import { CheckoutBillingContext } from '../components/checkout/CheckoutFormSecti
 import {
   buildCheckoutAddressGroupLabel,
   checkoutPaymentActions,
+  checkoutConfirmationKey,
   buildCheckoutMainShellProps,
   buildCheckoutLoadingShellProps,
   buildCheckoutPaymentPendingShellProps,
@@ -1737,7 +1738,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     readGuestCartSnapshot,
   });
 
-  const createdOrderId = createdOrder?.id;
+  const createdOrderId = createdOrder?.status === 'PENDING_PAYMENT' ? createdOrder.id : undefined;
   const createdOrderNo = createdOrder?.orderNo;
   const paymentStatus = payment?.status;
 
@@ -1803,15 +1804,12 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
   ) : null;
 
   if (createdOrder && !payment) {
-    const orderStatusUpper = String(createdOrder.status || '').trim().toUpperCase();
-    const isZeroPayableConfirmedOrder = orderStatusUpper === 'PENDING_SHIPMENT'
-      || orderStatusUpper === 'PAID'
-      || (createdOrder.totalAmount !== undefined && Number(createdOrder.totalAmount) <= 0);
-    if (isZeroPayableConfirmedOrder) {
+    const confirmationKey = checkoutConfirmationKey(createdOrder);
+    if (confirmationKey) {
       return (
         <div
           className={`checkout-page checkout-page--${language} checkout-page__zeroPayableConfirmed`}
-          data-checkout-zero-payable-confirmed="true"
+          data-checkout-zero-payable-confirmed={createdOrder.totalAmount === 0}
         >
           {renderCheckoutStatusLiveRegion()}
           <section className="checkout-page__sectionCard checkout-page__zeroPayableCard" role="status" aria-live="polite">
@@ -1819,14 +1817,11 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
               <ShopIcon path={SI.checkCircle} />
             </div>
             <h1 className="checkout-page__title">
-              {t('pages.checkout.zeroPayableConfirmed', {
-                defaultValue: 'Order confirmed! Fully covered by your coupon — no payment needed.',
-              })}
+              {t(confirmationKey)}
             </h1>
             <p className="checkout-page__text checkout-page__text--secondary">
               {t('pages.paymentInstructions.orderNo')}: <strong>{createdOrder.orderNo || createdOrder.id}</strong>
-              {' · '}
-              <span className="commerce-money">{formatMoney(createdOrder.totalAmount ?? 0)}</span>
+              {createdOrder.totalAmount != null && <> · <span className="commerce-money">{formatMoney(createdOrder.totalAmount)}</span></>}
             </p>
             <div className="checkout-page__zeroPayableActions">
               <ShopButton type="primary" size="large" onClick={openTrackedOrder}>

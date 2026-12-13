@@ -1,5 +1,6 @@
 import {
   checkoutPaymentActions,
+  checkoutConfirmationKey,
   deriveCheckoutDeliveryPromise,
   resolveCheckoutDeliveryLocale,
 } from './checkoutHelpers';
@@ -18,6 +19,15 @@ describe('checkout payment eligibility', () => {
       expect(checkoutPaymentActions('PENDING_PAYMENT', { ...payment, ...change })).toEqual({ canOpen: false, canRetry: true });
     }
   });
+});
+
+test('only confirms a free order after the server confirms its payment state', () => {
+  expect(checkoutConfirmationKey({ status: 'PENDING_SHIPMENT', totalAmount: 0 })).toBe('pages.checkout.zeroPayableConfirmed');
+  for (const totalAmount of [null, undefined, 120]) {
+    expect(checkoutConfirmationKey({ status: 'PAID', totalAmount })).toBe('pages.checkout.paidTitle');
+  }
+  expect(checkoutConfirmationKey({ status: 'PENDING_PAYMENT', totalAmount: 0 })).toBeNull();
+  expect(checkoutConfirmationKey({ status: 'CANCELLED', totalAmount: 0 })).toBeNull();
 });
 
 describe('checkoutHelpers delivery locale formatting', () => {

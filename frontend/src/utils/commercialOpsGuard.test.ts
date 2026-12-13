@@ -1487,7 +1487,7 @@ expect(recommendationsPanel).toContain('export const ProductDetailRecommendation
     expect(safeBuild).toContain('inode-preserving');
     expect(safeBuild).toContain('DISABLE_ESLINT_PLUGIN');
     // Direct react-scripts call avoids recursive npm run build loops.
-    expect(safeBuild).toContain('react-scripts build');
+    expect(safeBuild).toContain('BUILD_PATH="$STAGING" node node_modules/react-scripts/scripts/build.js');
     expect(safeBuild).not.toMatch(/(^|\n)\s*npm run build\b/);
   });
 

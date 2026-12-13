@@ -57,6 +57,15 @@ const deferred = () => {
 
 beforeEach(() => jest.clearAllMocks());
 
+test('never restores unrelated current cart items for an order without a snapshot', async () => {
+  const params = makeParams();
+  params.createdOrder = { id: 42, status: 'PENDING_PAYMENT' } as NonNullable<typeof params.createdOrder>;
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await act(async () => result.current.handleRollbackConfirm());
+  expect(cartApi.addItem).not.toHaveBeenCalled();
+  expect(params.showCheckoutMessage).toHaveBeenCalledWith('warning', 'pages.checkout.rollbackRestoreIncomplete');
+});
+
 test('does not repeat cancellation or payment during rollback and reports partial restoration correctly', async () => {
   const request = deferred();
   (orderApi.cancelPending as jest.Mock).mockReturnValueOnce(request.promise);
@@ -97,7 +106,7 @@ test('retains an order completed after checkout unmounts without initiating paym
 
 test('does not redirect or discard recovery when payment returns after unmount', async () => {
   const request = deferred();
-  (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: { id: 99, orderNo: 'SO-99' } });
+  (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: { id: 99, orderNo: 'SO-99', status: 'PENDING_PAYMENT' } });
   (paymentApi.create as jest.Mock).mockReturnValueOnce(request.promise);
   const params = makeParams();
   const { result, unmount } = renderHook(() => useCheckoutOrderActions(params));

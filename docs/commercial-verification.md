@@ -61,7 +61,7 @@ node scripts/record-commercial-device-e2e.js
 npm --prefix frontend run test:commercial-production-readiness
 ```
 
-公开发布前，由有支付管理权限的运维人员从生产 `GET /api/payments/webhook-evidence` 导出最新 JSON 到私有路径，并与供应商后台真实投递记录核对。不要将管理员凭证放入验证脚本。`SHOPTEST_UI_BASE` 会触发模拟回调请求，只能用于隔离测试环境，生产验收时留空。在已配置真实域名和供应商回调的 runner 上启用硬门禁：
+公开发布前，由有支付管理权限的运维人员从生产 `GET /api/payments/webhook-evidence` 导出最新 JSON 到私有路径，并与供应商后台真实投递记录核对。不要将管理员凭证放入验证脚本。严格模式不发模拟回调。仅在隔离测试环境中，非严格模式可同时指定 `SHOPTEST_ALLOW_TEST_WEBHOOKS=1` 和带端口的本机回环 HTTP 地址 `SHOPTEST_UI_BASE`。在已配置真实域名和供应商回调的 runner 上启用硬门禁：
 
 ```sh
 SHOPTEST_REQUIRE_PRODUCTION=1 \

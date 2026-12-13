@@ -1,5 +1,11 @@
 const assert = require('node:assert/strict');
-const { looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence } = require('./commercial-production-readiness');
+const { canProbeWebhook, looksLikeShopStorefront, hasCheckoutChannel, hasPurchasableProduct, validateDeviceE2eEvidence, hasProviderEvidence } = require('./commercial-production-readiness');
+
+const loopback = 'http://127.0.0.1:4187';
+assert.ok(canProbeWebhook(loopback, '1', false));
+assert.equal(canProbeWebhook(loopback, '1', true), false);
+assert.equal(canProbeWebhook(loopback, undefined, false), false);
+assert.equal(canProbeWebhook('https://example.org', '1', false), false);
 
 assert.equal(looksLikeShopStorefront('{"message":"API Server"}'), false);
 assert.equal(looksLikeShopStorefront('<title>ShopMX</title>'), false);
@@ -10,6 +16,7 @@ const product = { id: 1, name: 'Food', stock: 5, price: 10 };
 assert.ok(hasPurchasableProduct(ok({ items: [product] })));
 assert.ok(hasPurchasableProduct(ok([product])));
 assert.ok(hasCheckoutChannel(ok([{ code: 'STRIPE' }])));
+assert.equal(hasCheckoutChannel(ok([{ code: 'ALIPAY', market: 'cn' }])), false);
 for (const bad of [ok([]), ok({ items: [] }), { status: 200, body: '<html>[]</html>' }, { status: 503, body: '[]' }]) {
   assert.equal(hasPurchasableProduct(bad), false);
   assert.equal(hasCheckoutChannel(bad), false);

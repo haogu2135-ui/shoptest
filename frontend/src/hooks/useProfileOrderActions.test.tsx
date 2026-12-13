@@ -18,7 +18,7 @@ const mockReportError = jest.fn();
 
 jest.mock('../api', () => ({
   orderApi: {
-    cancel: (...args: unknown[]) => mockCancel(...args),
+    cancelPending: (...args: unknown[]) => mockCancel(...args),
     confirm: (...args: unknown[]) => mockConfirm(...args),
     getItems: (...args: unknown[]) => mockGetOrderItems(...args),
     reorder: (...args: unknown[]) => mockReorder(...args),

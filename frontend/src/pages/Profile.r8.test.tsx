@@ -19,6 +19,7 @@ jest.mock('../api', () => ({
     getClaimableGuestOrders: jest.fn(),
     claimGuestOrder: jest.fn(),
     cancel: jest.fn(),
+    cancelPending: jest.fn(),
     cancelReturn: jest.fn(),
     confirm: jest.fn(),
     previewReturn: jest.fn(),
