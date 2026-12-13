@@ -596,7 +596,11 @@ const normalizeCartMergeItems = (items: CartMergeItemPayload[] = []): CartMergeI
             ? normalizeTextParam(item.variantKey, MAX_SELECTED_SPECS_LENGTH)
             : '';
         const sku = item?.sku ? normalizeTextParam(item.sku, 120) : '';
+        if (item.sourceLineId !== undefined && !Number.isSafeInteger(item.sourceLineId)) {
+            throw new Error('Invalid cart source line ID');
+        }
         normalized.push({
+            ...(item.sourceLineId !== undefined ? { sourceLineId: item.sourceLineId } : {}),
             productId,
             quantity: normalizeQuantityParam(item?.quantity),
             ...(selectedSpecs ? { selectedSpecs } : {}),

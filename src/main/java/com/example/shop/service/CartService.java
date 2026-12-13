@@ -24,6 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -286,8 +289,14 @@ public class CartService implements CartModule {
                 productIds.add(item.getProductId());
             }
         }
+        // Serialize first-time receipts as well as retries, even when the cart has no rows yet.
+        if (items.stream().anyMatch(item -> item != null && item.getSourceLineId() != null)
+                && cartItemMapper.lockMergeUser(userId) == null) {
+            throw new IllegalStateException("Cart account unavailable");
+        }
         Map<Long, Product> productsById = loadProductsById(productIds);
         int mergedCount = 0;
+        int addedQuantity = 0;
         List<CartMergeFailure> failures = new ArrayList<>();
         for (int index = 0; index < items.size(); index++) {
             CartMergeItem item = items.get(index);
@@ -304,8 +313,20 @@ public class CartService implements CartModule {
                 Product product = productsById.get(item.getProductId());
                 resolvedSpecs = resolveMergeSelectedSpecs(item, product);
                 int normalizedQuantity = normalizeQuantity(item.getQuantity());
-                Product purchasableProduct = validatePurchasableProduct(product);
-                addToCartWithResolvedProduct(userId, purchasableProduct, normalizedQuantity, resolvedSpecs);
+                Long source = item.getSourceLineId();
+                byte[] hash = source == null ? null : mergeSelectionHash(resolvedSpecs);
+                Integer prior = source == null ? null : cartItemMapper.mergedQuantityForUpdate(
+                        userId, source, item.getProductId(), hash);
+                int delta = normalizedQuantity - (prior == null ? 0 : prior);
+                if (delta > 0) {
+                    Product purchasableProduct = validatePurchasableProduct(product);
+                    addToCartWithResolvedProduct(userId, purchasableProduct, delta, resolvedSpecs);
+                    if (source != null && cartItemMapper.saveMergedQuantity(
+                            userId, source, item.getProductId(), hash, normalizedQuantity) <= 0) {
+                        throw new org.springframework.dao.DataIntegrityViolationException("Cart merge receipt was not saved");
+                    }
+                    addedQuantity += delta;
+                }
                 mergedCount++;
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 failures.add(new CartMergeFailure(
@@ -315,7 +336,15 @@ public class CartService implements CartModule {
                         ex.getMessage() == null || ex.getMessage().isBlank() ? "Failed to merge cart item" : ex.getMessage()));
             }
         }
-        return new CartMergeResult(items.size(), mergedCount, failures.size(), Collections.unmodifiableList(failures));
+        return new CartMergeResult(items.size(), mergedCount, failures.size(), failures, addedQuantity);
+    }
+
+    private byte[] mergeSelectionHash(String specs) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(Objects.toString(specs, "").getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("Selection digest unavailable", unavailable);
+        }
     }
 
     private Map<Long, Product> loadProductsById(Set<Long> productIds) {
@@ -401,6 +430,11 @@ public class CartService implements CartModule {
     /** @deprecated use {@link CartMergeResult} through {@link CartModule}. */
     @Deprecated
     public static final class CartMergeResult extends com.example.shop.module.cart.CartMergeResult {
+        private CartMergeResult(int requested, int merged, int failed,
+                                List<? extends com.example.shop.module.cart.CartMergeFailure> failures, int addedQuantity) {
+            super(requested, merged, failed, failures, addedQuantity);
+        }
+
         public CartMergeResult(int requested,
                                int merged,
                                int failed,

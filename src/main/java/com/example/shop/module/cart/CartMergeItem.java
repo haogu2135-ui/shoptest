@@ -2,11 +2,20 @@ package com.example.shop.module.cart;
 
 /** A guest cart line accepted by the cart merge use case. */
 public class CartMergeItem {
+    private Long sourceLineId;
     private Long productId;
     private Integer quantity;
     private String selectedSpecs;
     private String variantKey;
     private String sku;
+
+    public Long getSourceLineId() {
+        return sourceLineId;
+    }
+
+    public void setSourceLineId(Long sourceLineId) {
+        this.sourceLineId = sourceLineId;
+    }
 
     public Long getProductId() {
         return productId;

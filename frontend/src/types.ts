@@ -1156,6 +1156,7 @@ export interface CartItem {
 }
 
 export interface CartMergeItemPayload {
+    sourceLineId?: number;
     productId: number;
     quantity: number;
     selectedSpecs?: string;
@@ -1171,6 +1172,7 @@ export interface CartMergeFailure {
 }
 
 export interface CartMergeResponse {
+    addedQuantity?: number;
     requested: number;
     merged: number;
     failed: number;

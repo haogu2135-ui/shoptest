@@ -126,6 +126,7 @@ public class CartController {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("requested", result.getRequested());
             body.put("merged", result.getMerged());
+            body.put("addedQuantity", result.getAddedQuantity());
             body.put("failed", result.getFailed());
             body.put("failures", result.getFailures());
             body.put("items", toResponses(cartService.getCartItems(userId)));
@@ -384,6 +385,13 @@ public class CartController {
                     continue;
                 }
                 CartMergeItem item = new CartMergeItem();
+                if (element.hasNonNull("sourceLineId")) {
+                    JsonNode source = element.get("sourceLineId");
+                    if (!source.isIntegralNumber() || !source.canConvertToLong()) {
+                        throw new IllegalArgumentException("Invalid cart source line ID");
+                    }
+                    item.setSourceLineId(source.longValue());
+                }
                 if (element.hasNonNull("productId") && element.get("productId").canConvertToLong()) {
                     item.setProductId(element.get("productId").asLong());
                 }

@@ -4,6 +4,7 @@ import { announceAccessibleMessage } from './accessibleMessage';
 import { clearCheckoutCartItemIds } from './cartSession';
 import { dispatchDomEvent } from './domEvents';
 import { getGuestCartItems, replaceGuestCartItems } from './guestCart';
+import { createLocalId } from './localIds';
 import { reportNonBlockingError } from './nonBlockingError';
 
 /** Matches backend CartService.MAX_MERGE_ITEMS. */
@@ -22,6 +23,7 @@ export type GuestCartMergeResult = {
   requestedQuantity: number;
   mergedLines: number;
   mergedQuantity: number;
+  addedQuantity: number;
   failedItems: CartItem[];
   failureReasons: string[];
   cleanupFailed?: boolean;
@@ -44,6 +46,7 @@ const normalizeItemQuantity = (quantity: unknown): number => {
 };
 
 const toMergePayload = (item: CartItem): CartMergeItemPayload => ({
+  sourceLineId: item.id,
   productId: item.productId,
   quantity: normalizeItemQuantity(item.quantity),
   ...(item.selectedSpecs ? { selectedSpecs: item.selectedSpecs } : {}),
@@ -67,9 +70,15 @@ const announceGuestCartMergeOutcome = (
     return;
   }
   const primaryReason = result.failureReasons[0] || '';
+  if (result.mergedLines > 0 && result.addedQuantity === 0) {
+    announceAccessibleMessage(result.failedItems.length
+      ? t('pages.auth.cartMergeReplayPartial', { failed: result.failedItems.length })
+      : t('pages.auth.cartMergeReplay'), result.failedItems.length ? 'warning' : 'success');
+    return;
+  }
   if (result.outcome === 'merged') {
     announceAccessibleMessage(
-      t('pages.auth.cartMerged', { count: result.mergedQuantity }),
+      t('pages.auth.cartMerged', { count: result.addedQuantity }),
       'success',
     );
     return;
@@ -77,13 +86,13 @@ const announceGuestCartMergeOutcome = (
   if (result.outcome === 'partial') {
     const message = primaryReason
       ? t('pages.auth.cartMergePartialWithReason', {
-        count: result.mergedQuantity,
+        count: result.addedQuantity,
         failed: result.failedItems.length,
         reason: primaryReason,
         defaultValue: 'Moved {count} items from your guest cart; {failed} could not be merged ({reason})',
       })
       : t('pages.auth.cartMergePartial', {
-        count: result.mergedQuantity,
+        count: result.addedQuantity,
         failed: result.failedItems.length,
       });
     announceAccessibleMessage(message, 'warning');
@@ -113,6 +122,7 @@ const executeGuestCartMerge = async (
       requestedQuantity: 0,
       mergedLines: 0,
       mergedQuantity: 0,
+      addedQuantity: 0,
       failedItems: [],
       failureReasons: [],
       items: [],
@@ -126,6 +136,7 @@ const executeGuestCartMerge = async (
   let requestedQuantity = 0;
   let mergedLines = 0;
   let mergedQuantity = 0;
+  let addedQuantity = 0;
   let latestItems: CartItem[] = [];
 
   for (const item of guestItems) {
@@ -160,6 +171,12 @@ const executeGuestCartMerge = async (
         || batchFailures.some(failure => failure.productId !== batch[failure.index].productId)) {
         throw new Error('Inconsistent cart merge response');
       }
+      const accepted = payload.reduce((sum, line, index) => sum + (failedBatchIndices.has(index) ? 0 : line.quantity), 0);
+      const added = data.addedQuantity === undefined ? accepted : data.addedQuantity;
+      if (!Number.isSafeInteger(added) || added < 0 || added > accepted) {
+        throw new Error('Inconsistent cart merge quantity');
+      }
+      addedQuantity += added;
       for (const failure of batchFailures) collectUniqueReason(failureReasons, failure.error);
 
       for (let index = 0; index < batch.length; index += 1) {
@@ -192,6 +209,7 @@ const executeGuestCartMerge = async (
   for (const item of guestItems) originalById.set(item.id, item);
   const failedIds = new Set(failedItems.map((item) => item.id));
   const remainingGuestItems: CartItem[] = [];
+  const usedIds = new Set(currentGuestItems.map(item => item.id));
   for (const current of currentGuestItems) {
     const original = originalById.get(current.id);
     if (!original) {
@@ -207,8 +225,12 @@ const executeGuestCartMerge = async (
     const currentQuantity = normalizeItemQuantity(current.quantity);
     const originalQuantity = normalizeItemQuantity(original.quantity);
     if (!sameSelection || currentQuantity > originalQuantity) {
+      // A residual is a new line, not a retry of the acknowledged quantity.
+      const id = createLocalId(usedIds);
+      usedIds.add(id);
       remainingGuestItems.push({
         ...current,
+        id,
         quantity: sameSelection ? currentQuantity - originalQuantity : currentQuantity,
       });
     }
@@ -231,6 +253,7 @@ const executeGuestCartMerge = async (
     requestedQuantity,
     mergedLines,
     mergedQuantity,
+    addedQuantity,
     failedItems,
     failureReasons,
     cleanupFailed,

@@ -7,6 +7,15 @@ import java.util.List;
 
 @Mapper
 public interface CartItemMapper {
+    Long lockMergeUser(@Param("userId") Long userId);
+
+    Integer mergedQuantityForUpdate(@Param("userId") Long userId, @Param("sourceLineId") Long sourceLineId,
+                                    @Param("productId") Long productId, @Param("selectionHash") byte[] selectionHash);
+
+    int saveMergedQuantity(@Param("userId") Long userId, @Param("sourceLineId") Long sourceLineId,
+                           @Param("productId") Long productId, @Param("selectionHash") byte[] selectionHash,
+                           @Param("quantity") int quantity);
+
     List<CartItem> findByUserIdLimited(@Param("userId") Long userId, @Param("limit") int limit);
 
     int countByUserId(Long userId);

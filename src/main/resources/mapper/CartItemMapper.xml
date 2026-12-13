@@ -24,6 +24,22 @@
         p.free_shipping, p.free_shipping_threshold
     </sql>
 
+    <select id="lockMergeUser" resultType="long" useCache="false" flushCache="true">
+        SELECT id FROM users WHERE id = #{userId} FOR UPDATE
+    </select>
+
+    <select id="mergedQuantityForUpdate" resultType="int" useCache="false" flushCache="true">
+        SELECT merged_quantity FROM guest_cart_merge_receipts
+        WHERE user_id = #{userId} AND source_line_id = #{sourceLineId}
+          AND product_id = #{productId} AND selection_hash = #{selectionHash} FOR UPDATE
+    </select>
+
+    <insert id="saveMergedQuantity">
+        INSERT INTO guest_cart_merge_receipts (user_id, source_line_id, product_id, selection_hash, merged_quantity)
+        VALUES (#{userId}, #{sourceLineId}, #{productId}, #{selectionHash}, #{quantity})
+        ON DUPLICATE KEY UPDATE merged_quantity = #{quantity}
+    </insert>
+
     <select id="findByUserIdLimited" resultMap="cartItemMap">
         SELECT <include refid="cartItemColumns"/>
         FROM cart_items ci

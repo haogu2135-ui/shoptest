@@ -183,6 +183,12 @@ public class CommerceSchemaConfig {
     }
 
     private void ensureCartTableCompatibility() {
+        jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS guest_cart_merge_receipts ("
+                + "user_id BIGINT NOT NULL, source_line_id BIGINT NOT NULL, product_id BIGINT NOT NULL,"
+                + "selection_hash BINARY(32) NOT NULL, merged_quantity INT NOT NULL,"
+                + "PRIMARY KEY (user_id, source_line_id, product_id, selection_hash),"
+                + "CONSTRAINT fk_guest_merge_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                + ") ENGINE=InnoDB");
         addColumnIfMissing("cart_items", "selected_specs", "TEXT NULL");
         executeQuietly("UPDATE cart_items kept "
                 + "JOIN (SELECT MIN(id) AS kept_id, user_id, product_id, COALESCE(selected_specs, '') AS specs_key, SUM(quantity) AS merged_quantity "

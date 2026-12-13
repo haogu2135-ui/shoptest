@@ -7,13 +7,20 @@ public class CartMergeResult {
     private final int requested;
     private final int merged;
     private final int failed;
+    private final Integer addedQuantity;
     private final List<CartMergeFailure> failures;
 
     public CartMergeResult(int requested,
                            int merged,
                            int failed,
                            List<? extends CartMergeFailure> failures) {
+        this(requested, merged, failed, failures, null);
+    }
+
+    public CartMergeResult(int requested, int merged, int failed,
+                           List<? extends CartMergeFailure> failures, Integer addedQuantity) {
         this.requested = requested;
+        this.addedQuantity = addedQuantity;
         this.merged = merged;
         this.failed = failed;
         this.failures = failures == null ? List.of() : List.copyOf(failures);
@@ -25,6 +32,10 @@ public class CartMergeResult {
 
     public int getMerged() {
         return merged;
+    }
+
+    public Integer getAddedQuantity() {
+        return addedQuantity;
     }
 
     public int getFailed() {
