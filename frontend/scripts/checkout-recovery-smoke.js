@@ -23,6 +23,8 @@ async function checkRecovery(browser, width, height, language) {
   const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
   const errors = [];
   const mutations = [];
+  const mergeAttempts = [];
+  let memberQuantity = 0;
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const request = route.request();
@@ -30,6 +32,22 @@ async function checkRecovery(browser, width, height, language) {
     if (url.origin !== origin) return route.abort();
     const pathname = url.pathname;
     if (pathname.startsWith('/api/')) {
+      if (pathname === '/api/auth/login') {
+        return route.fulfill({ json: { id: 42, username: 'shopper', role: 'USER',
+          token: 'local-smoke-session', refreshToken: 'local-smoke-refresh' } });
+      }
+      if (pathname === '/api/cart/me/merge') {
+        const lines = request.postDataJSON().items;
+        const [line] = lines;
+        const prior = mergeAttempts.find(attempt => attempt[0].sourceLineId === line.sourceLineId);
+        const addedQuantity = prior ? 0 : line.quantity;
+        memberQuantity += addedQuantity;
+        mergeAttempts.push(lines);
+        // Drop only the response. The first request has already changed the simulated account.
+        if (mergeAttempts.length === 1) return route.abort('connectionreset');
+        return route.fulfill({ json: { requested: 1, merged: 1, failed: 0, failures: [], addedQuantity,
+          items: [{ ...line, id: 100, quantity: memberQuantity, productName: product.name, price: 210, stock: 2 }] } });
+      }
       if (pathname.startsWith('/api/orders/') || pathname.startsWith('/api/payments')) {
         if (request.method() !== 'GET' && pathname !== '/api/payments/guest/order/91/latest') mutations.push(pathname);
       }
@@ -99,10 +117,34 @@ async function checkRecovery(browser, width, height, language) {
   assert.deepEqual(state.cart.map(item => [item.productId, item.quantity]), [[12, 2]]);
   await checkOptionSwitch(page, language, width, output);
   await checkBundleSwitch(page);
+  await checkLoginReplay(page, mergeAttempts);
+  assert.equal(memberQuantity, 2);
   assert.deepEqual(mutations, ['/api/orders/guest/91/cancel-pending']);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(`PASS checkout rollback + option switch + bundle ${width}x${height} ${language}`);
+  console.log(`PASS checkout rollback + option switch + bundle + login replay ${width}x${height} ${language}`);
+}
+
+async function checkLoginReplay(page, attempts) {
+  const getCart = () => page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart') || '[]'));
+  const [source] = await getCart();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.evaluate(() => {
+      for (const key of ['token', 'refreshToken', 'userId', 'username', 'role']) localStorage.removeItem(key);
+    });
+    await page.goto(`${origin}/login?redirect=%2Fcart`, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[autocomplete="username"]:visible').fill('shopper', { timeout: 10000 });
+    await page.locator('input[autocomplete="current-password"]:visible').fill('LocalTestOnly123');
+    const submit = page.locator('button[type="submit"]:visible').first();
+    await submit.scrollIntoViewIfNeeded();
+    assert.ok(await submit.evaluate(button => button.getBoundingClientRect().right <= innerWidth + 1
+      && document.documentElement.scrollWidth <= innerWidth + 1));
+    await submit.click({ timeout: 5000 });
+    await page.waitForURL(`${origin}/cart`, { timeout: 10000 });
+    assert.equal(attempts.length, attempt + 1);
+    assert.deepEqual(attempts[attempt], [{ sourceLineId: source.id, productId: 12, selectedSpecs: source.selectedSpecs, quantity: 2 }]);
+    assert.deepEqual((await getCart()).map(line => line.id), attempt === 0 ? [source.id] : []);
+  }
 }
 
 async function checkBundleSwitch(page) {

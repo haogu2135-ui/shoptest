@@ -102,6 +102,13 @@ class GuestCartMergeReceiptIntegrationTest {
     }
 
     @Test
+    void receiptWriteFailureDoesNotCommitTheCartMutation() {
+        jdbc.execute("ALTER TABLE guest_cart_merge_receipts ADD CONSTRAINT fail_write CHECK (merged_quantity < 2)");
+        assertThrows(org.apache.ibatis.exceptions.PersistenceException.class, () -> merge(7, 2, true));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
+    }
+
+    @Test
     void concurrentSignInsOnlyAddOneCopy() throws Exception {
         var pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);

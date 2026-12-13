@@ -4,13 +4,14 @@
 
 ## 本轮核验
 
-基线 `4f18b401`，仅做本地验证，未发布到生产。后端全量分批执行；前端在首轮全量后对组合包改动做了专项回归。
+基线 `4f18b401`，仅做本地验证，未发布到生产。首轮全量测试后对组合包和登录合并分别做专项回归。不同批次的测试数有重叠，不累加。
 
 | 检查 | 结果 | 范围 |
 | --- | --- | --- |
 | 前端 Jest | 330 组、2663 项通过 | 工具、API、入口及语言包 88 组 1039 项，组件和 hooks 109 组 541 项，页面三批分别为 53 组 412 项、53 组 482 项和 27 组 189 项。 |
 | 前端 Jest 追加回归 | 31 组、327 项通过 | 商品列表、详情、组合包、购物车、抽屉，含新增 3 项；与首轮用例有重叠，不累加。 |
-| TypeScript | 45 个文件，0 项错误 | 对累计改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
+| 登录合并 Jest | 25 组、412 项通过 | 登录、请求序列化、访客合并、库存、稍后购买和三语词条同步。 |
+| TypeScript | 47 个文件，0 项错误 | 对累计改动的 TS 和 TSX 文件单独执行语法和语义检查。低内存生产构建本身不执行类型检查。 |
 | 后端 Maven | 335 组、1817 项通过，0 跳过 | 凭证检查独立执行，主批次 1816 项中 1 项因测试未注入支付仓库报错，补齐后重跑 PaymentFlowServiceTest 全部 77 项通过。按本轮最新 XML 去重。测试使用 H2、模拟数据与本地夹具，未连接生产库。 |
 | 基础设施 | 3 个镜像校验、11 项 Nginx 测试通过 | 仅检查本机已有镜像和容器配置，不证明正式域名已切换。 |
 | 隔离生产构建 | 通过，入口 `main.fa4726f0.js` | 包体积强制检查通过，初始 JS 143.1 KB gzip、CSS 18.9 KB gzip。 |
@@ -24,6 +25,7 @@ for scope in 'src/(utils/|api/|locales/|[^/]+\.test\.)' 'src/(components|hooks)/
   scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand "$scope" --silent --no-color || break
 done
 scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand 'src/(.*[Cc]art|.*[Bb]undle|.*[Pp]roductDetail|.*[Pp]roductList)' --silent --no-color
+scripts/run-bounded-task.sh env CI=true NODE_OPTIONS=--max-old-space-size=610 npm --prefix frontend test -- --runInBand 'src/(api/index.test|utils/guestCart|pages/Login.test|hooks/useAuth.test|locales/|.*[Cc]art|.*[Ss]aveForLater)' --silent --no-color
 scripts/run-bounded-task.sh env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=1 GIT_CONFIG_KEY_1=core.packedGitLimit GIT_CONFIG_VALUE_1=32m MAVEN_OPTS='-Xmx310m -XX:ActiveProcessorCount=1' ./mvnw -o -q -DforkCount=0 -Dmaven.test.redirectTestOutputToFile=true -Dtest=SensitiveCredentialLeakContractTest test
 scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx390m -XX:ActiveProcessorCount=1 -Dspring.test.context.cache.maxSize=2' ./mvnw -o -q -DforkCount=0 -Dmaven.test.redirectTestOutputToFile=true '-Dtest=!SensitiveCredentialLeakContractTest' test
 ```
@@ -38,6 +40,7 @@ scripts/run-bounded-task.sh env MAVEN_OPTS='-Xmx390m -XX:ActiveProcessorCount=1 
 
 ## 回归范围
 
+- 登录合并发布前，先在预发布 MySQL 验证 `V25__guest_cart_merge_receipts.sql`、并发锁及回滚，再按迁移、后端、前端的次序发布。未操作线上数据库。`sourceLineId` 为可选字段；旧客户端及上线前未留记录的合并不能追溯去重。`addedQuantity` 表示本次新增件数，`merged` 包括已确认的重试行。仅保存账户、源行号、商品、规格摘要与已处理数量；与账户一起删除，不因清空购物车删除。上线前评估记录增长和保留策略。
 - 手动取消和过期取消必须在锁定订单后核对支付流水。即使订单仍显示待付款，已有付款、待核对、退款中或已退款流水时也不得直接取消和释放库存。待发货的免退款取消只接受明确的零金额，锁定后再次核对。
 - 先部署返回 `bundle.stockUnits` 的商品接口。组合包的可购数量按整包向下取整，库存流水按实际件数记录。验证两包各三件、两种规格共九件时，预扣后剩三件，退回后恢复九件，不误发到货提醒。
 - 会员与访客结账撤销需先部署 `POST /api/orders/{id}/cancel-pending` 和 `POST /api/orders/guest/{id}/cancel-pending`。不要回退到允许发起退款的通用取消接口。后端检查订单归属，非待付款订单应拒绝；最终更新仍由服务层锁定订单并校验状态。

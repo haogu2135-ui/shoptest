@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -309,32 +310,37 @@ public class CartService implements CartModule {
                 continue;
             }
             String resolvedSpecs = item.getSelectedSpecs();
+            Long source = item.getSourceLineId();
+            byte[] hash;
+            int normalizedQuantity;
+            int delta;
             try {
                 Product product = productsById.get(item.getProductId());
                 resolvedSpecs = resolveMergeSelectedSpecs(item, product);
-                int normalizedQuantity = normalizeQuantity(item.getQuantity());
-                Long source = item.getSourceLineId();
-                byte[] hash = source == null ? null : mergeSelectionHash(resolvedSpecs);
+                normalizedQuantity = normalizeQuantity(item.getQuantity());
+                hash = source == null ? null : mergeSelectionHash(resolvedSpecs);
                 Integer prior = source == null ? null : cartItemMapper.mergedQuantityForUpdate(
                         userId, source, item.getProductId(), hash);
-                int delta = normalizedQuantity - (prior == null ? 0 : prior);
+                delta = Math.max(0, normalizedQuantity - (prior == null ? 0 : prior));
                 if (delta > 0) {
                     Product purchasableProduct = validatePurchasableProduct(product);
                     addToCartWithResolvedProduct(userId, purchasableProduct, delta, resolvedSpecs);
-                    if (source != null && cartItemMapper.saveMergedQuantity(
-                            userId, source, item.getProductId(), hash, normalizedQuantity) <= 0) {
-                        throw new org.springframework.dao.DataIntegrityViolationException("Cart merge receipt was not saved");
-                    }
-                    addedQuantity += delta;
                 }
-                mergedCount++;
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 failures.add(new CartMergeFailure(
                         index,
                         item.getProductId(),
                         resolvedSpecs,
                         ex.getMessage() == null || ex.getMessage().isBlank() ? "Failed to merge cart item" : ex.getMessage()));
+                continue;
             }
+            // A receipt failure must roll back the cart write, never become a retryable line failure.
+            if (delta > 0 && source != null && cartItemMapper.saveMergedQuantity(
+                    userId, source, item.getProductId(), hash, normalizedQuantity) <= 0) {
+                throw new DataIntegrityViolationException("Cart merge receipt was not saved");
+            }
+            addedQuantity += delta;
+            mergedCount++;
         }
         return new CartMergeResult(items.size(), mergedCount, failures.size(), failures, addedQuantity);
     }
