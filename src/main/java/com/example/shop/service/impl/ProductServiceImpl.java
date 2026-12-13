@@ -1525,7 +1525,9 @@ public class ProductServiceImpl implements ProductService {
         }
         if (product.getStatus() != null) existingProduct.setStatus(normalizeImportedStatus(product.getStatus()));
         if (product.getImages() != null) existingProduct.setImages(product.getImages());
-        if (product.getSpecifications() != null) existingProduct.setSpecifications(product.getSpecifications());
+        if (product.getSpecifications() != null || product.wasFieldExplicitlySet("specifications")) {
+            existingProduct.setSpecifications(product.getSpecifications());
+        }
         if (product.getDetailContent() != null) existingProduct.setDetailContent(product.getDetailContent());
         if (product.getVariants() != null || product.wasFieldExplicitlySet("variants")) {
             String normalizedVariants = product.getVariants() == null ? null : product.getVariants().trim();

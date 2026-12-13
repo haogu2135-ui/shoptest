@@ -3,6 +3,7 @@ package com.example.shop.service;
 import com.example.shop.entity.Product;
 import com.example.shop.repository.ProductRepository;
 import com.example.shop.service.impl.ProductServiceImpl;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -53,6 +54,19 @@ class ProductSaveServiceTest {
         assertEquals("Food safe ceramic", captor.getValue().getDescription());
         assertEquals("ShopMX", captor.getValue().getBrand());
         assertEquals("ACTIVE", captor.getValue().getStatus());
+    }
+
+    @Test
+    void disablingTheLastBundleClearsSpecsOnlyOnExplicitUpdate() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        Product existing = validProduct();
+        existing.setSpecifications("{\"bundle.enabled\":\"true\",\"bundle.price\":\"30\",\"bundle.items\":\"Pack\"}");
+        service.mergeProduct(existing, mapper.readValue("{}", Product.class));
+        assertTrue(existing.getBundleMap() != null);
+        assertThrows(com.fasterxml.jackson.core.JsonProcessingException.class,
+                () -> mapper.readValue("{\"specifications\":\"invalid\"}", Product.class));
+        service.mergeProduct(existing, mapper.readValue("{\"specifications\":null}", Product.class));
+        assertTrue(existing.getSpecificationsMap().isEmpty());
     }
 
     @Test

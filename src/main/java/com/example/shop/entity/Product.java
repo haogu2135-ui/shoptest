@@ -393,8 +393,9 @@ public class Product {
                 Map<String, String> map = mapper.convertValue(value, new TypeReference<Map<String, String>>() {});
                 this.specifications = map == null || map.isEmpty() ? null : mapper.writeValueAsString(map);
             }
+            this.explicitlySetFields.add("specifications");
         } catch (Exception e) {
-            this.specifications = null;
+            throw new IllegalArgumentException("specifications must be a valid JSON object", e);
         }
     }
 
