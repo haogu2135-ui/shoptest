@@ -549,6 +549,7 @@ public class OrderService implements OrderModule {
             return;
         }
         LocalDateTime createdAt = LocalDateTime.now();
+        String language = OrderLifecycleNotificationCopy.resolveLocale().getLanguage();
         List<OrderItem> orderItems = selectedItems.stream()
                 .map(item -> {
                     OrderItem orderItem = new OrderItem();
@@ -558,7 +559,8 @@ public class OrderService implements OrderModule {
                     orderItem.setStockUnitsPerQuantity(Math.max(1, productVariantService.resolveStockUnitsPerQuantity(
                             selection.productById().get(item.getProductId()), item.getSelectedSpecs())));
                     orderItem.setPrice(normalizeMoney(item.getPrice()));
-                    orderItem.setProductNameSnapshot(item.getProductName());
+                    Product product = selection.productById().get(item.getProductId());
+                    orderItem.setProductNameSnapshot(checkoutProductName(product, language, item.getProductName()));
                     orderItem.setImageUrlSnapshot(item.getImageUrl());
                     orderItem.setSelectedSpecs(item.getSelectedSpecs());
                     orderItem.setCreatedAt(createdAt);
@@ -566,6 +568,15 @@ public class OrderService implements OrderModule {
                 })
                 .collect(Collectors.toList());
         orderItemRepository.insertBatch(orderItems);
+    }
+
+    private String checkoutProductName(Product product, String language, String fallback) {
+        if (product == null) return fallback;
+        Map<String, Map<String, String>> translations = product.getI18nMap();
+        String name = firstNonBlank(translations.getOrDefault(language, Map.of()).get("name"),
+                translations.getOrDefault("en", Map.of()).get("name"), fallback);
+        if (name == null || name.codePointCount(0, name.length()) <= 200) return name;
+        return name.substring(0, name.offsetByCodePoints(0, 200));
     }
 
     private CheckoutIdempotencyService.Claim claimCheckoutIdempotency(String scope,

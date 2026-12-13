@@ -244,7 +244,7 @@ CREATE TABLE IF NOT EXISTS order_items (
     returned_quantity INT NOT NULL DEFAULT 0,
     restocked_quantity INT NOT NULL DEFAULT 0,
     price DECIMAL(10,2) NOT NULL,
-    product_name_snapshot VARCHAR(100),
+    product_name_snapshot VARCHAR(200),
     image_url_snapshot TEXT,
     selected_specs TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

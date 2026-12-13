@@ -5,6 +5,7 @@ import com.example.shop.dto.CouponQuoteRequest;
 import com.example.shop.dto.CouponQuoteResponse;
 import com.example.shop.dto.GuestCheckoutItemRequest;
 import com.example.shop.dto.GuestCheckoutRequest;
+import com.example.shop.dto.OrderItemCustomerResponse;
 import com.example.shop.entity.CartItem;
 import com.example.shop.entity.Coupon;
 import com.example.shop.entity.Order;
@@ -25,10 +26,12 @@ import com.example.shop.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -228,8 +231,10 @@ class OrderCheckoutParityTest {
     }
 
     @Test
-    void checkoutAndGuestCheckoutSnapshotVariantImageUrlWithProductFallback() {
+    void checkoutAndGuestCheckoutSnapshotLocalizedNamesAndVariantImages() {
         Product product = variantProduct(10L, "https://cdn.example.com/parent.jpg");
+        String longName = "A".repeat(199) + "\uD840\uDC00";
+        product.setSpecificationsMap(Map.of("options.Color", "Red,Blue", "i18n.es.name", longName + "extra"));
         CartItem redItem = cartItem(11L, 7L, 10L, 1, "{\"Color\":\"Red\"}");
         CartItem blueItem = cartItem(12L, 7L, 10L, 1, "{\"Color\":\"Blue\"}");
 
@@ -240,12 +245,19 @@ class OrderCheckoutParityTest {
         when(userCouponMapper.findUnusedByUserIdLimited(7L, 100)).thenReturn(List.of());
 
         CheckoutRequest checkoutRequest = checkoutRequest(7L, List.of(11L, 12L));
-        orderService.checkout(checkoutRequest);
+        var previousLocale = LocaleContextHolder.getLocaleContext();
+        try {
+            LocaleContextHolder.setLocale(Locale.forLanguageTag("es-MX"));
+            orderService.checkout(checkoutRequest);
+        } finally {
+            LocaleContextHolder.setLocaleContext(previousLocale);
+        }
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<OrderItem>> memberItemsCaptor = ArgumentCaptor.forClass(List.class);
         verify(orderItemRepository).insertBatch(memberItemsCaptor.capture());
         List<OrderItem> memberOrderItems = memberItemsCaptor.getValue();
+        assertEquals(longName, memberOrderItems.get(0).getProductNameSnapshot());
         assertEquals("https://cdn.example.com/red-variant.jpg", memberOrderItems.get(0).getImageUrlSnapshot());
         assertEquals("https://cdn.example.com/parent.jpg", memberOrderItems.get(1).getImageUrlSnapshot());
 
@@ -255,6 +267,7 @@ class OrderCheckoutParityTest {
         guest.setStatus("GUEST");
         when(userRepository.findByEmail("guest@example.com")).thenReturn(Optional.of(guest));
         Product guestProduct = variantProduct(10L, "https://cdn.example.com/parent.jpg");
+        guestProduct.setSpecificationsMap(Map.of("options.Color", "Red,Blue", "i18n.zh.name", "\u80f8\u80cc\u5e26"));
         when(productRepository.findAllByIdForUpdate(List.of(10L))).thenReturn(List.of(guestProduct));
 
         GuestCheckoutItemRequest guestRed = new GuestCheckoutItemRequest();
@@ -274,10 +287,20 @@ class OrderCheckoutParityTest {
         guestRequest.setPaymentMethod("STRIPE");
         guestRequest.setItems(List.of(guestRed, guestBlue));
 
-        orderService.guestCheckout(guestRequest);
+        try {
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            orderService.guestCheckout(guestRequest);
+        } finally {
+            LocaleContextHolder.setLocaleContext(previousLocale);
+        }
 
         verify(orderItemRepository, org.mockito.Mockito.times(2)).insertBatch(memberItemsCaptor.capture());
         List<OrderItem> guestOrderItems = memberItemsCaptor.getValue();
+        OrderItem saved = guestOrderItems.get(0);
+        saved.setProductName("Renamed harness");
+        assertEquals("\u80f8\u80cc\u5e26", OrderItemCustomerResponse.from(saved).getProductName());
+        saved.setProductNameSnapshot(null);
+        assertEquals("Renamed harness", OrderItemCustomerResponse.from(saved).getProductName());
         assertEquals("https://cdn.example.com/red-variant.jpg", guestOrderItems.get(0).getImageUrlSnapshot());
         assertEquals("https://cdn.example.com/parent.jpg", guestOrderItems.get(1).getImageUrlSnapshot());
     }

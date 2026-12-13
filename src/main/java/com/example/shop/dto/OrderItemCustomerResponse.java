@@ -26,7 +26,8 @@ public class OrderItemCustomerResponse {
         response.setQuantity(item.getQuantity());
         response.setReturnedQuantity(item.getReturnedQuantity() == null ? 0 : item.getReturnedQuantity());
         response.setPrice(item.getPrice());
-        response.setProductName(item.getProductName());
+        String snapshot = item.getProductNameSnapshot();
+        response.setProductName(snapshot == null || snapshot.isBlank() ? item.getProductName() : snapshot);
         response.setImageUrl(item.getImageUrl());
         response.setSelectedSpecs(item.getSelectedSpecs());
         response.setCreatedAt(item.getCreatedAt());

@@ -108,7 +108,7 @@ class CommerceSchemaContractTest {
                 "top-product aggregation should have product/order index");
         assertTrue(schema.contains("INDEX idx_order_items_order_product (order_id, product_id)"),
                 "order detail lookups should have order/product index");
-        assertTrue(schema.contains("product_name_snapshot VARCHAR(100)"),
+        assertTrue(schema.contains("product_name_snapshot VARCHAR(200)"),
                 "order items should use explicit scalar product-name snapshots");
         assertTrue(schema.contains("image_url_snapshot TEXT"),
                 "order items should use explicit scalar image URL snapshots");
