@@ -2123,8 +2123,14 @@
 
 .order-tracking-page__returnItemQty {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
+}
+
+.order-tracking-page__returnItemQty .shop-input {
+  width: 84px;
 }
 
 .order-tracking-page__returnEvidenceList {
@@ -2234,9 +2240,11 @@
 
 .order-tracking-page__returnPreviewRow {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   font-size: 13px;
   line-height: 1.45;
 }

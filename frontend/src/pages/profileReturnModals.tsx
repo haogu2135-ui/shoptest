@@ -504,6 +504,12 @@ export const ProfileReturnModals: React.FC<ProfileReturnModalsProps> = ({
               </div>
               {returnPreview ? (
                 <div className="profile-return-modal__previewBody">
+                  {returnPreview.lineBreakdown?.filter(line => line.requestedQty > 0).map(line => (
+                    <div key={line.orderItemId} className="profile-return-modal__previewRow" data-return-line={line.orderItemId}>
+                      <span>{line.productName} (x{line.requestedQty})</span>
+                      <span className="commerce-money">{formatMoney(line.estimatedLineRefund)}</span>
+                    </div>
+                  ))}
                   <div className="profile-return-modal__previewRow" data-return-preview-estimated="true">
                     <span className="profile-page__text profile-page__text--secondary">
                       {t('pages.profile.returnPreviewEstimatedRefund')}

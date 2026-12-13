@@ -1651,6 +1651,12 @@ export const OrderTrackingDialogs: React.FC<OrderTrackingPanelsProps> = ({
               </div>
               {returnPreview ? (
                 <div className="order-tracking-page__returnPreviewBody">
+                  {returnPreview.lineBreakdown?.filter(line => line.requestedQty > 0).map(line => (
+                    <div key={line.orderItemId} className="order-tracking-page__returnPreviewRow" data-return-line={line.orderItemId}>
+                      <span>{line.productName} (x{line.requestedQty})</span>
+                      <span className="commerce-money">{formatMoney(line.estimatedLineRefund)}</span>
+                    </div>
+                  ))}
                   <div className="order-tracking-page__returnPreviewRow" data-return-preview-estimated="true">
                     <span className="order-tracking-page__text order-tracking-page__text--secondary">
                       {t('pages.orderTracking.returnPreviewEstimatedRefund')}

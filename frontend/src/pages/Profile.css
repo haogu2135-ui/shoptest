@@ -4076,8 +4076,14 @@ body .profile-popconfirm.shop-popconfirm {
 
 .profile-return-modal__itemQty {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
+}
+
+.profile-return-modal__itemQty .shop-input {
+  width: 84px;
 }
 
 .profile-return-evidence__list {
@@ -4645,9 +4651,11 @@ body .profile-popconfirm.shop-popconfirm {
 
 .profile-return-modal__previewRow {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   font-size: 13px;
   line-height: 1.45;
 }
