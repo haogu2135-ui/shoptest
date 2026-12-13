@@ -5,7 +5,7 @@ import type { ProductPublic as Product, ProductVariant } from '../types';
 import { createApiAbortController, productApi, cartApi, wishlistApi } from '../api';
 import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { addGuestCartItem } from '../utils/guestCart';
-import { buildBundleSpecs, getBundleInfo } from '../utils/bundle';
+import { buildBundleSpecs, getBundleInfo, getBundleStock } from '../utils/bundle';
 import { addCompareProduct, isProductCompared, MAX_COMPARE_ITEMS, removeCompareProduct } from '../utils/productCompare';
 import { subscribeStockAlert, unsubscribeStockAlert } from '../utils/stockAlerts';
 import { selectCompatibleProductOption, type ProductOptionGroup } from '../utils/productOptions';
@@ -201,12 +201,13 @@ export const useProductListProductActions = ({
       announceAccessibleMessage(t('pages.productDetail.variantUnavailable'), 'warning');
       return;
     }
-    const selectedStock = quickAddVariant?.stock ?? quickAddProduct.stock;
+    const bundleInfo = getBundleInfo(quickAddProduct);
+    const unitStock = quickAddVariant?.stock ?? quickAddProduct.stock;
+    const selectedStock = bundleInfo ? getBundleStock(quickAddProduct, unitStock) : unitStock;
     if (selectedStock !== undefined && selectedStock <= 0) {
       announceAccessibleMessage(t('pages.productDetail.insufficientStock'), 'error');
       return;
     }
-    const bundleInfo = getBundleInfo(quickAddProduct);
     quickAddSubmittingRef.current = true;
     const abortController = createApiAbortController();
     quickAddReadAbortRef.current = abortController;
@@ -220,7 +221,7 @@ export const useProductListProductActions = ({
           await cartApi.addItem(0, quickAddProduct.id, 1, selectedSpecs);
           if (!mountedRef.current) return;
           dispatchDomEvent('shop:cart-updated');
-        } else if (!snapshot || !addGuestCartItem(snapshot, 1, selectedSpecs, bundleInfo.price)) {
+        } else if (!snapshot || !addGuestCartItem({ ...snapshot, stock: selectedStock }, 1, selectedSpecs, bundleInfo.price)) {
           announceAccessibleMessage(t('messages.guestCartAddFailed'), 'error');
           return;
         }

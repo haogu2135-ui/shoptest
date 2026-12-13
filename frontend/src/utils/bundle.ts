@@ -2,6 +2,14 @@ import type { ProductBundleItem, ProductPublic } from '../types';
 
 const MAX_BUNDLE_ITEM_QUANTITY = 99;
 
+export const getBundleStock = (product: ProductPublic, stock?: number) => {
+  if (stock == null) return undefined;
+  const configured = Number(product.bundle?.stockUnits ?? product.specifications?.['bundle.stockUnits']);
+  const units = Number.isSafeInteger(configured) && configured > 0 ? configured
+    : getBundleInfo(product)?.items.reduce((sum, item) => sum + (item.quantity || 1), 0) || 1;
+  return Math.max(0, Math.floor(stock / units));
+};
+
 const normalizeBundleQuantity = (value: unknown) => {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return 1;

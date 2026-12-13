@@ -17,7 +17,7 @@ import type { ProductReviewQueryFilters } from '../hooks/useProductDetailNonCrit
 import { useMarket } from '../hooks/useMarket';
 import { convertMxnToMarketAmount } from '../utils/market';
 import { localizeProduct } from '../utils/localizedProduct';
-import { getBundleInfo } from '../utils/bundle';
+import { getBundleInfo, getBundleStock } from '../utils/bundle';
 import { recordProductView } from '../utils/productViewPreferences';
 import {
   hasActiveStockAlert,
@@ -268,7 +268,8 @@ const ProductDetail: React.FC = () => {
     () => findSelectedProductVariant(variants, selectedOptions),
     [selectedOptions, variants],
   );
-  const currentStock = selectedVariant?.stock ?? product?.stock;
+  const unitStock = selectedVariant?.stock ?? product?.stock;
+  const currentStock = product && purchaseMode === 'bundle' ? getBundleStock(product, unitStock) : unitStock;
   const productJsonLd = useMemo(() => {
     if (!product) return null;
     const rawPrice = selectedVariant?.price ?? product.effectivePrice ?? product.price;

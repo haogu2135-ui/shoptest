@@ -456,8 +456,38 @@ public class Product {
         bundle.put("enabled", true);
         bundle.put("title", emptyToNull(raw.get("bundle.title")));
         bundle.put("price", decimalOrNull(raw.get("bundle.price")));
+        bundle.put("stockUnits", resolveBundleStockUnits(raw));
         bundle.put("items", parseBundleItems(raw.get("bundle.items")));
         return bundle;
+    }
+
+    public static int resolveBundleStockUnits(Map<String, String> specs) {
+        int configured = positiveUnits(specs.get("bundle.stockUnits"), 0);
+        if (configured > 0) return configured;
+        // Legacy text lists describe the offer, but do not define inventory quantities.
+        String raw = specs.get("bundle.items");
+        if (raw == null || !raw.trim().startsWith("[")) return 1;
+        List<Map<String, Object>> items;
+        try {
+            items = mapper.readValue(raw, new TypeReference<List<Map<String, Object>>>() {});
+        } catch (java.io.IOException invalidJson) {
+            return 1;
+        }
+        int total = 0;
+        for (Map<String, Object> item : items) {
+            if (item != null) total = Math.addExact(total, positiveUnits(item.get("quantity"), 1));
+        }
+        return Math.max(1, total);
+    }
+
+    private static int positiveUnits(Object value, int fallback) {
+        if (value == null) return fallback;
+        try {
+            int units = Integer.parseInt(value.toString().trim());
+            return units > 0 ? units : fallback;
+        } catch (NumberFormatException invalid) {
+            return fallback;
+        }
     }
 
     @JsonProperty("detailContent")

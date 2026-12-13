@@ -6,6 +6,7 @@ import { reportNonBlockingError } from './nonBlockingError';
 import { normalizePositiveProductId } from './cartUi';
 import { getProductOptionGroups, getProductVariants } from './productOptions';
 import { parseSelectedSpecs } from './selectedSpecs';
+import { getBundleStock } from './bundle';
 
 const GUEST_CART_KEY = 'shop-guest-cart';
 const MAX_GUEST_CART_QUANTITY = 99;
@@ -379,6 +380,9 @@ const reconcileSingleGuestCartItem = (
     }
   }
 
+  if (purchaseMode === 'bundle' && resolvedStatus === 'ACTIVE') {
+    resolvedStock = getBundleStock(product, resolvedStock) ?? 0;
+  }
   const nextQuantity = resolvedStatus === 'ACTIVE'
     ? normalizeGuestCartQuantity(item.quantity, resolvedStock)
     : item.quantity;

@@ -253,6 +253,16 @@ describe('guestCart', () => {
       (productApi.getByIds as jest.Mock).mockReset();
     });
 
+    it('uses bundle pricing and counts only complete packs of the selected variant', async () => {
+      addGuestCartItem({ id: 101, name: 'Set', price: 30, stock: 5 }, 2, '{"Size":"M","_purchaseMode":"bundle"}');
+      (productApi.getByIds as jest.Mock).mockResolvedValue({ data: [{
+        id: 101, name: 'Set', price: 20, stock: 40, status: 'ACTIVE',
+        bundle: { enabled: true, price: 42, stockUnits: 3, items: [{ name: 'A', quantity: 2 }] },
+        variants: [{ options: { Size: 'M' }, price: 25, stock: 8 }],
+      }] });
+      expect(await reconcileGuestCartWithProducts()).toMatchObject([{ price: 42, stock: 2, quantity: 2 }]);
+    });
+
     it('reconciles live base price, stock, free shipping, variant options, and missing/inactive products', async () => {
       addGuestCartItem({ id: 101, name: 'Old Kibble', price: 30, stock: 10 }, 4);
       addGuestCartItem(

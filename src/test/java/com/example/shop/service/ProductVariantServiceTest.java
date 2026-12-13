@@ -15,6 +15,21 @@ class ProductVariantServiceTest {
     private final ProductVariantService service = new ProductVariantService();
 
     @Test
+    void publicBundleUnitsMatchCheckoutAndRespectConfiguredOverrides() {
+        Product product = new Product();
+        product.setStock(11);
+        String selection = "{\"_purchaseMode\":\"bundle\"}";
+        String items = "[{\"name\":\"A\",\"quantity\":2},{\"name\":\"B\"}]";
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.items", items));
+        assertEquals(3, product.getBundleMap().get("stockUnits"));
+        assertEquals(3, service.resolveStock(product, selection));
+        product.setSpecificationsMap(Map.of("bundle.enabled", "true", "bundle.items", items, "bundle.stockUnits", "4"));
+        assertEquals(4, product.getBundleMap().get("stockUnits"));
+        assertEquals(2, service.resolveStock(product, selection));
+        assertEquals(11, service.resolveStock(product, null));
+    }
+
+    @Test
     void rejectsSkuWhenSelectedOptionsDoNotMatchVariant() {
         Product product = new Product();
         product.setName("Harness");

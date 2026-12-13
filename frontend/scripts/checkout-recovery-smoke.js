@@ -7,11 +7,13 @@ const build = path.resolve(process.env.SHOPTEST_CHECKOUT_BUILD || path.join(__di
 const origin = 'https://checkout.test';
 const product = {
   id: 12, name: 'Travel carrier', price: 125, stock: 6, status: 'ACTIVE',
-  optionGroups: [{ name: 'Size', values: ['S', 'M', 'L'] }],
+  bundle: { enabled: true, title: 'Pair', price: 210, stockUnits: 2, items: [{ name: 'Travel carrier', quantity: 2 }] },
+  optionGroups: [{ name: 'Size', values: ['S', 'M', 'L', 'XL'] }],
   variants: [
     { sku: 'S1', options: { Size: 'S' }, price: 125, stock: 6 },
     { sku: 'M1', options: { Size: 'M' }, price: 140, stock: 1 },
     { sku: 'L1', options: { Size: 'L' }, price: 155, stock: 3 },
+    { sku: 'XL1', options: { Size: 'XL' }, price: 170, stock: 5 },
   ],
 };
 const order = { id: 91, orderNo: 'SO202612130091', totalAmount: 250, status: 'PENDING_PAYMENT' };
@@ -96,10 +98,37 @@ async function checkRecovery(browser, width, height, language) {
   assert.equal(state.pending, null);
   assert.deepEqual(state.cart.map(item => [item.productId, item.quantity]), [[12, 2]]);
   await checkOptionSwitch(page, language, width, output);
+  await checkBundleSwitch(page);
   assert.deepEqual(mutations, ['/api/orders/guest/91/cancel-pending']);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(`PASS checkout rollback + option switch ${width}x${height} ${language}`);
+  console.log(`PASS checkout rollback + option switch + bundle ${width}x${height} ${language}`);
+}
+
+async function checkBundleSwitch(page) {
+  await page.evaluate(() => {
+    const [line] = JSON.parse(localStorage.getItem('shop-guest-cart'));
+    line.selectedSpecs = JSON.stringify({ Size: 'S', _variantSku: 'S1', _purchaseMode: 'bundle' });
+    line.price = 210;
+    line.stock = 3;
+    localStorage.setItem('shop-guest-cart', JSON.stringify([line]));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('.cart-page__changeOptionBtn:visible').first().click({ timeout: 10000 });
+  const modal = page.locator('.cart-page__optionModal');
+  const options = modal.locator('.cart-page__optionPill');
+  const submit = modal.locator('.shop-modal__footer .ant-btn-primary');
+  await options.nth(2).click({ timeout: 5000 });
+  await modal.locator('.cart-option-summary__warning').waitFor({ timeout: 3000 });
+  assert.ok(await submit.isDisabled());
+  await options.nth(3).click();
+  assert.match(await modal.locator('.cart-option-summary__amount').innerText(), /420/);
+  assert.ok(await submit.isEnabled());
+  await submit.click();
+  await modal.waitFor({ state: 'hidden', timeout: 4000 });
+  const line = await page.evaluate(() => JSON.parse(localStorage.getItem('shop-guest-cart'))[0]);
+  const specs = JSON.parse(line.selectedSpecs);
+  assert.deepEqual([line.price, line.stock, line.quantity, specs._purchaseMode, specs.Size], [210, 2, 2, 'bundle', 'XL']);
 }
 
 async function checkOptionSwitch(page, language, width, output) {

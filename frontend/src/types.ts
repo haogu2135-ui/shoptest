@@ -966,6 +966,7 @@ export interface SeckillCampaignSummary {
 }
 
 export interface ProductBundleConfig {
+    stockUnits?: number;
     enabled?: boolean;
     title?: string;
     price?: number;

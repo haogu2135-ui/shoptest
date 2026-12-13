@@ -1071,7 +1071,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
       setOptionSwitcherError(t('pages.productDetail.variantUnavailable'));
       return;
     }
-    const availableStock = optionSwitcherMatchedVariant?.stock ?? optionSwitcherProduct.stock;
+    if (!optionPreview) return;
+    const availableStock = optionPreview.stock;
     if (availableStock !== undefined && availableStock <= 0) {
       setOptionSwitcherError(t('pages.productDetail.insufficientStock'));
       return;
@@ -1097,7 +1098,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     cancelQuantitySync([optionSwitcherItem.id]);
 
     const authenticated = hasAuthenticatedCartSession();
-    const nextPrice = optionSwitcherMatchedVariant?.price ?? optionSwitcherProduct.effectivePrice ?? optionSwitcherProduct.price ?? optionSwitcherItem.price;
+    const nextPrice = optionPreview.price;
     const nextImage = optionSwitcherMatchedVariant?.imageUrl || optionSwitcherProduct.imageUrl || optionSwitcherItem.imageUrl;
     let shouldCloseModal = false;
 
@@ -1167,6 +1168,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ initialOpenRequest, onReady }) 
     cancelQuantitySync,
     closeOptionSwitcher,
     language,
+    optionPreview,
     optionSwitcherGroups,
     optionSwitcherItem,
     optionSwitcherMatchedVariant,

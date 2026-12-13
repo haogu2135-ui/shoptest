@@ -39,6 +39,7 @@ jest.mock('../utils/guestCart', () => ({
 }));
 
 jest.mock('../utils/bundle', () => ({
+  getBundleStock: jest.requireActual('../utils/bundle').getBundleStock,
   buildBundleSpecs: jest.fn(),
   getBundleInfo: (value?: Product) => mockGetBundleInfo(value),
 }));
@@ -161,6 +162,17 @@ describe('useProductListProductActions lifecycle', () => {
     expect(mockOpenCartDrawerWithSnapshot).not.toHaveBeenCalled();
     expect(params.setQuickAddProduct).not.toHaveBeenCalled();
     expect(params.setQuickAddSubmitting).toHaveBeenLastCalledWith(false);
+  });
+
+  it('blocks quick add when remaining units cannot fill a bundle', async () => {
+    mockGetBundleInfo.mockReturnValue({ price: 8, title: 'Set', items: [] });
+    const params = createParams({ quickAddProduct: { ...product, bundle: { enabled: true, stockUnits: 7 } } });
+    const ref = React.createRef<ProductListActions>();
+    render(<ActionProbe ref={ref} params={params} />);
+    await act(async () => { await ref.current?.submitQuickAdd(); });
+    expect(mockAnnounce).toHaveBeenCalledWith('pages.productDetail.insufficientStock', 'error');
+    expect(mockAddItem).not.toHaveBeenCalled();
+    expect(addGuestCartItem).not.toHaveBeenCalled();
   });
 
   it('latches duplicate quick adds and announces success after the cart snapshot handoff', async () => {

@@ -2,6 +2,7 @@ import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import type { CartItem, CartSpecsUpdateResponse, ProductPublic, ProductVariant, UserCoupon } from '../types';
 import { getCartQuantityLimit } from '../utils/cartUi';
+import { getBundleInfo, getBundleStock } from '../utils/bundle';
 import type { ProductOptionGroup } from '../utils/productOptions';
 import './cartOptionSummary.css';
 import ShopAlert from '../components/ShopAlert';
@@ -245,9 +246,12 @@ export const previewCartOption = (items: CartItem[], source: CartItem | null, pr
   groups: ProductOptionGroup[], options: Record<string, string>, variants: ProductVariant[], variant: ProductVariant | null) => {
   if (!source || !product || !groups.length || groups.some(group => !options[group.name]) || (variants.length && !variant)) return null;
   const specs = buildNextSelectedSpecsForOptionSwitch(source.selectedSpecs, options, variant?.sku);
-  const stock = variant?.stock ?? product.stock;
+  const isBundle = parseSelectedSpecs(source.selectedSpecs)._purchaseMode === 'bundle';
+  const bundle = isBundle ? getBundleInfo(product) : null;
+  const unitStock = variant?.stock ?? product.stock;
+  const stock = isBundle ? (bundle ? getBundleStock(product, unitStock) : 0) : unitStock;
   const capacity = optionCapacity(items, source, specs, stock);
-  return { ...capacity, price: variant?.price ?? product.effectivePrice ?? product.price ?? source.price,
+  return { ...capacity, stock, price: bundle?.price ?? variant?.price ?? product.effectivePrice ?? product.price ?? source.price,
     insufficient: capacity.quantity > capacity.limit };
 };
 

@@ -110,25 +110,7 @@ public class ProductVariantService {
         if (specs == null || !"true".equalsIgnoreCase(specs.getOrDefault("bundle.enabled", "false"))) {
             return 1;
         }
-        Integer configuredUnits = integerValue(specs.get("bundle.stockUnits"));
-        if (configuredUnits != null && configuredUnits > 0) {
-            return configuredUnits;
-        }
-        List<Map<String, Object>> configuredItems = parseBundleItemsJson(specs.get("bundle.items"));
-        if (configuredItems != null && !configuredItems.isEmpty()) {
-            int totalUnits = 0;
-            for (Map<String, Object> item : configuredItems) {
-                if (item == null) {
-                    continue;
-                }
-                Integer itemQty = integerValue(item.get("quantity"));
-                totalUnits += (itemQty != null && itemQty > 0) ? itemQty : 1;
-            }
-            if (totalUnits > 0) {
-                return totalUnits;
-            }
-        }
-        return 1;
+        return Product.resolveBundleStockUnits(specs);
     }
 
     public String canonicalizeSelection(Product product, String selectedSpecs) {

@@ -48,6 +48,17 @@ it('previews merged totals or capacity instead of showing a misleading unit tota
   expect(t).toHaveBeenCalledWith('pages.cart.optionCapacity', { limit: 4, quantity: 5 });
 });
 
+it('previews bundle totals and blocks switches to incomplete or withdrawn packs', () => {
+  const pack = { ...source, selectedSpecs: '{"Size":"S","_purchaseMode":"bundle"}' };
+  const variant = { sku: 'L1', options: { Size: 'L' }, price: 30, stock: 5 };
+  const bundle = { enabled: true, price: 48, items: [{ name: 'Set', quantity: 2 }] };
+  const preview = (enabled: boolean, stockUnits?: number) => previewCartOption([pack], pack,
+    { ...product, bundle: { ...bundle, enabled, stockUnits } }, groups, variant.options, [variant], variant);
+  expect(preview(true)).toMatchObject({ price: 48, stock: 2, insufficient: false });
+  expect(preview(true, 3)).toMatchObject({ price: 48, stock: 1, insufficient: true });
+  expect(preview(false)).toMatchObject({ stock: 0, insufficient: true });
+});
+
 it('allows crossing incompatible variant groups by clearing a sold-out combination', () => {
   const variants = [
     { options: { Size: 'S', Color: 'Red' }, price: 10, stock: 2 },
