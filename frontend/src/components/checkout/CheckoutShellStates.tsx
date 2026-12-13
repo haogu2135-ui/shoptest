@@ -161,7 +161,7 @@ export const CheckoutPaymentPendingShell: React.FC<CheckoutPaymentPendingShellPr
           <ShopButton type="primary" key="retry" loading={paying} aria-label={retryPaymentActionLabel} title={retryPaymentActionLabel} onClick={onRetryPayment}>
             {t('pages.checkout.retryPayment')}
           </ShopButton>
-          <ShopButton danger key="rollback" icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
+          <ShopButton danger key="rollback" icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} disabled={paying || createdOrder.status !== 'PENDING_PAYMENT'} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
             {t('pages.checkout.rollbackPaymentAction')}
           </ShopButton>
           <ShopButton key="profile" aria-label={viewOrderActionLabel} title={viewOrderActionLabel} onClick={guestPaymentEmail ? onTrackOrder : onViewOrder}>
@@ -361,7 +361,7 @@ export const CheckoutPaymentActiveShell: React.FC<CheckoutPaymentActiveShellProp
               </ShopButton>
             ) : null}
             {!isReconcileRequired && createdOrder.status === 'PENDING_PAYMENT' ? (
-              <ShopButton danger icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
+              <ShopButton danger icon={<ShopIcon path={SI.rollback} />} loading={cancelingPayment} disabled={paying || simulatingPayment} aria-label={rollbackPaymentActionLabel} title={rollbackPaymentActionLabel} onClick={onRollbackPayment}>
                 {t('pages.checkout.rollbackPaymentAction')}
               </ShopButton>
             ) : null}

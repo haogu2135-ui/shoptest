@@ -1952,6 +1952,8 @@
       "rollbackPaymentContent": "系统会取消未支付订单，把商品恢复到购物车，并带您回到购物车重新确认。",
       "rollbackPaymentSuccess": "已取消支付并恢复购物车",
       "rollbackPaymentFailed": "取消支付失败",
+      "rollbackRestoreIncomplete": "订单已取消，部分商品未能恢复。请核对购物车后再下单。",
+      "paymentLoading": "正在加载支付方式…",
       "rollbackPaymentCartRestorePartial": "支付已取消，但有 {count} 件商品未能恢复到购物车，请从商品页重新添加或联系客服。",
       "emptySelected": "未选择结算商品",
       "backCart": "返回购物车",

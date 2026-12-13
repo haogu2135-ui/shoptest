@@ -173,6 +173,7 @@ export const useCheckoutOrderActions = ({
   const suggestedProductCartAbortRef = useRef<AbortController | null>(null);
   const simulatePaymentAbortRef = useRef<AbortController | null>(null);
   const restoreProductsAbortRef = useRef<AbortController | null>(null);
+  const rollbackInFlight = useRef(false);
   const submittedCartAuthenticatedRef = useRef<boolean | null>(null);
   if (submittedCartAuthenticatedRef.current === null && submittedCartAuthenticated !== undefined) {
     submittedCartAuthenticatedRef.current = submittedCartAuthenticated;
@@ -498,6 +499,7 @@ export const useCheckoutOrderActions = ({
   };
 
   const retryCreatePayment = async () => {
+    if (submittingRef.current || rollbackInFlight.current || paymentSimulatingRef.current) return;
     if (!mountedRef.current || !createdOrder || paymentRetryingRef.current) return;
     paymentRetryingRef.current = true;
     const requestSeq = paymentCreateRequestSeqRef.current + 1;
@@ -544,6 +546,7 @@ export const useCheckoutOrderActions = ({
   };
 
   const simulatePayment = async () => {
+    if (rollbackInFlight.current || paymentRetryingRef.current || submittingRef.current) return;
     if (!payment || paymentSimulatingRef.current) return;
     paymentSimulatingRef.current = true;
     const abortController = createApiAbortController();
@@ -587,12 +590,8 @@ export const useCheckoutOrderActions = ({
         (item) => cartApi.addItem(0, item.productId, item.quantity, item.selectedSpecs),
       );
       if (!mountedRef.current) return false;
-      const failed = results.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
-      if (failed) {
-        throw failed.reason;
-      }
       dispatchDomEvent('shop:cart-updated');
-      return true;
+      return results.every(result => result.status === 'fulfilled');
     }
     const submittedProductIds = submittedCartItems.map((item) => item.productId);
     const productIds: number[] = [];
@@ -633,39 +632,50 @@ export const useCheckoutOrderActions = ({
   };
 
   const rollbackPendingPayment = () => {
+    if (rollbackInFlight.current || submittingRef.current || paymentRetryingRef.current || paymentSimulatingRef.current) return;
     if (!createdOrder || createdOrder.status !== 'PENDING_PAYMENT') return;
     setRollbackConfirmOpen(true);
   };
 
   const handleRollbackConfirm = async () => {
+    if (!mountedRef.current || rollbackInFlight.current || submittingRef.current || paymentRetryingRef.current || paymentSimulatingRef.current) return;
+    if (payment?.status === 'PAID' || payment?.status === 'RECONCILE_REQUIRED') return;
     if (!createdOrder || createdOrder.status !== 'PENDING_PAYMENT') return;
     if (submittedCartAuthenticatedRef.current === true && !hasAuthenticatedCartSession()) {
       showCheckoutMessage('error', t('pages.checkout.authExpired'));
       navigate(buildLoginUrlFromWindow());
       return;
     }
+    rollbackInFlight.current = true;
     setCancelingPayment(true);
     try {
-      await orderApi.cancel(createdOrder.id, guestPaymentEmail, guestPaymentEmail ? createdOrder.orderNo : undefined);
+      await orderApi.cancelPending(createdOrder.id, guestPaymentEmail, guestPaymentEmail ? createdOrder.orderNo : undefined);
+      clearCheckoutIdempotencyKey();
+      clearCheckoutPendingOrder();
+      if (!mountedRef.current) return;
       if (hasAuthenticatedCartSession()) {
         dispatchDomEvent('shop:coupons-updated');
       }
-      const restored = await restoreSubmittedCartItems();
-      if (!restored || !mountedRef.current) return;
-      clearCheckoutIdempotencyKey();
-      clearCheckoutPendingOrder();
+      const restored = await restoreSubmittedCartItems().catch((error: unknown) => {
+        reportNonBlockingError('checkout.restoreSubmittedCartItems', error);
+        return false;
+      });
+      if (!mountedRef.current) return;
       submittedCartAuthenticatedRef.current = null;
+      submittedCartItemsRef.current = [];
       setPayment(null);
       setCreatedOrder(null);
       setPaymentCreateError(null);
       setRollbackConfirmOpen(false);
-      showCheckoutMessage('success', t('pages.checkout.rollbackPaymentSuccess'));
-      navigate('/cart');
+      if (restored) showCheckoutMessage('success', t('pages.checkout.rollbackPaymentSuccess'));
+      else showCheckoutMessage('warning', t('pages.checkout.rollbackRestoreIncomplete'));
+      navigate('/cart', { replace: true });
     } catch (error: unknown) {
       if (mountedRef.current) {
         showCheckoutMessage('error', getApiErrorMessage(error, t('pages.checkout.rollbackPaymentFailed'), language));
       }
     } finally {
+      rollbackInFlight.current = false;
       if (mountedRef.current) setCancelingPayment(false);
     }
   };

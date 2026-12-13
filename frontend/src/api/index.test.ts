@@ -1730,6 +1730,15 @@ const { adminApi } = require('./admin');
     ]);
   });
 
+  it('uses pending-only rollback routes for members and guests', async () => {
+    const { orderApi } = require('./index');
+    await orderApi.cancelPending(8);
+    await orderApi.cancelPending(9, ' Guest@example.com ', 'SO202605260001');
+    expect(mockPost.mock.calls[0][0]).toBe('/orders/8/cancel-pending');
+    expect(mockPost.mock.calls[1][0]).toBe('/orders/guest/9/cancel-pending');
+    expect(mockPost.mock.calls[1][1]).toEqual({ guestEmail: 'guest@example.com', orderNo: 'SO202605260001' });
+  });
+
   it('normalizes order paths, checkout ids, guest email, and return text fields', async () => {
     const { orderApi } = require('./index');
 

@@ -1921,6 +1921,8 @@
       "rollbackPaymentContent": "Cancelaremos el pedido sin pagar, devolveremos los productos al carrito y podrás revisar el pago de nuevo.",
       "rollbackPaymentSuccess": "Pago cancelado y carrito restaurado",
       "rollbackPaymentFailed": "No se pudo cancelar el pago",
+      "rollbackRestoreIncomplete": "Pedido cancelado. No se pudieron recuperar todos los artículos. Revisa el carrito antes de volver a comprar.",
+      "paymentLoading": "Cargando métodos de pago...",
       "rollbackPaymentCartRestorePartial": "El pago se canceló, pero {count} producto(s) no pudieron volver al carrito. Agrégalos desde las páginas de producto o contacta soporte.",
       "emptySelected": "No seleccionaste productos para pagar",
       "backCart": "Volver al carrito",

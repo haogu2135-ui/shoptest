@@ -3,7 +3,6 @@ import { Form } from 'antd';
 import type { FormInstance } from 'antd/es/form';
 import type { NavigateFunction } from 'react-router-dom';
 import ShopBreadcrumb from '../ShopBreadcrumb';
-import ShopConfirm from '../ShopConfirm';
 import {
   normalizeCheckoutPostalCode,
   type CheckoutCouponOpportunity,
@@ -18,7 +17,7 @@ import type { CartBenefitTarget } from '../../utils/cartBenefits';
 import type { PaymentMethodDetail } from '../../utils/paymentMethods';
 import { productImageFallback as checkoutImageFallback, resolveProductImage as resolveCheckoutImage } from '../../utils/productMedia';
 import type { Language } from '../../i18n';
-import type { CartItem, CouponQuote, OrderCustomer, OrderInvoicePayload, ProductPublic as Product, UserAddress, UserCoupon } from '../../types';
+import type { CartItem, CouponQuote, OrderInvoicePayload, ProductPublic as Product, UserAddress, UserCoupon } from '../../types';
 import type { ShopCascaderOption } from '../ShopCascader';
 import {
   type CheckoutCoachItem,
@@ -90,11 +89,6 @@ export type CheckoutMainShellProps = {
   giftConfirmActionLabel?: string;
   giftBannerDismissed?: boolean;
   onDismissGiftBanner?: () => void;
-  rollbackConfirmOpen: boolean;
-  cancelingPayment: boolean;
-  createdOrder: OrderCustomer | null;
-  handleRollbackConfirm: () => void | Promise<void>;
-  setRollbackConfirmOpen: React.Dispatch<React.SetStateAction<boolean>>;
   supportPanelOpen: boolean;
   handleSupportPanelToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => void;
   savingsCoachItems: CheckoutCoachItem[];
@@ -235,11 +229,6 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
     giftName,
     giftBannerDismissed = false,
     onDismissGiftBanner,
-    rollbackConfirmOpen,
-    cancelingPayment,
-    createdOrder,
-    handleRollbackConfirm,
-    setRollbackConfirmOpen,
     supportPanelOpen,
     handleSupportPanelToggle,
     savingsCoachItems,
@@ -385,32 +374,6 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
         />
       </header>
 
-      <ShopConfirm
-        open={rollbackConfirmOpen}
-        title={t('pages.checkout.rollbackPaymentTitle')}
-        description={t('pages.checkout.rollbackPaymentContent')}
-        okText={t('pages.checkout.rollbackPaymentAction')}
-        cancelText={t('common.cancel')}
-        confirmLoading={cancelingPayment}
-        okButtonProps={{
-          danger: true,
-          'aria-label': createdOrder
-            ? `${t('pages.checkout.rollbackPaymentAction')}: ${t('pages.paymentInstructions.orderNo')} ${createdOrder.orderNo || createdOrder.id}, ${formatMoney(createdOrder.totalAmount)}`
-            : t('pages.checkout.rollbackPaymentAction'),
-          title: createdOrder
-            ? `${t('pages.checkout.rollbackPaymentAction')}: ${t('pages.paymentInstructions.orderNo')} ${createdOrder.orderNo || createdOrder.id}, ${formatMoney(createdOrder.totalAmount)}`
-            : t('pages.checkout.rollbackPaymentAction'),
-        }}
-        cancelButtonProps={{
-          'aria-label': `${t('common.cancel')}: ${t('pages.checkout.rollbackPaymentAction')}`,
-          title: `${t('common.cancel')}: ${t('pages.checkout.rollbackPaymentAction')}`,
-        }}
-        className="profile-mobile-safe-modal checkout-page__rollbackConfirmModal"
-        closeLabel={t('common.close', { defaultValue: 'Close' })}
-        onOk={handleRollbackConfirm}
-        onCancel={() => { if (!cancelingPayment) setRollbackConfirmOpen(false); }}
-      />
-
       <Form
         form={form}
         layout="vertical"
@@ -499,6 +462,7 @@ export const CheckoutMainShell: React.FC<CheckoutMainShellProps> = (props) => {
 
           <CheckoutExpressPaymentGrid
             t={t}
+            paymentChannelsLoading={paymentChannelsLoading}
             paymentMethodsAvailable={paymentMethodsAvailable}
             paymentChannelsError={paymentChannelsError}
             paymentUnavailableRecoveryActions={paymentUnavailableRecoveryActions}

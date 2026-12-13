@@ -36,6 +36,7 @@ type UseCheckoutConversionCoachParams = {
   navigate: NavigateFunction;
   openSupport: () => void;
   paymentMethodsAvailable: boolean;
+  paymentChannelsLoading: boolean;
   paymentMethodDetails: PaymentMethodDetail[];
   recommendedPaymentMethod?: string | null;
   selectedAddressReady: boolean;
@@ -74,6 +75,7 @@ export const useCheckoutConversionCoach = ({
   navigate,
   openSupport,
   paymentMethodsAvailable,
+  paymentChannelsLoading,
   paymentMethodDetails,
   recommendedPaymentMethod,
   selectedAddressReady,
@@ -174,7 +176,7 @@ export const useCheckoutConversionCoach = ({
       key: 'payment',
       ready: paymentMethodsAvailable && Boolean(watchedPaymentMethod || recommendedPaymentMethod),
       label: t('pages.checkout.readinessPayment'),
-      text: !paymentMethodsAvailable
+      text: paymentChannelsLoading ? t('pages.checkout.paymentLoading') : !paymentMethodsAvailable
         ? t('pages.checkout.paymentUnavailable')
         : selectedPaymentDetail
           ? t('pages.checkout.readinessPaymentSelected', { method: selectedPaymentDetail.title })
@@ -197,6 +199,7 @@ export const useCheckoutConversionCoach = ({
     freeShippingUnlocked,
     giftUnlocked,
     paymentMethodsAvailable,
+    paymentChannelsLoading,
     recommendedPaymentMethod,
     selectedAddressReady,
     selectedPaymentDetail,

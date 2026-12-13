@@ -1674,6 +1674,8 @@
       "rollbackPaymentContent": "We will cancel the unpaid order, restore these items to your cart, and send you back to review checkout.",
       "rollbackPaymentSuccess": "Payment cancelled and cart restored",
       "rollbackPaymentFailed": "Failed to cancel payment",
+      "rollbackRestoreIncomplete": "Order cancelled. Some items could not be restored. Check your cart before ordering again.",
+      "paymentLoading": "Loading payment methods...",
       "rollbackPaymentCartRestorePartial": "Payment cancelled, but {count} item(s) could not be restored to the cart. Please add them again from product pages or contact support.",
       "emptySelected": "No checkout items selected",
       "backCart": "Back to cart",

@@ -67,7 +67,7 @@ jest.mock('../api', () => ({
   cartApi: { getItems: jest.fn(), addItem: jest.fn() },
   couponApi: { quote: jest.fn(), redeemCode: jest.fn(), quoteGuestPromoCode: jest.fn() },
   loyaltyApi: { getMyLoyalty: jest.fn(), redeemReward: jest.fn() },
-  orderApi: { checkout: jest.fn(), guestCheckout: jest.fn(), getById: jest.fn(), cancel: jest.fn() },
+  orderApi: { checkout: jest.fn(), guestCheckout: jest.fn(), getById: jest.fn(), cancel: jest.fn(), cancelPending: jest.fn() },
   paymentApi: { getChannels: jest.fn(), create: jest.fn(), simulateCallback: jest.fn(), getLatestByOrder: jest.fn() },
   productApi: { getAddOnCandidates: jest.fn(), getByIds: jest.fn() },
 }));
@@ -93,6 +93,9 @@ jest.mock('../i18n', () => {
     'pages.checkout.readinessEyebrow': 'Ready',
     'pages.checkout.savingsCoachSubtitle': 'Keep your order ready.',
     'pages.checkout.paymentUnavailable': 'Payment methods are temporarily unavailable',
+    'pages.checkout.paymentLoading': 'Loading payment methods...',
+    'pages.checkout.rollbackPaymentAction': 'Cancel payment and restore cart',
+    'pages.checkout.rollbackPaymentTitle': 'Cancel this pending payment?',
     'pages.checkout.paymentUnavailableDescription': 'Checkout is paused until a configured payment channel is available. Please try again later or contact support.',
     'messages.retry': 'Retry',
     'pages.checkout.submitWithAmount': 'Submit {amount}',
@@ -475,6 +478,17 @@ describe('Checkout payment availability', () => {
     expect(getNextCheckoutAddressChoiceId([...choices], 1, 'Tab')).toBeNull();
   });
 
+  it('keeps both payment controls disabled without showing failure actions until channels settle', async () => {
+    (paymentApi.getChannels as jest.Mock).mockReturnValue(new Promise(() => {}));
+    renderCheckout();
+    await screen.findAllByText('Loading payment methods...');
+    expect(screen.queryByText('Payment methods are temporarily unavailable')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-checkout-payment-unavailable-recovery]')).toBeNull();
+    expect(document.querySelector('.checkout-page__submitButton')).toBeDisabled();
+    expect(document.querySelector('.checkout-page__mobilePayBar button')).toBeDisabled();
+    expect(orderApi.checkout).not.toHaveBeenCalled();
+  });
+
   it('surfaces checkout payment channel load errors and retries the channel request', async () => {
     (paymentApi.getChannels as jest.Mock).mockRejectedValue({
       response: { data: { error: 'Gateway configuration unavailable' } },
@@ -854,8 +868,7 @@ describe('Checkout payment availability', () => {
     expect(orderActions).toContain('suggestedProductCartAbortRef.current?.abort();');
     expect(orderActions).toContain('simulatePaymentAbortRef.current?.abort();');
     expect(orderActions).toContain('restoreProductsAbortRef.current?.abort();');
-    expect(orderActions).toContain('const restored = await restoreSubmittedCartItems();');
-    expect(orderActions).toContain('if (!restored || !mountedRef.current) return;');
+    expect(orderActions).toMatch(/const restored = await restoreSubmittedCartItems\(\)\.catch[\s\S]*?if \(!mountedRef.current\) return;/);
     expect(source).toContain('mountedRef,\n    navigate,');
   });
 
@@ -1968,6 +1981,29 @@ describe('Checkout payment availability', () => {
 
     await screen.findAllByText('Payment methods are temporarily unavailable');
     expect(document.querySelectorAll('[data-checkout-payment-unavailable="true"]')).toHaveLength(1);
+  });
+
+  it.each(['pending', 'active'])('confirms rollback from the %s payment result before restoring cart lines', async (phase) => {
+    (paymentApi.getChannels as jest.Mock).mockResolvedValue({ data: [{ code: 'STRIPE', displayName: 'Stripe', enabled: true }] });
+    (orderApi.checkout as jest.Mock).mockResolvedValueOnce({ data: { id: 45, orderNo: 'SO-45', totalAmount: 150, status: 'PENDING_PAYMENT' } });
+    if (phase === 'pending') (paymentApi.create as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    else (paymentApi.create as jest.Mock).mockResolvedValueOnce({ data: { id: 51, orderId: 45, amount: 150, channel: 'STRIPE', status: 'PENDING' } });
+    (orderApi.cancelPending as jest.Mock).mockResolvedValueOnce({ data: { status: 'CANCELLED' } });
+    (cartApi.addItem as jest.Mock).mockResolvedValueOnce({ data: [] });
+    renderCheckout();
+    await screen.findByRole('radio', { name: /Stripe/ });
+    await waitFor(() => expect(document.querySelector('.checkout-page__submitButton')).toHaveAttribute('type', 'submit'));
+    await runCheckoutFormEvent(() => fireEvent.click(document.querySelector('.checkout-page__submitButton') as HTMLButtonElement));
+    const rollback = await screen.findByRole('button', { name: /Cancel payment and restore cart/ });
+    await waitFor(() => expect(rollback).toBeEnabled());
+    fireEvent.click(rollback);
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel this pending payment?' });
+    expect(dialog).toHaveTextContent('SO-45');
+    expect(orderApi.cancelPending).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel payment and restore cart' }));
+    await waitFor(() => expect(cartApi.addItem).toHaveBeenCalledTimes(1));
+    expect(orderApi.cancelPending).toHaveBeenCalledWith(45, undefined, undefined);
+    expect(orderApi.cancel).not.toHaveBeenCalled();
   });
 
   it('handles 100%-coupon-covered 0-payable orders cleanly without invoking payment creation', async () => {

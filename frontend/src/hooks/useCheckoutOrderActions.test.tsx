@@ -6,7 +6,7 @@ import { navigateToCommercialPaymentUrl } from '../utils/paymentRecovery';
 
 jest.mock('../api', () => ({
   cartApi: { addItem: jest.fn(), getItems: jest.fn() },
-  orderApi: { checkout: jest.fn() },
+  orderApi: { checkout: jest.fn(), cancelPending: jest.fn() },
   paymentApi: { create: jest.fn() },
   addressApi: {},
   productApi: {},
@@ -56,6 +56,29 @@ const deferred = () => {
 };
 
 beforeEach(() => jest.clearAllMocks());
+
+test('does not repeat cancellation or payment during rollback and reports partial restoration correctly', async () => {
+  const request = deferred();
+  (orderApi.cancelPending as jest.Mock).mockReturnValueOnce(request.promise);
+  (cartApi.addItem as jest.Mock).mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('stock changed'));
+  const params = makeParams();
+  params.createdOrder = { id: 42, status: 'PENDING_PAYMENT' } as NonNullable<typeof params.createdOrder>;
+  params.submittedCartItemsRef.current = [...params.cartItems, { ...params.cartItems[0], productId: 3 }];
+  const { result } = renderHook(() => useCheckoutOrderActions(params));
+  await act(async () => {
+    const first = result.current.handleRollbackConfirm();
+    await result.current.handleRollbackConfirm();
+    await result.current.retryCreatePayment();
+    request.resolve({});
+    await first;
+  });
+  expect(orderApi.cancelPending).toHaveBeenCalledTimes(1);
+  expect(paymentApi.create).not.toHaveBeenCalled();
+  expect(cartApi.addItem).toHaveBeenCalledTimes(2);
+  expect(clearCheckoutPendingOrder).toHaveBeenCalledTimes(1);
+  expect(params.showCheckoutMessage).toHaveBeenCalledWith('warning', 'pages.checkout.rollbackRestoreIncomplete');
+  expect(params.navigate).toHaveBeenCalledWith('/cart', { replace: true });
+});
 
 test('retains an order completed after checkout unmounts without initiating payment', async () => {
   const request = deferred();

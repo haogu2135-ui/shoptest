@@ -157,6 +157,7 @@ export const CheckoutItemsCard: React.FC<CheckoutItemsCardProps> = ({
 
 export type CheckoutExpressPaymentGridProps = {
   t: Translate;
+  paymentChannelsLoading: boolean;
   paymentMethodsAvailable: boolean;
   paymentChannelsError: string | null;
   paymentUnavailableRecoveryActions: React.ReactNode;
@@ -169,6 +170,7 @@ export type CheckoutExpressPaymentGridProps = {
 
 export const CheckoutExpressPaymentGrid: React.FC<CheckoutExpressPaymentGridProps> = ({
   t,
+  paymentChannelsLoading,
   paymentMethodsAvailable,
   paymentChannelsError,
   paymentUnavailableRecoveryActions,
@@ -182,8 +184,13 @@ export const CheckoutExpressPaymentGrid: React.FC<CheckoutExpressPaymentGridProp
     <div className="shop-panel__head">
       <div className="shop-panel__title">{t('pages.checkout.expressCheckout')}</div>
     </div>
-    <div className="checkout-page__paymentGrid" role="radiogroup" aria-label={t('pages.payment.title')} aria-required="true">
-      {!paymentMethodsAvailable ? (
+    <div className="checkout-page__paymentGrid" role="radiogroup" aria-label={t('pages.payment.title')} aria-required="true" aria-busy={paymentChannelsLoading}>
+      {paymentChannelsLoading ? (
+        <div className="checkout-page__channelLoading" role="status">
+          <ShopIcon path={SI.safety} aria-hidden="true" />
+          {t('pages.checkout.paymentLoading')}
+        </div>
+      ) : !paymentMethodsAvailable ? (
         <ShopAlert
           className="checkout-page__paymentUnavailable"
           data-checkout-payment-unavailable="true"
@@ -196,7 +203,7 @@ export const CheckoutExpressPaymentGrid: React.FC<CheckoutExpressPaymentGridProp
           action={paymentUnavailableRecoveryActions}
         />
       ) : null}
-      {paymentMethodDetails.map((method, index) => {
+      {!paymentChannelsLoading && paymentMethodDetails.map((method, index) => {
         const checked = watchedPaymentMethod === method.value;
         const defaultTabStop = !watchedPaymentMethod
           && method.value === (recommendedPaymentMethod || paymentMethodDetails[0]?.value);
@@ -299,7 +306,7 @@ export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSection
       <span>
         <span className="checkout-page__text checkout-page__text--strong">{t('pages.checkout.paymentConfidenceTitle')}</span>
         <span className="checkout-page__text checkout-page__text--secondary">
-          {!paymentMethodsAvailable
+          {paymentChannelsLoading ? t('pages.checkout.paymentLoading') : !paymentMethodsAvailable
             ? t('pages.checkout.paymentUnavailable')
             : selectedPaymentTitle
               ? t('pages.checkout.paymentConfidenceSelected', { method: selectedPaymentTitle })
@@ -322,7 +329,7 @@ export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSection
       <div className="checkout-page__submitMetric checkout-page__submitMetric--method">
         <span className="checkout-page__text checkout-page__text--secondary">{t('pages.checkout.paymentMethod')}</span>
         <span className="checkout-page__text checkout-page__text--strong">
-          {selectedPaymentTitle || t('pages.checkout.paymentConfidenceDefault')}
+          {paymentChannelsLoading ? t('pages.checkout.paymentLoading') : selectedPaymentTitle || t('pages.checkout.paymentConfidenceDefault')}
         </span>
       </div>
       <Form.Item className="checkout-page__submitAction">
@@ -331,14 +338,14 @@ export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSection
           type="primary"
           htmlType={checkoutBlockingAction ? 'button' : 'submit'}
           onClick={checkoutBlockingAction ? onNextAction : undefined}
-          loading={submitting}
-          disabled={!checkoutBlockingAction && checkoutSubmitDisabled}
+          loading={submitting || paymentChannelsLoading}
+          disabled={paymentChannelsLoading || (!checkoutBlockingAction && checkoutSubmitDisabled)}
           block
           size="large"
-          aria-label={checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitActionLabel}
-          title={checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitTooltip}
+          aria-label={paymentChannelsLoading ? t('pages.checkout.paymentLoading') : checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitActionLabel}
+          title={paymentChannelsLoading ? t('pages.checkout.paymentLoading') : checkoutBlockingAction ? checkoutConfirmationActionLabel : checkoutSubmitTooltip}
         >
-          {checkoutBlockingAction ? checkoutNextActionLabel : submitButtonContent}
+          {paymentChannelsLoading ? t('pages.checkout.paymentLoading') : checkoutBlockingAction ? checkoutNextActionLabel : submitButtonContent}
         </ShopButton>
       </Form.Item>
       <p className="checkout-page__legalNotice" role="note">
@@ -372,7 +379,9 @@ export const CheckoutSubmitPaymentSection: React.FC<CheckoutSubmitPaymentSection
               : t('pages.checkout.mobilePayBarTrustDefault')}
         </span>
       </span>
-      {!paymentMethodsAvailable ? (
+      {paymentChannelsLoading ? (
+        <ShopButton disabled loading type="primary">{t('pages.checkout.paymentLoading')}</ShopButton>
+      ) : !paymentMethodsAvailable ? (
         <div
           className="checkout-page__paymentUnavailableActions checkout-page__paymentUnavailableActions--mobile"
           data-checkout-payment-unavailable-recovery="true"

@@ -3,6 +3,7 @@ import { announceAccessibleMessage } from '../utils/accessibleMessage';
 import { ShopIcon, SI } from '../components/ShopIcon';
 import { Form } from 'antd';
 import ShopButton from '../components/ShopButton';
+import ShopConfirm from '../components/ShopConfirm';
 import type { FormInstance } from 'antd/es/form';
 import { useNavigate } from 'react-router-dom';
 import { addressApi, couponApi, createApiAbortController, loyaltyApi } from '../api';
@@ -386,7 +387,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     () => createPaymentMethodDetails(paymentChannels, { currency }),
     [currency, paymentChannels],
   );
-  const paymentMethodsAvailable = paymentMethodDetails.length > 0;
+  const paymentMethodsAvailable = !paymentChannelsLoading && paymentMethodDetails.length > 0;
   const isGuestCheckout = !hasAuthenticatedCartSession();
   const hasCheckoutItems = cartItems.length > 0;
   const openSupport = useCallback(() => {
@@ -1571,6 +1572,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     scrollToAddOns,
     selectedPaymentDetail,
   } = useCheckoutConversionCoach({
+    paymentChannelsLoading,
     addOnTarget,
     availableCoupons,
     cartItemCount: cartItems.length,
@@ -1779,6 +1781,26 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     );
   }
 
+  const rollbackDialog = createdOrder?.status === 'PENDING_PAYMENT' && rollbackConfirmOpen
+    && paymentStatus !== 'PAID' && paymentStatus !== 'RECONCILE_REQUIRED' ? (
+    <ShopConfirm
+      open
+      title={t('pages.checkout.rollbackPaymentTitle')}
+      description={<>
+        <strong>{t('pages.paymentInstructions.orderNo')} {createdOrder.orderNo || createdOrder.id} · {formatMoney(createdOrder.totalAmount)}</strong>
+        <p>{t('pages.checkout.rollbackPaymentContent')}</p>
+      </>}
+      okText={t('pages.checkout.rollbackPaymentAction')}
+      cancelText={t('common.cancel')}
+      confirmLoading={cancelingPayment}
+      okButtonProps={{ danger: true }}
+      className="profile-mobile-safe-modal checkout-page__rollbackConfirmModal"
+      closeLabel={t('common.close')}
+      onOk={handleRollbackConfirm}
+      onCancel={() => { if (!cancelingPayment) setRollbackConfirmOpen(false); }}
+    />
+  ) : null;
+
   if (createdOrder && !payment) {
     const orderStatusUpper = String(createdOrder.status || '').trim().toUpperCase();
     const isZeroPayableConfirmedOrder = orderStatusUpper === 'PENDING_SHIPMENT'
@@ -1827,10 +1849,10 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
         {...buildCheckoutPaymentPendingShellProps({
           language,
           t,
-          statusLiveRegion: renderCheckoutStatusLiveRegion(),
+          statusLiveRegion: <>{renderCheckoutStatusLiveRegion()}{rollbackDialog}</>,
           createdOrder,
           formatMoney,
-          paying,
+          paying: paying || submitting,
           cancelingPayment,
           paymentCreateError,
           guestPaymentEmail,
@@ -1851,7 +1873,7 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
           language,
           t,
           dateLocale,
-          statusLiveRegion: renderCheckoutStatusLiveRegion(),
+          statusLiveRegion: <>{renderCheckoutStatusLiveRegion()}{rollbackDialog}</>,
           createdOrder,
           payment,
           formatMoney,
@@ -1955,11 +1977,6 @@ const CheckoutContent: React.FC<CheckoutContentProps> = ({ form }) => {
     giftConfirmActionLabel,
     giftBannerDismissed,
     onDismissGiftBanner: () => setGiftBannerDismissed(true),
-    rollbackConfirmOpen,
-    cancelingPayment,
-    createdOrder,
-    handleRollbackConfirm,
-    setRollbackConfirmOpen,
     supportPanelOpen,
     handleSupportPanelToggle,
     savingsCoachItems,
