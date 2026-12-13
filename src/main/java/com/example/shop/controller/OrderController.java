@@ -22,6 +22,7 @@ import com.example.shop.entity.Payment;
 import com.example.shop.security.SecurityUtils;
 import com.example.shop.security.UserDetailsImpl;
 import com.example.shop.service.AdminRoleService;
+import com.example.shop.service.CheckoutTotalChangedException;
 import com.example.shop.service.GuestAccessRateLimitService;
 import com.example.shop.service.GuestAccessTokenService;
 import com.example.shop.service.ImageStorageService;
@@ -87,6 +88,13 @@ public class OrderController {
     public ResponseEntity<?> createOrder(Authentication authentication) {
         SecurityUtils.requireUser(authentication);
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Legacy order creation is disabled; use /orders/checkout/me or /orders/checkout/guest");
+    }
+
+    @ExceptionHandler(CheckoutTotalChangedException.class)
+    public ResponseEntity<?> checkoutTotalChanged(CheckoutTotalChangedException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore()).body(Map.of(
+                "code", "CHECKOUT_TOTAL_CHANGED", "error", ex.getMessage(),
+                "currentTotalAmount", ex.getCurrentTotalAmount()));
     }
 
     @PostMapping("/checkout")

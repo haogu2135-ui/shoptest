@@ -1,6 +1,9 @@
 package com.example.shop.dto;
 
 import lombok.Data;
+import java.math.BigDecimal;
+import javax.validation.constraints.DecimalMin;
+import javax.validation.constraints.Digits;
 
 import javax.validation.constraints.Email;
 import javax.validation.constraints.Min;
@@ -13,6 +16,10 @@ import java.util.List;
 
 @Data
 public class CheckoutRequest {
+    @DecimalMin("0.00")
+    @Digits(integer = 16, fraction = 2)
+    private BigDecimal expectedTotalAmount;
+
     private Long userId;
 
     @NotEmpty

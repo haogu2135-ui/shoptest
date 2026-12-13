@@ -332,6 +332,14 @@ public class OrderService implements OrderModule {
         return order;
     }
 
+    // The displayed total is a precondition, never a price source. A replay still returns
+    // its original order, even when the cart has since been repriced.
+    private void requireExpectedTotal(BigDecimal expected, BigDecimal calculated) {
+        if (expected != null && expected.compareTo(calculated) != 0) {
+            throw new CheckoutTotalChangedException(calculated);
+        }
+    }
+
     private Order createCheckoutOrder(CheckoutRequest request) {
         requirePaymentChannelAvailable(request.getPaymentMethod());
         CheckoutItemsSelection selection = prepareCheckoutItems(request.getUserId(), request.getCartItemIds(), true);
@@ -363,6 +371,7 @@ public class OrderService implements OrderModule {
         BigDecimal discountAmount = normalizeMoney(quote.getDiscountAmount());
         BigDecimal payableAmount = normalizeMoney(originalAmount.subtract(discountAmount).max(BigDecimal.ZERO).add(shippingFee));
         requireValidCheckoutTotal(originalAmount, discountAmount, payableAmount);
+        requireExpectedTotal(request.getExpectedTotalAmount(), payableAmount);
 
         Order order = new Order();
         order.setOrderNo(nextOrderNo());
@@ -399,6 +408,7 @@ public class OrderService implements OrderModule {
             BigDecimal appliedDiscountAmount = normalizeMoney(appliedCoupon.getDiscountAmount());
             BigDecimal finalPayable = normalizeMoney(originalAmount.subtract(appliedDiscountAmount).max(BigDecimal.ZERO).add(shippingFee));
             requireValidCheckoutTotal(originalAmount, appliedDiscountAmount, finalPayable);
+            requireExpectedTotal(request.getExpectedTotalAmount(), finalPayable);
             order.setDiscountAmount(appliedDiscountAmount);
             order.setTotalAmount(finalPayable);
             if (finalPayable.compareTo(BigDecimal.ZERO) == 0) {
@@ -461,6 +471,7 @@ public class OrderService implements OrderModule {
             }
         }
 
+        if (guestUserCouponId == null) requireExpectedTotal(request.getExpectedTotalAmount(), payableAmount);
         Order order = new Order();
         order.setOrderNo(nextOrderNo());
         order.setUserId(guestUserId);
@@ -496,6 +507,7 @@ public class OrderService implements OrderModule {
             BigDecimal appliedDiscountAmount = normalizeMoney(appliedCoupon.getDiscountAmount());
             BigDecimal finalPayable = normalizeMoney(originalAmount.subtract(appliedDiscountAmount).max(BigDecimal.ZERO).add(shippingFee));
             requireValidCheckoutTotal(originalAmount, appliedDiscountAmount, finalPayable);
+            requireExpectedTotal(request.getExpectedTotalAmount(), finalPayable);
             order.setDiscountAmount(appliedDiscountAmount);
             order.setTotalAmount(finalPayable);
             if (finalPayable.compareTo(BigDecimal.ZERO) == 0) {
